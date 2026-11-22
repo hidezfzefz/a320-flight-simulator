@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "description": "A320-200 (CFM56-5B4) reference configuration. All numeric entries carry value, unit, confidence and source id. See docs/data-sources/PROVENANCE.md and PERFORMANCE.md.",
+  "aircraft": "Airbus A320-200",
+  "engine_variant": "CFM56-5B4 (2 engines)",
+  "configuration": "wingtip fences, 77 t MTOW weight variant",
+  "accessed_utc_date": "2026-11-22",
+  "values": {
+    "mass_empty_kg": {
+      "value": 42100.0,
+      "unit": "kg",
+      "confidence": "verified",
+      "source": "SRC_AIRLINES_INFORM",
+      "note": "Typical operating empty weight (OEW). Public sources span 42.1-42.6 t depending on cabin/layout: 42,100 kg (airlines-inform), ~42.4 t (Airbus-derived specification sheet), 42.6 t (OpenAP/Wikipedia). This value matches the frozen C++ default and is representative, not airframe-specific."
+    },
+    "mass_max_takeoff_kg": {
+      "value": 77000.0,
+      "unit": "kg",
+      "confidence": "verified",
+      "source": "SRC_AIRLINERS_NET",
+      "note": "Optional high MTOW variant (77,000 kg). Standard A320-200 MTOW is 73,500 kg; other published options 75,500 kg and 78,000 kg. The public Airbus A320AC table lists 77,000 kg for WV007."
+    },
+    "wing_area_m2": {
+      "value": 122.6,
+      "unit": "m2",
+      "confidence": "verified",
+      "source": "SRC_AIRBUS_SPEC_SHEET",
+      "note": "Reference wing area, geometric (1,320 sq ft). Wikipedia quotes 122.4 m2 (AR 9.5); OpenAP uses 124 m2. Difference is reference-definition/configuration, not a contradiction."
+    },
+    "wing_span_m": {
+      "value": 34.1,
+      "unit": "m",
+      "confidence": "verified",
+      "source": "SRC_AIRBUS_SPEC_SHEET",
+      "note": "Geometric span with wingtip fences (111 ft 10 in). Sharklet-equipped aircraft are 35.80 m; do not mix configurations."
+    },
+    "mac_m": {
+      "value": 4.19,
+      "unit": "m",
+      "confidence": "verified",
+      "source": "SRC_OPENAP",
+      "note": "OpenAP a320.yml publishes mac = 4.1935 m, matching the frozen default 4.19 m. Geometric estimates from root/tip chord give 4.2-4.36 m, so treat as representative."
+    },
+    "thrust_max_per_engine_n": {
+      "value": 120000.0,
+      "unit": "N",
+      "confidence": "verified",
+      "source": "SRC_WIKI_CFM56",
+      "note": "CFM56-5B4 static sea-level takeoff thrust 27,000 lbf ~ 120 kN. Confirmed by EASA TCDS E.003 (daN ratings) and EASA.A.064 (A320-214 engine = CFM56-5B4)."
+    },
+    "engine_spool_time_s": {
+      "value": 1.2,
+      "unit": "s",
+      "confidence": "estimated",
+      "source": "SRC_SEED",
+      "note": "First-order spool time constant from the frozen header/config_defaults. No public primary source found; CFM56 FADEC spool dynamics are not published openly."
+    },
+    "cd0": {
+      "value": 0.022,
+      "unit": "dimensionless",
+      "confidence": "estimated",
+      "source": "SRC_SEED",
+      "note": "Parasite drag coefficient, frozen seed value. OpenAP publishes cd0 = 0.018 for its A320 clean model; use 0.018-0.024 as the plausible range. NOT an Airbus-published figure."
+    },
+    "oswald_efficiency": {
+      "value": 0.8,
+      "unit": "dimensionless",
+      "confidence": "verified",
+      "source": "SRC_OPENAP",
+      "note": "OpenAP clean-configuration e = 0.799. Independent literature (Nita & Scholz, 2012) tabulates e = 0.783 for the A320. Representative type value, not airframe-specific."
+    },
+    "cl_alpha": {
+      "value": 4.9,
+      "unit": "rad^-1",
+      "confidence": "estimated",
+      "source": "SRC_DERIVED",
+      "note": "Finite-wing lift slope a = a0/(1 + a0/(pi*e*AR)), with a0 ~ 2*pi/rad, e ~ 0.80 and AR ~ 9.5-10.3 gives 4.9-5.1 /rad. Consistent with the frozen seed 4.9."
+    },
+    "cl_max_clean": {
+      "value": 1.35,
+      "unit": "dimensionless",
+      "confidence": "estimated",
+      "source": "SRC_SEED",
+      "note": "Clean-configuration maximum lift coefficient (seed). An independent open-source OpenVSP study reports ClMax ~1.60 for its geometry; published values vary with reference area and definition. Treat 1.3-1.6 as the uncertainty band."
+    },
+    "cl_max_landing": {
+      "value": 2.1,
+      "unit": "dimensionless",
+      "confidence": "estimated",
+      "source": "SRC_SEED",
+      "note": "Landing-configuration (full flaps/slats, gear down) maximum lift coefficient (seed). No public primary A320 source found; ~2.0-2.4 is a typical transport-aircraft range."
+    },
+    "stall_alpha_deg": {
+      "value": 15.0,
+      "unit": "deg",
+      "confidence": "estimated",
+      "source": "SRC_SEED",
+      "note": "Clean stall angle of attack (seed). Consistent with cl_max_clean/cl_alpha ~ 15-16 deg plus zero-lift offset. Not a published A320 figure."
+    },
+    "gear_height_m": {
+      "value": 2.45,
+      "unit": "m",
+      "confidence": "placeholder",
+      "source": "SRC_SEED",
+      "note": "Model-internal gear compression reference from the frozen header, NOT a published A320 dimension. Do not present as verified geometry."
+    },
+    "wheelbase_m": {
+      "value": 12.64,
+      "unit": "m",
+      "confidence": "verified",
+      "source": "SRC_AIRBUS_SPEC_SHEET",
+      "note": "Nose-to-main gear wheelbase 12.64 m (41 ft 5 in). Frozen C++ default uses 12.6 m (rounded); this file uses the published 12.64 m."
+    },
+    "track_m": {
+      "value": 7.59,
+      "unit": "m",
+      "confidence": "verified",
+      "source": "SRC_AIRBUS_SPEC_SHEET",
+      "note": "Main-gear lateral track 7.59 m (24 ft 11 in). The earlier C++ seed value of 4.7 m was corrected by AGENT 04 to this verified public figure."
+    }
+  }
+}

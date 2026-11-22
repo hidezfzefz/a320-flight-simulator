@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "description": "CFM56-5B4 (A320-214) reference engine data. Limits are from public Type Certificate Data Sheets. Derived and seed values are labelled. See docs/data-sources/PROVENANCE.md and PERFORMANCE.md.",
+  "engine": "CFM International CFM56-5B4",
+  "family": "CFM56-5B",
+  "application": "Airbus A320-214",
+  "accessed_utc_date": "2026-11-22",
+  "values": {
+    "n1_max_percent": {
+      "value": 104.0,
+      "unit": "percent",
+      "confidence": "verified",
+      "source": "SRC_ANAC_TCDS",
+      "note": "Maximum permissible N1 = 5,200 rpm = 104% (all CFM56-5B engines)."
+    },
+    "n1_rated_rpm": {
+      "value": 5000.0,
+      "unit": "rpm",
+      "confidence": "verified",
+      "source": "SRC_ANAC_TCDS",
+      "note": "100% N1 reference = 5,200/1.04 = 5,000 rpm, derived from the certified 104% limit."
+    },
+    "n2_max_percent": {
+      "value": 105.0,
+      "unit": "percent",
+      "confidence": "verified",
+      "source": "SRC_ANAC_TCDS",
+      "note": "Maximum permissible N2 = 15,183 rpm = 105% (all CFM56-5B engines)."
+    },
+    "n2_rated_rpm": {
+      "value": 14460.0,
+      "unit": "rpm",
+      "confidence": "verified",
+      "source": "SRC_ANAC_TCDS",
+      "note": "100% N2 reference = 15,183/1.05 = 14,460 rpm, derived from the certified 105% limit."
+    },
+    "n2_min_idle_percent": {
+      "value": 58.8,
+      "unit": "percent",
+      "confidence": "verified",
+      "source": "SRC_ANAC_TCDS",
+      "note": "Minimum permissible in-flight idle = N2 58.8% (8,500 rpm), non-adjustable ECU limit. Ground idle is not specified in the TCDS."
+    },
+    "n1_ground_idle_percent": {
+      "value": 20.0,
+      "unit": "percent",
+      "confidence": "estimated",
+      "source": "SRC_ESTIMATE",
+      "note": "Representative ground-idle N1 for a CFM56-5B-class engine. NOT published in the TCDS; typical range ~20-25% depending on bleed/extraction."
+    },
+    "egt_takeoff_max_c": {
+      "value": 950.0,
+      "unit": "degC",
+      "confidence": "verified",
+      "source": "SRC_EASA_TCDS_ENGINE",
+      "note": "Indicated EGT takeoff limit (5 min) for non-P CFM56-5B variants including -5B4. NOTE: /P and /3 variants are limited to 940 C indicated (930-935 C actual per ANAC note 17)."
+    },
+    "egt_max_continuous_c": {
+      "value": 915.0,
+      "unit": "degC",
+      "confidence": "verified",
+      "source": "SRC_EASA_TCDS_ENGINE",
+      "note": "Indicated EGT maximum continuous for non-P CFM56-5B variants; /P variants are limited to 905 C indicated."
+    },
+    "egt_start_max_c": {
+      "value": 725.0,
+      "unit": "degC",
+      "confidence": "verified",
+      "source": "SRC_EASA_TCDS_ENGINE",
+      "note": "Maximum EGT during ground start (all CFM56-5B and -5C variants)."
+    },
+    "egt_inflight_start_max_c": {
+      "value": 850.0,
+      "unit": "degC",
+      "confidence": "verified",
+      "source": "SRC_UK_CAA_TCDS",
+      "note": "In-flight start EGT limit (850 C) as listed for /P, /2P and /3 CFM56-5B variants in the UK CAA TCDS. Not applicable to early non-P variants."
+    },
+    "thrust_takeoff_sl_n": {
+      "value": 120000.0,
+      "unit": "N",
+      "confidence": "verified",
+      "source": "SRC_WIKI_CFM56",
+      "note": "CFM56-5B4: 27,000 lbf = 120 kN static sea-level takeoff thrust (ISA). Other -5B ratings span 96-147 kN."
+    },
+    "tsfc_takeoff_g_per_kn_s": {
+      "value": 9.7,
+      "unit": "g/(kN*s)",
+      "confidence": "verified",
+      "source": "SRC_WIKI_CFM56",
+      "note": "CFM56-5B takeoff TSFC range 9.25-10.02 g/(kN*s) = 0.3266-0.3536 lb/(lbf*h). Representative midpoint 9.7; use the published range for uncertainty."
+    },
+    "tsfc_cruise_g_per_kn_s": {
+      "value": 15.4,
+      "unit": "g/(kN*s)",
+      "confidence": "verified",
+      "source": "SRC_TUM_THESIS",
+      "note": "CFM56-5B4 cruise TSFC 15.438 g/(kN*s) = 0.545 lb/(lbf*h); independently confirmed by Wikipedia CFM56 specifications table."
+    },
+    "fuel_flow_takeoff_kg_s": {
+      "value": 1.16,
+      "unit": "kg/s",
+      "confidence": "estimated",
+      "source": "SRC_DERIVED",
+      "note": "Derived per-engine: TSFC_takeoff * thrust = 9.7 g/(kN*s) * 120 kN = 1.164 kg/s. Plausible range 1.1-1.2 kg/s. NOT an airframe-measured value."
+    },
+    "fuel_flow_cruise_kg_s": {
+      "value": 0.29,
+      "unit": "kg/s",
+      "confidence": "estimated",
+      "source": "SRC_DERIVED",
+      "note": "Derived per-engine: 15.4 g/(kN*s) * ~18.5 kN cruise thrust ~ 0.285 kg/s. OpenAP FuelFlow example gives ~0.785 kg/s TOTAL (both engines) at 60 t / 250 kt / 30,000 ft, i.e. ~0.39 kg/s per engine. Treat 0.29-0.40 kg/s as the band."
+    },
+    "spool_time_constant_s": {
+      "value": 1.2,
+      "unit": "s",
+      "confidence": "estimated",
+      "source": "SRC_SEED",
+      "note": "First-order N1/N2 response time constant from the frozen header/config_defaults. No public certified spool-dynamics figure exists."
+    },
+    "oil_pressure_min_psi": {
+      "value": 13.0,
+      "unit": "psi",
+      "confidence": "verified",
+      "source": "SRC_ANAC_TCDS",
+      "note": "Minimum oil pressure 13 psid; below this is permitted only during negative-g for max 10 s."
+    }
+  }
+}

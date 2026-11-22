@@ -1,0 +1,30 @@
+[workspace]
+resolver = "2"
+members = [
+    "rust/sim-types",
+    "rust/ffi",
+    "rust/sim-core",
+    "rust/fbw",
+    "rust/hydraulics",
+    "rust/electrical",
+    "rust/fuel-env",
+    "rust/navigation",
+    "rust/instruments",
+    "rust/autoflight",
+    "rust/cockpit",
+    "rust/rendering",
+    "rust/world",
+    "rust/weather",
+    "rust/input-audio",
+    "rust/ui",
+    "rust/app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+sim-types = { path = "rust/sim-types" }
+a320-ffi = { path = "rust/ffi" }

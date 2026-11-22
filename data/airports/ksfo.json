@@ -1,0 +1,217 @@
+{
+  "schema_version": 1,
+  "airport": {
+    "icao": "KSFO",
+    "iata": "SFO",
+    "name": "San Francisco International Airport",
+    "reference": {
+      "latitude_deg": 37.619806,
+      "longitude_deg": -122.374821
+    },
+    "elevation_m": 3.9624,
+    "runways": [
+      {
+        "id": "10L/28R",
+        "ends": [
+          {
+            "id": "10L",
+            "latitude_deg": 37.628742,
+            "longitude_deg": -122.39341,
+            "elevation_m": 1.524,
+            "heading_true_deg": 118.0,
+            "displaced_threshold_m": 0.0
+          },
+          {
+            "id": "28R",
+            "latitude_deg": 37.613538,
+            "longitude_deg": -122.35716,
+            "elevation_m": 3.9624,
+            "heading_true_deg": 298.0,
+            "displaced_threshold_m": 91.44
+          }
+        ],
+        "length_m": 3617.976,
+        "width_m": 60.96,
+        "surface": "ASP",
+        "lighted": true,
+        "closed": false
+      },
+      {
+        "id": "10R/28L",
+        "ends": [
+          {
+            "id": "10R",
+            "latitude_deg": 37.626298,
+            "longitude_deg": -122.393124,
+            "elevation_m": 1.8288,
+            "heading_true_deg": 118.0,
+            "displaced_threshold_m": 0.0
+          },
+          {
+            "id": "28L",
+            "latitude_deg": 37.61172,
+            "longitude_deg": -122.358367,
+            "elevation_m": 3.9624,
+            "heading_true_deg": 298.0,
+            "displaced_threshold_m": 91.44
+          }
+        ],
+        "length_m": 3468.9288,
+        "width_m": 60.96,
+        "surface": "ASP",
+        "lighted": true,
+        "closed": false
+      },
+      {
+        "id": "1L/19R",
+        "ends": [
+          {
+            "id": "1L",
+            "latitude_deg": 37.607898,
+            "longitude_deg": -122.38295,
+            "elevation_m": 3.048,
+            "heading_true_deg": 28.0,
+            "displaced_threshold_m": 196.596
+          },
+          {
+            "id": "19R",
+            "latitude_deg": 37.626476,
+            "longitude_deg": -122.37063,
+            "elevation_m": 2.7432,
+            "heading_true_deg": 208.0,
+            "displaced_threshold_m": 0.0
+          }
+        ],
+        "length_m": 2331.72,
+        "width_m": 60.96,
+        "surface": "ASP",
+        "lighted": true,
+        "closed": false
+      },
+      {
+        "id": "1R/19L",
+        "ends": [
+          {
+            "id": "1R",
+            "latitude_deg": 37.606333,
+            "longitude_deg": -122.381061,
+            "elevation_m": 3.6576,
+            "heading_true_deg": 28.0,
+            "displaced_threshold_m": 170.688
+          },
+          {
+            "id": "19L",
+            "latitude_deg": 37.627346,
+            "longitude_deg": -122.367124,
+            "elevation_m": 3.048,
+            "heading_true_deg": 208.0,
+            "displaced_threshold_m": 0.0
+          }
+        ],
+        "length_m": 2639.568,
+        "width_m": 60.96,
+        "surface": "ASP",
+        "lighted": true,
+        "closed": false
+      }
+    ],
+    "taxiways": [
+      {
+        "id": "A",
+        "name": "Taxiway A (parallel, between 10L/28R and 10R/28L)",
+        "width_m": 23.0,
+        "surface": "ASP",
+        "centreline": [
+          {
+            "latitude_deg": 37.6275,
+            "longitude_deg": -122.393
+          },
+          {
+            "latitude_deg": 37.6265,
+            "longitude_deg": -122.381
+          },
+          {
+            "latitude_deg": 37.62,
+            "longitude_deg": -122.368
+          },
+          {
+            "latitude_deg": 37.6126,
+            "longitude_deg": -122.3582
+          }
+        ]
+      },
+      {
+        "id": "B",
+        "name": "Taxiway B (parallel, south of 10R/28L)",
+        "width_m": 23.0,
+        "surface": "ASP",
+        "centreline": [
+          {
+            "latitude_deg": 37.6247,
+            "longitude_deg": -122.3926
+          },
+          {
+            "latitude_deg": 37.6225,
+            "longitude_deg": -122.376
+          },
+          {
+            "latitude_deg": 37.6155,
+            "longitude_deg": -122.36
+          },
+          {
+            "latitude_deg": 37.61,
+            "longitude_deg": -122.3582
+          }
+        ]
+      },
+      {
+        "id": "C",
+        "name": "Connector C (A to B)",
+        "width_m": 18.0,
+        "surface": "ASP",
+        "centreline": [
+          {
+            "latitude_deg": 37.6265,
+            "longitude_deg": -122.381
+          },
+          {
+            "latitude_deg": 37.6225,
+            "longitude_deg": -122.376
+          }
+        ]
+      },
+      {
+        "id": "D",
+        "name": "Connector D (B toward 19L/19R apron)",
+        "width_m": 18.0,
+        "surface": "ASP",
+        "centreline": [
+          {
+            "latitude_deg": 37.6225,
+            "longitude_deg": -122.376
+          },
+          {
+            "latitude_deg": 37.6245,
+            "longitude_deg": -122.37
+          },
+          {
+            "latitude_deg": 37.6255,
+            "longitude_deg": -122.3675
+          }
+        ]
+      }
+    ],
+    "terrain": {
+      "platform_radius_m": 6000.0,
+      "blend_width_m": 1200.0,
+      "hill_amplitude_m": 55.0,
+      "hill_wavelength_m": 4200.0,
+      "seed": 20240115
+    },
+    "notes": {
+      "data_source": "OurAirports public-domain dataset (see PROVENANCE.md)",
+      "taxiway_geometry": "derived/estimated - not published by OurAirports; not survey-grade",
+      "terrain": "procedural approximation - not real-world elevation data"
+    }
+  }
+}

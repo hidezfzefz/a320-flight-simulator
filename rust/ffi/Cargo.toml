@@ -1,0 +1,9 @@
+[package]
+name = "a320-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[dependencies]
+sim-types.workspace = true

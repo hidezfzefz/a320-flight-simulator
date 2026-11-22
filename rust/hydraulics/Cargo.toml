@@ -1,0 +1,11 @@
+[package]
+name = "hydraulics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sim-types.workspace = true
+
+[dev-dependencies]
+a320-ffi.workspace = true

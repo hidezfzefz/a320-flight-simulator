@@ -1,0 +1,15 @@
+[package]
+name = "rendering"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sim-types.workspace = true
+
+[features]
+# Reserved for the future wgpu/winit 3D backend (see src/gpu_backend.rs).
+# Currently a no-op: the stub backend compiles and is tested by default, and
+# the default build stays dependency-free. Enabling this must never be required
+# for `cargo build --workspace`.
+gpu = []

@@ -1,0 +1,322 @@
+//! Public-API tests covering the input mapper, calibration, JSON round trip
+//! and the audio event pipeline. Run with `cargo test -p input-audio`.
+
+use input_audio::{
+    calibrate_axis, calibrate_throttle, deadzone, exponential, Action, AudioEventQueue, AudioMixer,
+    AudioSystem, Binding, ControlState, InputMapper, InputSource, NullAudio, SoundEvent,
+};
+use sim_types::{AircraftState, Environment};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+fn env() -> Environment {
+    Environment {
+        dt: 1.0 / 120.0,
+        time_of_day_s: 0.0,
+        sea_level_pressure_pa: 101_325.0,
+        sea_level_temperature_k: 288.15,
+    }
+}
+
+#[derive(Clone)]
+struct RecordingMixer {
+    plays: Rc<RefCell<Vec<SoundEvent>>>,
+    stops: Rc<RefCell<Vec<SoundEvent>>>,
+}
+
+impl RecordingMixer {
+    fn new() -> (
+        Self,
+        Rc<RefCell<Vec<SoundEvent>>>,
+        Rc<RefCell<Vec<SoundEvent>>>,
+    ) {
+        let plays = Rc::new(RefCell::new(Vec::new()));
+        let stops = Rc::new(RefCell::new(Vec::new()));
+        (
+            Self {
+                plays: plays.clone(),
+                stops: stops.clone(),
+            },
+            plays,
+            stops,
+        )
+    }
+}
+
+impl AudioMixer for RecordingMixer {
+    fn play(&mut self, event: SoundEvent) {
+        self.plays.borrow_mut().push(event);
+    }
+    fn stop(&mut self, event: SoundEvent) {
+        self.stops.borrow_mut().push(event);
+    }
+}
+
+#[test]
+fn default_bindings_map_expected_keys() {
+    let cases = [
+        ('w', "pitch", 1.0),
+        ('s', "pitch", -1.0),
+        ('a', "roll", -1.0),
+        ('d', "roll", 1.0),
+        ('q', "rudder", -1.0),
+        ('e', "rudder", 1.0),
+    ];
+    for (key, field, sign) in cases {
+        let mut mapper = InputMapper::new();
+        let mut control = ControlState::default();
+        mapper.apply_raw(&[], &[], &[key], &mut control);
+        let value = match field {
+            "pitch" => control.pitch,
+            "roll" => control.roll,
+            _ => control.rudder,
+        };
+        assert_eq!(
+            value, sign,
+            "key '{}' should map to {} {}",
+            key, sign, field
+        );
+    }
+
+    // Holding a key keeps the deflection; releasing recentres it (sidestick).
+    let mut mapper = InputMapper::new();
+    let mut control = ControlState::default();
+    mapper.apply_raw(&[], &[], &['w'], &mut control);
+    mapper.apply_raw(&[], &[], &['w'], &mut control);
+    assert_eq!(control.pitch, 1.0);
+    mapper.apply_raw(&[], &[], &[], &mut control);
+    assert_eq!(control.pitch, 0.0);
+}
+
+#[test]
+fn default_bindings_include_expected_discrete_keys() {
+    let mut mapper = InputMapper::new();
+    let mut control = ControlState::default();
+    mapper.apply_raw(&[], &[], &['u'], &mut control);
+    assert!(control.gear_up);
+    control.clear_edges();
+    mapper.apply_raw(&[], &[], &['p'], &mut control);
+    assert!(control.parking_brake);
+    // Holding the key must not toggle again.
+    mapper.apply_raw(&[], &[], &['p'], &mut control);
+    assert!(control.parking_brake);
+    mapper.apply_raw(&[], &[], &[], &mut control);
+    mapper.apply_raw(&[], &[], &['p'], &mut control);
+    assert!(!control.parking_brake);
+}
+
+#[test]
+fn throttle_keys_increase_and_decrease() {
+    let mut mapper = InputMapper::new();
+    let mut control = ControlState::default();
+    for _ in 0..100 {
+        mapper.apply_raw(&[], &[], &['t', 'y'], &mut control);
+    }
+    assert!((control.throttles[0] - 1.0).abs() < 1e-9);
+    assert!((control.throttles[1] - 1.0).abs() < 1e-9);
+    for _ in 0..50 {
+        mapper.apply_raw(&[], &[], &['g', 'h'], &mut control);
+    }
+    assert!((control.throttles[0] - 0.5).abs() < 1e-9);
+    assert!((control.throttles[1] - 0.5).abs() < 1e-9);
+}
+
+#[test]
+fn deadzone_removes_small_inputs() {
+    assert_eq!(deadzone(0.05, 0.1), 0.0);
+    assert_eq!(deadzone(-0.05, 0.1), 0.0);
+    assert!(deadzone(0.2, 0.1) > 0.0);
+    assert!(deadzone(-0.2, 0.1) < 0.0);
+
+    let binding = Binding::new(InputSource::JoystickAxis(0), Action::PitchUp).with_deadzone(0.15);
+    assert_eq!(binding.transform(0.10), 0.0);
+    assert!(binding.transform(0.50) > 0.0);
+}
+
+#[test]
+fn exponential_curve_is_monotonic() {
+    for curve in [0.0, 0.25, 0.5, 0.75, 1.0] {
+        let mut previous = f64::NEG_INFINITY;
+        let mut steps = 0;
+        let mut x = -1.0;
+        while x <= 1.000_000_1 {
+            let value = exponential(x, curve);
+            assert!(value >= previous, "curve {} not monotonic at {}", curve, x);
+            assert!(value >= -1.0 && value <= 1.0);
+            previous = value;
+            steps += 1;
+            x += 0.02;
+        }
+        assert!(steps > 100);
+        assert_eq!(exponential(1.0, curve), 1.0);
+        assert_eq!(exponential(-1.0, curve), -1.0);
+    }
+}
+
+#[test]
+fn throttle_axis_calibration() {
+    assert_eq!(calibrate_throttle(0.0, 0.0, 1.0, 0.0, 0.0), 0.0);
+    assert_eq!(calibrate_throttle(1.0, 0.0, 1.0, 0.0, 0.0), 1.0);
+    assert!((calibrate_throttle(0.5, 0.0, 1.0, 0.0, 0.0) - 0.5).abs() < 1e-12);
+    assert_eq!(calibrate_throttle(0.05, 0.0, 1.0, 0.1, 0.0), 0.0);
+    assert!((calibrate_throttle(1.0, 0.1, 0.9, 0.0, 1.0) - 1.0).abs() < 1e-12);
+
+    let mut previous = -1.0;
+    let mut raw = 0.0;
+    while raw <= 1.000_000_1 {
+        let v = calibrate_throttle(raw, 0.0, 1.0, 0.05, 0.5);
+        assert!(v >= previous);
+        previous = v;
+        raw += 0.01;
+    }
+
+    // Symmetric axis calibration with an asymmetric physical range.
+    assert_eq!(calibrate_axis(0.0, -1.0, 0.0, 1.0, 0.0, 0.0), 0.0);
+    assert!((calibrate_axis(0.5, 0.0, 0.0, 1.0, 0.0, 0.0) - 0.5).abs() < 1e-12);
+    assert!(calibrate_axis(0.2, -1.0, 0.0, 1.0, 0.25, 0.0) == 0.0);
+}
+
+#[test]
+fn null_audio_records_events() {
+    let mut null = NullAudio::new();
+    null.play(SoundEvent::EngineStart);
+    null.play(SoundEvent::Warning);
+    null.stop(SoundEvent::Wind);
+    assert_eq!(
+        null.events(),
+        &[SoundEvent::EngineStart, SoundEvent::Warning]
+    );
+    assert_eq!(null.stopped(), &[SoundEvent::Wind]);
+    assert_eq!(
+        null.drain_events(),
+        vec![SoundEvent::EngineStart, SoundEvent::Warning]
+    );
+    assert!(null.events().is_empty());
+}
+
+#[test]
+fn audio_event_queue_drains_into_mixer() {
+    let mut queue = AudioEventQueue::new();
+    queue.push_many([SoundEvent::Click, SoundEvent::Gear, SoundEvent::Caution]);
+    let mut null = NullAudio::new();
+    assert_eq!(queue.len(), 3);
+    assert_eq!(queue.drain_into(&mut null), 3);
+    assert!(queue.is_empty());
+    assert_eq!(
+        null.events(),
+        &[SoundEvent::Click, SoundEvent::Gear, SoundEvent::Caution]
+    );
+    assert_eq!(queue.drain_into(&mut null), 0);
+}
+
+#[test]
+fn audio_system_generates_and_stops_continuous_events() {
+    let (mixer, plays, stops) = RecordingMixer::new();
+    let mut audio = AudioSystem::new(Box::new(mixer));
+    let mut state = AircraftState::default();
+    state.physics.alpha_rad = 0.4;
+    state.physics.eas_m_s = 60.0;
+    state.engines[0].running = true;
+    state.warnings = 1;
+    state.failure_active = true;
+
+    audio.update(&mut state, &env()).unwrap();
+    let first = plays.borrow().clone();
+    assert!(first.contains(&SoundEvent::Stall));
+    assert!(first.contains(&SoundEvent::EngineRunning));
+    assert!(first.contains(&SoundEvent::Warning));
+    assert!(first.contains(&SoundEvent::Caution));
+    assert!(audio.queue().is_empty(), "queue should be drained");
+
+    // Rising conditions must not repeat; falling conditions emit a stop.
+    audio.update(&mut state, &env()).unwrap();
+    assert_eq!(plays.borrow().len(), first.len());
+
+    state.physics.alpha_rad = 0.0;
+    state.engines[0].running = false;
+    state.warnings = 0;
+    state.failure_active = false;
+    audio.update(&mut state, &env()).unwrap();
+    let stopped = stops.borrow().clone();
+    assert!(stopped.contains(&SoundEvent::Stall));
+    assert!(stopped.contains(&SoundEvent::EngineRunning));
+}
+
+#[test]
+fn json_mapping_round_trip() {
+    let mut mapper = InputMapper::new();
+    let json = mapper.to_json_str();
+    assert!(json.contains("\"schema_version\": 1"));
+
+    let mut restored = InputMapper::from_json_str(&json).unwrap();
+    assert_eq!(restored.bindings(), mapper.bindings());
+
+    let mut edited = InputMapper::empty();
+    edited.load_from_json_str(&json).unwrap();
+    assert_eq!(edited.bindings(), mapper.bindings());
+
+    let mut control_a = ControlState::default();
+    let mut control_b = ControlState::default();
+    mapper.apply_raw(&[], &[], &['w', 't'], &mut control_a);
+    restored.apply_raw(&[], &[], &['w', 't'], &mut control_b);
+    assert_eq!(control_a, control_b);
+}
+
+#[test]
+fn json_mapping_rejects_invalid_documents_without_changes() {
+    let mut mapper = InputMapper::new();
+    let before = mapper.bindings().to_vec();
+    assert!(mapper.load_from_json_str("not json").is_err());
+    assert!(mapper
+        .load_from_json_str(r#"{"schema_version": 2, "bindings": []}"#)
+        .is_err());
+    assert!(mapper
+        .load_from_json_str(r#"{"schema_version": 1, "bindings": [{"source": "key:w"}]}"#)
+        .is_err());
+    assert!(mapper
+        .load_from_json_str(
+            r#"{"schema_version": 1, "bindings": [{"source": "key:w", "action": "nope"}]}"#
+        )
+        .is_err());
+    assert_eq!(mapper.bindings(), before.as_slice());
+}
+
+#[test]
+fn custom_bindings_and_axes_are_applied() {
+    let bindings = vec![
+        Binding::new(InputSource::JoystickAxis(0), Action::PitchUp),
+        Binding::new(InputSource::Button(0), Action::Brake),
+    ];
+    let mut mapper = InputMapper::empty();
+    mapper.set_bindings(bindings);
+    let mut control = ControlState::default();
+    // Joystick axis 0 lives at flat index 2.
+    mapper.apply_raw(&[0.0, 0.0, 0.6], &[], &[], &mut control);
+    assert!((control.pitch - 0.6).abs() < 1e-12);
+    mapper.apply_raw(&[0.0, 0.0, 0.6], &[true], &[], &mut control);
+    assert_eq!(control.brakes, [1.0, 1.0]);
+}
+
+#[test]
+fn input_is_deterministic() {
+    let frames: Vec<(Vec<f64>, Vec<bool>, Vec<char>)> = vec![
+        (vec![], vec![], vec!['w']),
+        (vec![], vec![], vec!['w', 'd', 't']),
+        (vec![0.0, 0.0, -0.5], vec![true], vec![]),
+        (vec![], vec![], vec![]),
+        (vec![], vec![], vec!['u', 'p', ' ']),
+        (vec![], vec![], vec![]),
+        (vec![], vec![], vec!['u', 'p', ' ']),
+    ];
+    let mut a = InputMapper::new();
+    let mut b = InputMapper::new();
+    let mut control_a = ControlState::default();
+    let mut control_b = ControlState::default();
+    for (axes, buttons, keys) in &frames {
+        a.apply_raw(axes, buttons, keys, &mut control_a);
+        b.apply_raw(axes, buttons, keys, &mut control_b);
+        assert_eq!(control_a, control_b);
+    }
+    assert_eq!(a, b);
+    assert_eq!(a.to_json_str(), b.to_json_str());
+}

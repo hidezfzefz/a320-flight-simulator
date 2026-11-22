@@ -1,0 +1,355 @@
+{
+  "schema_version": 1,
+  "description": "Starting presets for the A320-200 (CFM56-5B4) simulator. SI units throughout; NED frame (x North, y East, z Down), body frame (x forward, y right, z down). Every numeric entry is an annotated object. Preset operating points are engineering estimates (SRC_PRESET), not certified aircraft states.",
+  "accessed_utc_date": "2026-11-22",
+  "conventions": {
+    "frame": "NED position/velocity; body-frame control angles; radians for angular fields",
+    "source_note": "SRC_PRESET values are chosen to be physically consistent with aircraft.json and engine_cfm56_5b.json; they are not published A320 operating points."
+  },
+  "configurations": {
+    "cold_and_dark": {
+      "description": "Aircraft parked on ground, no electrical power, no APU, engines shut down and unpressurised. parking_brake set.",
+      "mass_kg": {
+        "value": 42100.0,
+        "unit": "kg",
+        "confidence": "estimated",
+        "source": "SRC_PRESET",
+        "note": "Empty/typical OEW from aircraft.json; no payload or usable fuel."
+      },
+      "fuel_mass_kg": {
+        "value": 0.0,
+        "unit": "kg",
+        "confidence": "estimated",
+        "source": "SRC_PRESET"
+      },
+      "position_ned_m": [
+        { "value": 0.0, "unit": "m", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "m", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "m", "confidence": "estimated", "source": "SRC_PRESET" }
+      ],
+      "velocity_ned_m_s": [
+        { "value": 0.0, "unit": "m/s", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "m/s", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "m/s", "confidence": "estimated", "source": "SRC_PRESET" }
+      ],
+      "on_ground": true,
+      "parking_brake": true,
+      "gear_position": {
+        "value": 1.0,
+        "unit": "fraction",
+        "confidence": "estimated",
+        "source": "SRC_PRESET"
+      },
+      "flap_rad": {
+        "value": 0.0,
+        "unit": "rad",
+        "confidence": "estimated",
+        "source": "SRC_PRESET"
+      },
+      "slat_rad": {
+        "value": 0.0,
+        "unit": "rad",
+        "confidence": "estimated",
+        "source": "SRC_PRESET"
+      },
+      "throttle": [
+        { "value": 0.0, "unit": "fraction", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "fraction", "confidence": "estimated", "source": "SRC_PRESET" }
+      ],
+      "brakes": [
+        { "value": 0.0, "unit": "fraction", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "fraction", "confidence": "estimated", "source": "SRC_PRESET" }
+      ],
+      "electrical": {
+        "battery_on": false,
+        "external_power": false,
+        "apu_on": false,
+        "main_buses_powered": false
+      },
+      "engines": [
+        { "fuel_on": false, "starter": false, "igniter": false, "running": false },
+        { "fuel_on": false, "starter": false, "igniter": false, "running": false }
+      ],
+      "engine_outputs": {
+        "n1_percent": [
+          { "value": 0.0, "unit": "percent", "confidence": "estimated", "source": "SRC_PRESET" },
+          { "value": 0.0, "unit": "percent", "confidence": "estimated", "source": "SRC_PRESET" }
+        ],
+        "n2_percent": [
+          { "value": 0.0, "unit": "percent", "confidence": "estimated", "source": "SRC_PRESET" },
+          { "value": 0.0, "unit": "percent", "confidence": "estimated", "source": "SRC_PRESET" }
+        ],
+        "egt_c": [
+          { "value": 15.0, "unit": "degC", "confidence": "estimated", "source": "SRC_PRESET", "note": "Ambient ISA sea-level temperature." },
+          { "value": 15.0, "unit": "degC", "confidence": "estimated", "source": "SRC_PRESET" }
+        ],
+        "fuel_flow_kg_s": [
+          { "value": 0.0, "unit": "kg/s", "confidence": "estimated", "source": "SRC_PRESET" },
+          { "value": 0.0, "unit": "kg/s", "confidence": "estimated", "source": "SRC_PRESET" }
+        ],
+        "thrust_n": [
+          { "value": 0.0, "unit": "N", "confidence": "estimated", "source": "SRC_PRESET" },
+          { "value": 0.0, "unit": "N", "confidence": "estimated", "source": "SRC_PRESET" }
+        ]
+      }
+    },
+    "powered": {
+      "description": "Aircraft parked on ground, electrical buses energised (battery/APU or ground power), engines not yet started. Fuel pumps available.",
+      "mass_kg": {
+        "value": 42100.0,
+        "unit": "kg",
+        "confidence": "estimated",
+        "source": "SRC_PRESET"
+      },
+      "fuel_mass_kg": {
+        "value": 0.0,
+        "unit": "kg",
+        "confidence": "estimated",
+        "source": "SRC_PRESET"
+      },
+      "position_ned_m": [
+        { "value": 0.0, "unit": "m", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "m", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "m", "confidence": "estimated", "source": "SRC_PRESET" }
+      ],
+      "velocity_ned_m_s": [
+        { "value": 0.0, "unit": "m/s", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "m/s", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "m/s", "confidence": "estimated", "source": "SRC_PRESET" }
+      ],
+      "on_ground": true,
+      "parking_brake": true,
+      "gear_position": {
+        "value": 1.0,
+        "unit": "fraction",
+        "confidence": "estimated",
+        "source": "SRC_PRESET"
+      },
+      "flap_rad": {
+        "value": 0.0,
+        "unit": "rad",
+        "confidence": "estimated",
+        "source": "SRC_PRESET"
+      },
+      "slat_rad": {
+        "value": 0.0,
+        "unit": "rad",
+        "confidence": "estimated",
+        "source": "SRC_PRESET"
+      },
+      "throttle": [
+        { "value": 0.0, "unit": "fraction", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "fraction", "confidence": "estimated", "source": "SRC_PRESET" }
+      ],
+      "brakes": [
+        { "value": 0.0, "unit": "fraction", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "fraction", "confidence": "estimated", "source": "SRC_PRESET" }
+      ],
+      "electrical": {
+        "battery_on": true,
+        "external_power": false,
+        "apu_on": true,
+        "main_buses_powered": true
+      },
+      "engines": [
+        { "fuel_on": false, "starter": false, "igniter": false, "running": false },
+        { "fuel_on": false, "starter": false, "igniter": false, "running": false }
+      ],
+      "engine_outputs": {
+        "n1_percent": [
+          { "value": 0.0, "unit": "percent", "confidence": "estimated", "source": "SRC_PRESET" },
+          { "value": 0.0, "unit": "percent", "confidence": "estimated", "source": "SRC_PRESET" }
+        ],
+        "n2_percent": [
+          { "value": 0.0, "unit": "percent", "confidence": "estimated", "source": "SRC_PRESET" },
+          { "value": 0.0, "unit": "percent", "confidence": "estimated", "source": "SRC_PRESET" }
+        ],
+        "egt_c": [
+          { "value": 15.0, "unit": "degC", "confidence": "estimated", "source": "SRC_PRESET" },
+          { "value": 15.0, "unit": "degC", "confidence": "estimated", "source": "SRC_PRESET" }
+        ],
+        "fuel_flow_kg_s": [
+          { "value": 0.0, "unit": "kg/s", "confidence": "estimated", "source": "SRC_PRESET" },
+          { "value": 0.0, "unit": "kg/s", "confidence": "estimated", "source": "SRC_PRESET" }
+        ],
+        "thrust_n": [
+          { "value": 0.0, "unit": "N", "confidence": "estimated", "source": "SRC_PRESET" },
+          { "value": 0.0, "unit": "N", "confidence": "estimated", "source": "SRC_PRESET" }
+        ]
+      }
+    },
+    "ready_for_takeoff": {
+      "description": "Both CFM56-5B4 engines at ground idle, aircraft at threshold, takeoff configuration selected separately by the flight controls. Mass represents a mid-range dispatch weight.",
+      "mass_kg": {
+        "value": 65000.0,
+        "unit": "kg",
+        "confidence": "estimated",
+        "source": "SRC_PRESET",
+        "note": "Representative dispatch mass (OEW + payload + fuel); below the 77,000 kg MTOW limit."
+      },
+      "fuel_mass_kg": {
+        "value": 12000.0,
+        "unit": "kg",
+        "confidence": "estimated",
+        "source": "SRC_PRESET"
+      },
+      "position_ned_m": [
+        { "value": 0.0, "unit": "m", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "m", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "m", "confidence": "estimated", "source": "SRC_PRESET" }
+      ],
+      "velocity_ned_m_s": [
+        { "value": 0.0, "unit": "m/s", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "m/s", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "m/s", "confidence": "estimated", "source": "SRC_PRESET" }
+      ],
+      "on_ground": true,
+      "parking_brake": false,
+      "gear_position": {
+        "value": 1.0,
+        "unit": "fraction",
+        "confidence": "estimated",
+        "source": "SRC_PRESET"
+      },
+      "flap_rad": {
+        "value": 0.0,
+        "unit": "rad",
+        "confidence": "estimated",
+        "source": "SRC_PRESET",
+        "note": "Clean; takeoff flap setting is a crew input, not fixed by this preset."
+      },
+      "slat_rad": {
+        "value": 0.0,
+        "unit": "rad",
+        "confidence": "estimated",
+        "source": "SRC_PRESET"
+      },
+      "throttle": [
+        { "value": 0.05, "unit": "fraction", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.05, "unit": "fraction", "confidence": "estimated", "source": "SRC_PRESET" }
+      ],
+      "brakes": [
+        { "value": 0.0, "unit": "fraction", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "fraction", "confidence": "estimated", "source": "SRC_PRESET" }
+      ],
+      "electrical": {
+        "battery_on": true,
+        "external_power": false,
+        "apu_on": false,
+        "main_buses_powered": true
+      },
+      "engines": [
+        { "fuel_on": true, "starter": false, "igniter": false, "running": true },
+        { "fuel_on": true, "starter": false, "igniter": false, "running": true }
+      ],
+      "engine_outputs": {
+        "n1_percent": [
+          { "value": 20.0, "unit": "percent", "confidence": "estimated", "source": "SRC_PRESET", "note": "Representative ground idle; see engine_cfm56_5b.json n1_ground_idle_percent." },
+          { "value": 20.0, "unit": "percent", "confidence": "estimated", "source": "SRC_PRESET" }
+        ],
+        "n2_percent": [
+          { "value": 58.8, "unit": "percent", "confidence": "verified", "source": "SRC_ANAC_TCDS", "note": "Certified minimum in-flight idle N2; ground idle is normally slightly higher." },
+          { "value": 58.8, "unit": "percent", "confidence": "verified", "source": "SRC_ANAC_TCDS" }
+        ],
+        "egt_c": [
+          { "value": 400.0, "unit": "degC", "confidence": "estimated", "source": "SRC_PRESET", "note": "Typical idle EGT; well below the 915 C maximum continuous limit." },
+          { "value": 400.0, "unit": "degC", "confidence": "estimated", "source": "SRC_PRESET" }
+        ],
+        "fuel_flow_kg_s": [
+          { "value": 0.1, "unit": "kg/s", "confidence": "estimated", "source": "SRC_PRESET", "note": "Idle fuel flow; not taken from a certified table." },
+          { "value": 0.1, "unit": "kg/s", "confidence": "estimated", "source": "SRC_PRESET" }
+        ],
+        "thrust_n": [
+          { "value": 4000.0, "unit": "N", "confidence": "estimated", "source": "SRC_PRESET", "note": "Approximate idle thrust per engine." },
+          { "value": 4000.0, "unit": "N", "confidence": "estimated", "source": "SRC_PRESET" }
+        ]
+      }
+    },
+    "in_flight": {
+      "description": "Level cruise at 10,000 m, clean configuration, gear retracted, both engines at cruise power.",
+      "mass_kg": {
+        "value": 62000.0,
+        "unit": "kg",
+        "confidence": "estimated",
+        "source": "SRC_PRESET",
+        "note": "Mid-cruise mass after burn-off."
+      },
+      "fuel_mass_kg": {
+        "value": 9000.0,
+        "unit": "kg",
+        "confidence": "estimated",
+        "source": "SRC_PRESET"
+      },
+      "position_ned_m": [
+        { "value": 0.0, "unit": "m", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "m", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": -10000.0, "unit": "m", "confidence": "estimated", "source": "SRC_PRESET", "note": "NED z is positive down, so 10,000 m altitude is z = -10,000 m." }
+      ],
+      "velocity_ned_m_s": [
+        { "value": 230.0, "unit": "m/s", "confidence": "estimated", "source": "SRC_PRESET", "note": "Approx. Mach 0.78 at 10,000 m ISA; published A320 cruise Mach is 0.78 (SRC_WIKI_A320)." },
+        { "value": 0.0, "unit": "m/s", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "m/s", "confidence": "estimated", "source": "SRC_PRESET" }
+      ],
+      "on_ground": false,
+      "parking_brake": false,
+      "gear_position": {
+        "value": 0.0,
+        "unit": "fraction",
+        "confidence": "estimated",
+        "source": "SRC_PRESET"
+      },
+      "flap_rad": {
+        "value": 0.0,
+        "unit": "rad",
+        "confidence": "estimated",
+        "source": "SRC_PRESET"
+      },
+      "slat_rad": {
+        "value": 0.0,
+        "unit": "rad",
+        "confidence": "estimated",
+        "source": "SRC_PRESET"
+      },
+      "throttle": [
+        { "value": 0.65, "unit": "fraction", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.65, "unit": "fraction", "confidence": "estimated", "source": "SRC_PRESET" }
+      ],
+      "brakes": [
+        { "value": 0.0, "unit": "fraction", "confidence": "estimated", "source": "SRC_PRESET" },
+        { "value": 0.0, "unit": "fraction", "confidence": "estimated", "source": "SRC_PRESET" }
+      ],
+      "electrical": {
+        "battery_on": true,
+        "external_power": false,
+        "apu_on": false,
+        "main_buses_powered": true
+      },
+      "engines": [
+        { "fuel_on": true, "starter": false, "igniter": false, "running": true },
+        { "fuel_on": true, "starter": false, "igniter": false, "running": true }
+      ],
+      "engine_outputs": {
+        "n1_percent": [
+          { "value": 80.0, "unit": "percent", "confidence": "estimated", "source": "SRC_PRESET" },
+          { "value": 80.0, "unit": "percent", "confidence": "estimated", "source": "SRC_PRESET" }
+        ],
+        "n2_percent": [
+          { "value": 90.0, "unit": "percent", "confidence": "estimated", "source": "SRC_PRESET" },
+          { "value": 90.0, "unit": "percent", "confidence": "estimated", "source": "SRC_PRESET" }
+        ],
+        "egt_c": [
+          { "value": 650.0, "unit": "degC", "confidence": "estimated", "source": "SRC_PRESET", "note": "Below 915 C maximum continuous (SRC_EASA_TCDS_ENGINE)." },
+          { "value": 650.0, "unit": "degC", "confidence": "estimated", "source": "SRC_PRESET" }
+        ],
+        "fuel_flow_kg_s": [
+          { "value": 0.29, "unit": "kg/s", "confidence": "estimated", "source": "SRC_DERIVED", "note": "See engine_cfm56_5b.json fuel_flow_cruise_kg_s." },
+          { "value": 0.29, "unit": "kg/s", "confidence": "estimated", "source": "SRC_DERIVED" }
+        ],
+        "thrust_n": [
+          { "value": 18500.0, "unit": "N", "confidence": "estimated", "source": "SRC_DERIVED", "note": "Required cruise thrust from drag polar at ~62 t; not a certified value." },
+          { "value": 18500.0, "unit": "N", "confidence": "estimated", "source": "SRC_DERIVED" }
+        ]
+      }
+    }
+  }
+}

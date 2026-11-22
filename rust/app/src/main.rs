@@ -1,0 +1,319 @@
+//! A320 simulator application entry point.
+//!
+//! This binary is the integration harness: a headless deterministic flight
+//! runner driving the real C++ 6-DOF model and every Rust aircraft system.
+//! The `fly` command uses the fully integrated subsystem loop; `run` is the
+//! lower-level physics-only harness retained for regression testing.
+//!
+//! Usage:
+//!   a320-sim info
+//!   a320-sim run --scenario parked  --seconds 10
+//!   a320-sim run --scenario start   --seconds 12
+//!   a320-sim run --scenario takeoff --seconds 70
+//!   a320-sim run --scenario cruise  --seconds 60
+
+mod simulation;
+
+use a320_ffi::{FlightModel, Status};
+use sim_types::state::A320PhysicsState;
+use sim_types::units::{kt_to_m_s, m_s_to_kt, rad_to_deg};
+
+const DT: f64 = 1.0 / 120.0;
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum Scenario {
+    Parked,
+    EngineStart,
+    Takeoff,
+    Cruise,
+}
+
+impl Scenario {
+    fn parse(s: &str) -> Option<Self> {
+        match s.to_ascii_lowercase().as_str() {
+            "parked" => Some(Self::Parked),
+            "start" | "engine_start" => Some(Self::EngineStart),
+            "takeoff" | "takeoff_roll" => Some(Self::Takeoff),
+            "cruise" | "flight" => Some(Self::Cruise),
+            _ => None,
+        }
+    }
+    fn name(self) -> &'static str {
+        match self {
+            Self::Parked => "parked",
+            Self::EngineStart => "engine_start",
+            Self::Takeoff => "takeoff",
+            Self::Cruise => "cruise",
+        }
+    }
+}
+
+fn arg_value(args: &[String], flag: &str) -> Option<String> {
+    args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned()
+}
+
+fn fin(v: f64) -> bool { v.is_finite() }
+
+fn quat_to_euler(q: &[f64; 4]) -> (f64, f64, f64) {
+    let (w, x, y, z) = (q[0], q[1], q[2], q[3]);
+    let r11 = 1.0 - 2.0 * (y * y + z * z);
+    let r21 = 2.0 * (x * y + w * z);
+    let r31 = 2.0 * (x * z - w * y);
+    let r32 = 2.0 * (y * z + w * x);
+    let r33 = 1.0 - 2.0 * (x * x + y * y);
+    let phi = r32.atan2(r33);
+    let theta = (-r31).clamp(-1.0, 1.0).asin();
+    let psi = r21.atan2(r11);
+    (phi, theta, psi)
+}
+
+fn telemetry(s: &A320PhysicsState, t: f64) -> String {
+    let (phi, theta, psi) = quat_to_euler(&s.quat);
+    format!(
+        "t={:7.2}s  h={:8.1}m  IAS={:6.1}kt  alpha={:5.1}deg  \
+         pitch={:6.1}deg  bank={:6.1}deg  hdg={:6.1}deg  \
+         N1=[{:5.1},{:5.1}]  g={:4.2}  grnd={}  qbar={:8.1}Pa",
+        t,
+        s.altitude_m(),
+        m_s_to_kt(s.eas_m_s),
+        rad_to_deg(s.alpha_rad),
+        rad_to_deg(theta),
+        rad_to_deg(phi),
+        (rad_to_deg(psi) + 360.0) % 360.0,
+        s.n1[0], s.n1[1],
+        s.g_load,
+        s.on_ground,
+        s.qbar_pa,
+    )
+}
+
+/// A demonstrator control law used only by the headless scenario runner.
+/// It is NOT an autopilot and is not part of the simulated aircraft systems.
+fn demo_control(scenario: Scenario, t: f64, s: &mut A320PhysicsState) {
+    match scenario {
+        Scenario::Parked => {
+            s.throttle = [0.0, 0.0];
+            s.elevator_rad = 0.0;
+        }
+        Scenario::EngineStart => {
+            s.throttle = [0.0, 0.0];
+            s.elevator_rad = 0.0;
+        }
+        Scenario::Takeoff => {
+            s.throttle = [1.0, 1.0];
+            let ias = m_s_to_kt(s.eas_m_s);
+            let (_, theta, _) = quat_to_euler(&s.quat);
+            let target_pitch = if ias > 125.0 { 10.0_f64.to_radians() } else { 0.0 };
+            // Damped attitude hold, NOT a simulated flight-control computer.
+            s.elevator_rad =
+                (0.6 * (target_pitch - theta) - 0.8 * s.pqr[1]).clamp(-0.15, 0.15);
+        }
+        Scenario::Cruise => {
+            // Simple altitude-hold demonstrator (outside the aircraft model).
+            let target_alt = 3000.0;
+            let alt = s.altitude_m();
+            let (_, theta, _) = quat_to_euler(&s.quat);
+            let target_pitch = ((target_alt - alt) / 400.0).clamp(-0.07, 0.07);
+            s.elevator_rad =
+                (0.7 * (target_pitch - theta) - 1.0 * s.pqr[1]).clamp(-0.15, 0.15);
+            s.throttle = [0.65, 0.65];
+            let _ = t;
+        }
+    }
+}
+
+fn run_scenario(scenario: Scenario, seconds: f64, verbose: bool) -> Result<(), Status> {
+    let mut model = FlightModel::new()?;
+    let mut s = A320PhysicsState::parked();
+
+    if scenario == Scenario::Cruise {
+        s.position_ned[2] = -3000.0;
+        s.velocity_ned[0] = kt_to_m_s(220.0);
+        s.mass_kg = 64_000.0;
+        s.on_ground = 0;
+        s.gear_position = 0.0;
+    }
+
+    model.reset(&s)?;
+
+    if scenario != Scenario::Parked {
+        model.set_engine_control(0, true, true, true)?;
+        model.set_engine_control(1, true, true, true)?;
+    }
+
+    let steps = (seconds / DT).round() as usize;
+    let mut next_print = 0.0;
+
+    println!("# scenario={} dt={:.6}s steps={}", scenario.name(), DT, steps);
+    for i in 0..steps {
+        let t = i as f64 * DT;
+
+        // The engine model needs ~8 s of crank before light-off; keep
+        // starter/igniter engaged for 14 s to complete the start reliably.
+        if scenario != Scenario::Parked && t > 14.0 {
+            model.set_engine_control(0, true, false, false)?;
+            model.set_engine_control(1, true, false, false)?;
+        }
+
+        demo_control(scenario, t, &mut s);
+        model.step(&mut s, DT)?;
+
+        if !s.position_ned.iter().all(|v| fin(*v))
+            || !s.velocity_ned.iter().all(|v| fin(*v))
+            || !s.n1.iter().all(|v| fin(*v))
+        {
+            eprintln!("ERROR: non-finite state at step {}", i);
+            return Err(Status::Internal);
+        }
+
+        if verbose && t >= next_print {
+            println!("{}", telemetry(&s, t));
+            next_print += 5.0;
+        }
+    }
+
+    println!("{}", telemetry(&s, steps as f64 * DT));
+    println!("# result: OK (final state finite)");
+    Ok(())
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let cmd = args.get(1).map(String::as_str).unwrap_or("help");
+
+    match cmd {
+        "info" => {
+            println!("A320 simulator (headless integration harness)");
+            println!("C++ ABI version: {}", a320_ffi::abi_version());
+            println!("C++ implementation: {}", a320_ffi::version_string());
+            println!("Physics timestep: {:.6} s", DT);
+            println!("Scenarios: parked, start, takeoff, cruise");
+        }
+        "fly" => {
+            // Fully integrated path: every aircraft system runs in the
+            // mandated fixed-step order, with cockpit controls forwarded.
+            let scenario = arg_value(&args, "--scenario").unwrap_or_else(|| "cold".into());
+            let start_mode = match scenario.to_ascii_lowercase().as_str() {
+                "cold" | "cold_and_dark" => ui::StartMode::ColdAndDark,
+                "powered" => ui::StartMode::Powered,
+                "ready" | "ready_for_takeoff" => ui::StartMode::ReadyForTakeoff,
+                "flight" | "in_flight" => ui::StartMode::InFlight,
+                other => {
+                    eprintln!("unknown start mode: {}", other);
+                    std::process::exit(2);
+                }
+            };
+            let seconds: f64 = arg_value(&args, "--seconds")
+                .and_then(|v| v.parse().ok()).unwrap_or(30.0);
+            let verbose = args.iter().any(|a| a == "--verbose" || a == "-v");
+
+            let mut sim = match simulation::Simulator::new() {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("simulator init failed: {}", e);
+                    std::process::exit(1);
+                }
+            };
+            let mut setup = ui::FlightSetup::new();
+            let _ = setup.set_airport_icao("KSFO");
+            let _ = setup.set_start_mode(start_mode);
+            if let Err(e) = sim.configure(setup) {
+                eprintln!("flight setup failed: {}", e);
+                std::process::exit(1);
+            }
+            if let Some(wind) = arg_value(&args, "--wind-kt") {
+                if let Ok(speed) = wind.parse::<f64>() {
+                    sim.set_wind(270.0, speed);
+                }
+            }
+            if let Some(trim) = arg_value(&args, "--trim") {
+                if let Ok(v) = trim.parse::<f64>() { sim.set_demo_trim(v); }
+            }
+            if args.iter().any(|a| a == "--no-ap") { sim.set_ap(false); }
+
+            if args.iter().any(|a| a == "--menu") {
+                println!("{}", sim.menu());
+            }
+            println!("# integrated flight: mode={} seconds={}", scenario, seconds);
+            let demo_takeoff = args.iter().any(|a| a == "--demo-takeoff");
+            // The in-flight preset defaults to the stable demonstrator hold;
+            // --ap selects the experimental integrated autopilot path.
+            let cruise_demo = args.iter().any(|a| a == "--cruise-hold")
+                || (start_mode == ui::StartMode::InFlight
+                    && !args.iter().any(|a| a == "--ap"));
+            let result = if demo_takeoff {
+                sim.run_takeoff_demo(seconds, verbose)
+            } else if cruise_demo {
+                sim.run_cruise_demo(seconds, verbose)
+            } else {
+                sim.run(seconds, verbose)
+            };
+            match result {
+                Ok(d) => {
+                    println!("# steps executed: {}", sim.step_count());
+                    println!("# IAS={:.1} kt  altitude={:.1} ft  N1=[{:.1},{:.1}]  gear={:.2}  FMA={}/{}",
+                        d.airspeed.ias_kt, d.altitude.pressure_altitude_ft,
+                        d.engines[0].n1_percent, d.engines[1].n1_percent,
+                        d.gear.position, d.fma.active_lateral, d.fma.active_vertical);
+                    println!("# pitch={:.1}deg roll={:.1}deg alpha={:.1}deg on_ground={} vs={:.0}fpm AP={}",
+                        d.attitude.pitch_deg, d.attitude.roll_deg,
+                        sim_types::units::rad_to_deg(sim.state.physics.alpha_rad),
+                        sim.state.physics.on_ground, d.altitude.vertical_speed_fpm,
+                        sim.state.autoflight.engaged);
+                    if args.iter().any(|a| a == "--debug-state") {
+                        let p = &sim.state.physics;
+                        println!("# uvw=[{:.1},{:.1},{:.1}] vel_ned=[{:.1},{:.1},{:.1}] tas={:.1} alpha={:.2} q=[{:.3},{:.3},{:.3},{:.3}]",
+                            p.uvw[0], p.uvw[1], p.uvw[2], p.velocity_ned[0], p.velocity_ned[1],
+                            p.velocity_ned[2], p.tas_m_s, p.alpha_rad,
+                            p.quat[0], p.quat[1], p.quat[2], p.quat[3]);
+                        println!("# ctrl elev={:.3} ail={:.3} rudd={:.3} flap={:.3} thr=[{:.2},{:.2}] mass={:.0} rho={:.3} on_g={}",
+                            p.elevator_rad, p.aileron_rad, p.rudder_rad, p.flap_rad,
+                            p.throttle[0], p.throttle[1], p.mass_kg, p.rho_kg_m3, p.on_ground);
+                    }
+                    if args.iter().any(|a| a == "--debug-state") {
+                        let (roll_cmd, pitch_cmd, thr_cmd) = sim.last_guidance();
+                        println!("# guidance roll={:.3} pitch={:.3} thr={:.3} heading={:.1}",
+                            roll_cmd, pitch_cmd, thr_cmd, sim.heading_deg());
+                    }
+                    println!("# integrated flight: OK");
+                }
+                Err(e) => {
+                    eprintln!("integrated flight failed: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "run" => {
+            let scenario_name = arg_value(&args, "--scenario").unwrap_or_else(|| "parked".into());
+            let scenario = match Scenario::parse(&scenario_name) {
+                Some(s) => s,
+                None => {
+                    eprintln!("unknown scenario: {}", scenario_name);
+                    std::process::exit(2);
+                }
+            };
+            let seconds: f64 = arg_value(&args, "--seconds")
+                .and_then(|v| v.parse().ok()).unwrap_or(10.0);
+            let verbose = args.iter().any(|a| a == "--verbose" || a == "-v");
+            if let Err(e) = run_scenario(scenario, seconds, verbose) {
+                eprintln!("simulation failed: {:?}", e);
+                std::process::exit(1);
+            }
+        }
+        "help" | "--help" | "-h" => {
+            println!("A320 simulator — commands:");
+            println!("  info                       Print build and ABI information");
+            println!("  fly --scenario MODE        Run the FULLY INTEGRATED simulation");
+            println!("       (cold|powered|ready|flight) --seconds N [--verbose]");
+            println!("  run --scenario NAME        Run a physics-only regression scenario");
+            println!("       --seconds N           Duration in simulated seconds");
+            println!("       --verbose             Print telemetry every 5 seconds");
+            println!("\nScenarios: parked, start, takeoff, cruise");
+            println!("\nThis is a non-certified software simulation. Not for training or flight use.");
+        }
+        other => {
+            eprintln!("unknown command: {} (try 'help')", other);
+            std::process::exit(2);
+        }
+    }
+}

@@ -1,0 +1,27 @@
+[package]
+name = "a320-sim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "a320-sim"
+path = "src/main.rs"
+
+[dependencies]
+sim-types.workspace = true
+a320-ffi.workspace = true
+sim-core = { path = "../sim-core" }
+fbw = { path = "../fbw" }
+hydraulics = { path = "../hydraulics" }
+electrical = { path = "../electrical" }
+fuel-env = { path = "../fuel-env" }
+navigation = { path = "../navigation" }
+instruments = { path = "../instruments" }
+autoflight = { path = "../autoflight" }
+cockpit = { path = "../cockpit" }
+rendering = { path = "../rendering" }
+world = { path = "../world" }
+weather = { path = "../weather" }
+input-audio = { path = "../input-audio" }
+ui = { path = "../ui" }

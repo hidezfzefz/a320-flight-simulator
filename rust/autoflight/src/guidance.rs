@@ -1,0 +1,224 @@
+//! Pure guidance helpers and documented, bounded control gains.
+//!
+//! Everything here is deterministic: no clock, no RNG, no hidden state. The
+//! gains below are *tuned for stable, overshoot-free behaviour in this
+//! simulator* — they are approximations, not Airbus guidance laws.
+
+#![forbid(unsafe_code)]
+
+use sim_types::units::{DEG_TO_RAD, M_TO_FT, RAD_TO_DEG};
+
+/// Maximum bank angle commanded in normal lateral modes (rad, ~25 deg).
+pub const MAX_BANK_RAD: f64 = 25.0 * DEG_TO_RAD;
+/// Slightly tighter bank limit for localizer tracking (rad, ~20 deg).
+pub const MAX_BANK_LOC_RAD: f64 = 20.0 * DEG_TO_RAD;
+/// Bank per unit heading/track error in HDG mode (rad bank / rad error).
+pub const K_BANK_HDG: f64 = 1.5;
+/// Bank per unit bearing error in NAV mode (rad bank / rad error).
+pub const K_BANK_NAV: f64 = 1.8;
+/// Bank per unit course error in LOC/APPR mode (rad bank / rad error).
+pub const K_BANK_LOC: f64 = 2.0;
+/// Roll-rate damping: rad of bank removed per rad/s of body roll rate.
+pub const K_ROLL_DAMP: f64 = 0.12;
+
+/// Maximum pitch attitude command in normal vertical modes (rad, ~10 deg).
+pub const MAX_PITCH_RAD: f64 = 10.0 * DEG_TO_RAD;
+/// Pitch limit used during flare (rad, ~5 deg).
+pub const MAX_PITCH_FLARE_RAD: f64 = 5.0 * DEG_TO_RAD;
+/// Pitch correction per foot-per-minute vertical-speed error (rad / fpm).
+pub const K_PITCH_VS: f64 = 0.00006;
+/// Pitch-rate damping: rad removed per rad/s of body pitch rate.
+pub const K_PITCH_DAMP: f64 = 0.10;
+/// Extra nose-up attitude bias during flare (rad, ~1.5 deg).
+pub const FLARE_PITCH_BIAS_RAD: f64 = 1.5 * DEG_TO_RAD;
+
+/// Maximum vertical speed requested by ALT hold / V/S (ft/min).
+pub const MAX_VS_FPM: f64 = 2000.0;
+/// Vertical speed per foot of altitude error in ALT hold (fpm / ft).
+pub const K_ALT_VS: f64 = 6.0;
+/// Maximum vertical speed during ALT* capture (ft/min).
+pub const MAX_VS_CAPTURE_FPM: f64 = 800.0;
+/// Vertical speed per foot of remaining error during ALT* (fpm / ft).
+pub const K_ALT_CAPTURE_VS: f64 = 6.0;
+/// Altitude error at which ALT* hands over to ALT hold (ft).
+pub const ALT_HOLD_BAND_FT: f64 = 20.0;
+/// Vertical speed below which ALT* hands over to ALT hold (ft/min).
+pub const ALT_HOLD_VS_FPM: f64 = 150.0;
+/// Look-ahead used to trigger ALT* capture (s).
+pub const ALT_CAPTURE_LEAD_S: f64 = 6.0;
+/// Minimum altitude error that can trigger ALT* capture (ft).
+pub const ALT_CAPTURE_MIN_FT: f64 = 30.0;
+/// Nominal approach glide path angle (deg). Simulator approximation.
+pub const GLIDE_PATH_DEG: f64 = 3.0;
+/// Sink rate commanded in flare (ft/min, ~ -0.4 m/s).
+pub const FLARE_VS_FPM: f64 = -80.0;
+
+/// Throttle fraction at zero speed error (A/THR trim surrogate).
+pub const THRUST_TRIM: f64 = 0.55;
+/// Throttle fraction added per knot of speed deficit.
+pub const K_THRUST_PER_KT: f64 = 0.008;
+/// Minimum (idle) throttle fraction commanded by A/THR.
+pub const THRUST_IDLE: f64 = 0.05;
+
+/// Feet per minute corresponding to one metre per second.
+pub const M_S_TO_FPM: f64 = M_TO_FT * 60.0;
+
+/// Clamp `v` into `[lo, hi]`, mapping non-finite input to `lo`.
+pub fn clamp(v: f64, lo: f64, hi: f64) -> f64 {
+    if !v.is_finite() {
+        return lo;
+    }
+    v.max(lo).min(hi)
+}
+
+/// Wrap an angle in degrees into (-180, 180]. Non-finite input maps to 0.
+pub fn wrap_deg(mut deg: f64) -> f64 {
+    if !deg.is_finite() {
+        return 0.0;
+    }
+    deg %= 360.0;
+    if deg > 180.0 {
+        deg -= 360.0;
+    } else if deg <= -180.0 {
+        deg += 360.0;
+    }
+    deg
+}
+
+/// Wrap an angle in radians into (-pi, pi].
+pub fn wrap_rad(rad: f64) -> f64 {
+    deg_to_rad_internal(wrap_deg(rad * RAD_TO_DEG))
+}
+
+fn deg_to_rad_internal(deg: f64) -> f64 {
+    deg * DEG_TO_RAD
+}
+
+/// Extract (roll, pitch, heading) in radians from a body->NED quaternion
+/// stored as `[w, x, y, z]`. Uses the same convention as
+/// `quat_to_euler` in `cpp/flight_dynamics/src/flight_model.cpp`.
+///
+/// Returns `None` for non-finite or degenerate (near-zero norm) quaternions.
+pub fn attitude_from_quat(q: &[f64; 4]) -> Option<(f64, f64, f64)> {
+    let (w, x, y, z) = (q[0], q[1], q[2], q[3]);
+    if ![w, x, y, z].iter().all(|v| v.is_finite()) {
+        return None;
+    }
+    let n2 = w * w + x * x + y * y + z * z;
+    if !n2.is_finite() || n2 < 0.25 {
+        return None;
+    }
+    let n = n2.sqrt();
+    let (w, x, y, z) = (w / n, x / n, y / n, z / n);
+    let r11 = 1.0 - 2.0 * (y * y + z * z);
+    let r21 = 2.0 * (x * y + w * z);
+    let r31 = 2.0 * (x * z - w * y);
+    let r32 = 2.0 * (y * z + w * x);
+    let r33 = 1.0 - 2.0 * (x * x + y * y);
+    let phi = r32.atan2(r33);
+    let theta = (-r31).max(-1.0).min(1.0).asin();
+    let psi = r21.atan2(r11);
+    if phi.is_finite() && theta.is_finite() && psi.is_finite() {
+        Some((phi, theta, psi))
+    } else {
+        None
+    }
+}
+
+/// Heading in degrees [0, 360) derived from the physics quaternion.
+pub fn heading_deg(q: &[f64; 4]) -> Option<f64> {
+    attitude_from_quat(q).map(|(_, _, psi)| {
+        let mut h = psi * RAD_TO_DEG;
+        h %= 360.0;
+        if h < 0.0 {
+            h += 360.0;
+        }
+        h
+    })
+}
+
+/// Altitude above the NED datum in feet.
+pub fn altitude_ft(state: &sim_types::AircraftState) -> f64 {
+    state.physics.altitude_m() * (1.0 / (sim_types::units::FT_TO_M))
+}
+
+/// Height above ground in feet, clamped to be non-negative.
+pub fn agl_ft(state: &sim_types::AircraftState) -> f64 {
+    let agl = state.physics.altitude_m() - state.physics.ground_elevation_m;
+    (agl * (1.0 / sim_types::units::FT_TO_M)).max(0.0)
+}
+
+/// Vertical speed in ft/min, positive for climb (NED z is down-positive).
+pub fn vertical_speed_fpm(state: &sim_types::AircraftState) -> f64 {
+    let vz = state.physics.velocity_ned[2];
+    if !vz.is_finite() {
+        0.0
+    } else {
+        -vz * M_S_TO_FPM
+    }
+}
+
+/// Best available indicated/equivalent airspeed in knots.
+pub fn speed_kt(state: &sim_types::AircraftState) -> f64 {
+    let eas = state.physics.eas_m_s;
+    if eas.is_finite() && eas > 1.0 {
+        return sim_types::units::m_s_to_kt(eas);
+    }
+    let tas = state.physics.tas_m_s;
+    if tas.is_finite() && tas > 1.0 {
+        return sim_types::units::m_s_to_kt(tas);
+    }
+    let gs = state.nav.ground_speed_kt;
+    if gs.is_finite() && gs > 1.0 {
+        return gs;
+    }
+    0.0
+}
+
+/// Horizontal ground speed in m/s (for glide-path feed-forward).
+pub fn horizontal_speed_m_s(state: &sim_types::AircraftState) -> f64 {
+    let vx = state.physics.velocity_ned[0];
+    let vy = state.physics.velocity_ned[1];
+    if !vx.is_finite() || !vy.is_finite() {
+        return 0.0;
+    }
+    (vx * vx + vy * vy).sqrt()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Test-only copy of `euler_to_quat` from
+    /// `cpp/flight_dynamics/src/flight_model.cpp` (body->NED, wxyz).
+    fn euler_to_quat(phi: f64, theta: f64, psi: f64) -> [f64; 4] {
+        let (c1, s1) = ((phi * 0.5).cos(), (phi * 0.5).sin());
+        let (c2, s2) = ((theta * 0.5).cos(), (theta * 0.5).sin());
+        let (c3, s3) = ((psi * 0.5).cos(), (psi * 0.5).sin());
+        [
+            c1 * c2 * c3 + s1 * s2 * s3,
+            s1 * c2 * c3 - c1 * s2 * s3,
+            c1 * s2 * c3 + s1 * c2 * s3,
+            c1 * c2 * s3 - s1 * s2 * c3,
+        ]
+    }
+
+    #[test]
+    fn wrap_and_clamp() {
+        assert!((wrap_deg(190.0) - (-170.0)).abs() < 1e-12);
+        assert!((wrap_deg(-190.0) - 170.0).abs() < 1e-12);
+        assert_eq!(wrap_deg(f64::NAN), 0.0);
+        assert_eq!(clamp(f64::NAN, 0.0, 1.0), 0.0);
+        assert_eq!(clamp(2.0, 0.0, 1.0), 1.0);
+    }
+
+    #[test]
+    fn attitude_matches_euler_convention() {
+        let q = euler_to_quat(0.1, 0.05, 0.7);
+        let (phi, theta, psi) = attitude_from_quat(&q).unwrap();
+        assert!((phi - 0.1).abs() < 1e-9);
+        assert!((theta - 0.05).abs() < 1e-9);
+        assert!((psi - 0.7).abs() < 1e-9);
+        assert!(attitude_from_quat(&[0.0, 0.0, 0.0, 0.0]).is_none());
+    }
+}

@@ -1,0 +1,16 @@
+# Frozen-contract SHA256 pins -- 2026-11-22T21:02:10Z (owner re-baseline).
+# Regenerate with: tools/check_interfaces.sh --rebaseline (owner only).
+084ed12b420496e0f3265d25811b96b3f944f5d5c6cd06311ff255d25e159749  Cargo.toml
+3b637149c217edd3963fcba45591b19f4e2117295a996c2d915ae8c0c0106b29  cpp/CMakeLists.txt
+b4c67e7f403cf80ec66edaa856459fbe7a339d9a1140725e4394f2985a31d789  cpp/include/a320_ffi.h
+37b884745d430d3b5ba0ef138245dd56af389a52396ca301e90c42debb546095  cpp/include/a320_internal.hpp
+99358072f62d168021d472a0786ffc92d747af137a2e60bfbb4a0db003c7a00f  rust/sim-types/Cargo.toml
+5a6bac44c57557d7f08a7694b545672ce4fd4f0138f8d63f33d2475110c27515  rust/sim-types/src/lib.rs
+740f809bd9d2e23190d71019fc72538431a4fa94c541e669bc356c887aad2918  rust/sim-types/src/state.rs
+53d5bed1c51a25520fc68a7253812db398575c488f8a500b3ca02aae963436ce  rust/sim-types/src/traits.rs
+08150af06f8a938f600d6f8bbf8258d3c792fe17ce45bd9e6c4ed34feb975eae  rust/sim-types/src/units.rs
+f3ec4480e9eae1a36b0c789b2b03fa0d95b410a728529ee646885fd3aef1c168  rust/ffi/Cargo.toml
+f55248982bb2a3471b1816a5d769947f3fb7ab1c9a66bde265d61de78fc80af4  rust/ffi/build.rs
+107f254a678a887c368a6c79e222de773af635de2b6de11ab465d494135974fb  rust/ffi/src/lib.rs
+47d0ae7c12ccc15f861635282e43cf40f95c15a0c77621f22257dc4e5ba888a5  rust/app/Cargo.toml
+2561a0afca57e8d144fe67fb904b504bbe5b247d17b4bf0aa110e8d8f2ac7c02  rust/app/src/main.rs

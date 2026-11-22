@@ -1,0 +1,9 @@
+[package]
+name = "sim-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+a320-ffi.workspace = true
+sim-types.workspace = true

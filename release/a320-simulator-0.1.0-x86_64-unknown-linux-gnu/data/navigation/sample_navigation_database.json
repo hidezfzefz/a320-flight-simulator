@@ -1,0 +1,294 @@
+{
+  "schema_version": 1,
+  "dataset_id": "demo-fr-idf-ourairports",
+  "classification": "demonstration-only",
+  "source_name": "OurAirports (davidmegginson/ourairports-data)",
+  "source_url": "https://ourairports.com/data/",
+  "source_license": "Public Domain (no guarantee of accuracy or fitness for use)",
+  "source_snapshot": "2026-11-22 (CSV downloads from raw.githubusercontent.com/davidmegginson/ourairports-data/main)",
+  "note": "DEMONSTRATION ONLY. Not current, not verified, not for real navigation. No ILS or official procedure data is included; the ILS model exists in the schema only.",
+  "airports": [
+    {
+      "ident": "LFPG",
+      "icao_code": "LFPG",
+      "name": "Charles de Gaulle International Airport",
+      "latitude_deg": 49.00896,
+      "longitude_deg": 2.554117,
+      "elevation_m": 119.4816,
+      "runways": [
+        {
+          "ident": "08L/26R",
+          "length_m": 4215.0792,
+          "width_m": 45.1104,
+          "surface": "ASP",
+          "low_end": {
+            "ident": "08L",
+            "latitude_deg": 48.99570083618164,
+            "longitude_deg": 2.5527400970458984,
+            "elevation_m": 103.0224,
+            "heading_true_deg": 85.0,
+            "displaced_threshold_m": 0.0
+          },
+          "high_end": {
+            "ident": "26R",
+            "latitude_deg": 48.99879837036133,
+            "longitude_deg": 2.610179901123047,
+            "elevation_m": 96.9264,
+            "heading_true_deg": 265.0,
+            "displaced_threshold_m": 600.1512
+          },
+          "source": "OurAirports runways.csv (public domain), row id 235946"
+        },
+        {
+          "ident": "08R/26L",
+          "length_m": 2699.9184,
+          "width_m": 60.0456,
+          "surface": "CON",
+          "low_end": {
+            "ident": "08R",
+            "latitude_deg": 48.99290084838867,
+            "longitude_deg": 2.565659999847412,
+            "elevation_m": 102.4128,
+            "heading_true_deg": 85.1,
+            "displaced_threshold_m": 0.0
+          },
+          "high_end": {
+            "ident": "26L",
+            "latitude_deg": 48.99489974975586,
+            "longitude_deg": 2.6024301052093506,
+            "elevation_m": 96.3168,
+            "heading_true_deg": 265.1,
+            "displaced_threshold_m": 0.0
+          },
+          "source": "OurAirports runways.csv (public domain), row id 235945"
+        },
+        {
+          "ident": "09L/27R",
+          "length_m": 2699.9184,
+          "width_m": 60.0456,
+          "surface": "ASP",
+          "low_end": {
+            "ident": "09L",
+            "latitude_deg": 49.02470016479492,
+            "longitude_deg": 2.5248899459838867,
+            "elevation_m": 115.2144,
+            "heading_true_deg": 85.3,
+            "displaced_threshold_m": 0.0
+          },
+          "high_end": {
+            "ident": "27R",
+            "latitude_deg": 49.02669906616211,
+            "longitude_deg": 2.561690092086792,
+            "elevation_m": 119.4816,
+            "heading_true_deg": 265.3,
+            "displaced_threshold_m": 0.0
+          },
+          "source": "OurAirports runways.csv (public domain), row id 235948"
+        },
+        {
+          "ident": "09R/27L",
+          "length_m": 4200.144,
+          "width_m": 45.1104,
+          "surface": "ASP",
+          "low_end": {
+            "ident": "09R",
+            "latitude_deg": 49.020599365234375,
+            "longitude_deg": 2.5130600929260254,
+            "elevation_m": 112.776,
+            "heading_true_deg": 86.0,
+            "displaced_threshold_m": 0.0
+          },
+          "high_end": {
+            "ident": "27L",
+            "latitude_deg": 49.02370071411133,
+            "longitude_deg": 2.5702900886535645,
+            "elevation_m": 117.9576,
+            "heading_true_deg": 266.0,
+            "displaced_threshold_m": 600.1512
+          },
+          "source": "OurAirports runways.csv (public domain), row id 235947"
+        }
+      ],
+      "source": "OurAirports airports.csv (public domain), row id 4185"
+    },
+    {
+      "ident": "LFPN",
+      "icao_code": "LFPN",
+      "name": "Toussus-le-Noble Airport",
+      "latitude_deg": 48.7519,
+      "longitude_deg": 2.10619,
+      "elevation_m": 163.9824,
+      "runways": [
+        {
+          "ident": "07L/25R",
+          "length_m": 1100.0232,
+          "width_m": 29.8704,
+          "surface": "ASP",
+          "low_end": {
+            "ident": "07L",
+            "latitude_deg": 48.75120162963867,
+            "longitude_deg": 2.0987300872802734,
+            "elevation_m": 163.9824,
+            "heading_true_deg": 70.0,
+            "displaced_threshold_m": 0.0
+          },
+          "high_end": {
+            "ident": "25R",
+            "latitude_deg": 48.754398345947266,
+            "longitude_deg": 2.1129000186920166,
+            "elevation_m": 153.3144,
+            "heading_true_deg": 250.0,
+            "displaced_threshold_m": 0.0
+          },
+          "source": "OurAirports runways.csv (public domain), row id 235836"
+        },
+        {
+          "ident": "07R/25L",
+          "length_m": 1050.036,
+          "width_m": 29.8704,
+          "surface": "ASP",
+          "low_end": {
+            "ident": "07R",
+            "latitude_deg": 48.7495002746582,
+            "longitude_deg": 2.0997400283813477,
+            "elevation_m": 163.3728,
+            "heading_true_deg": 70.0,
+            "displaced_threshold_m": 0.0
+          },
+          "high_end": {
+            "ident": "25L",
+            "latitude_deg": 48.752601623535156,
+            "longitude_deg": 2.113179922103882,
+            "elevation_m": 152.0952,
+            "heading_true_deg": 250.0,
+            "displaced_threshold_m": 0.0
+          },
+          "source": "OurAirports runways.csv (public domain), row id 235835"
+        }
+      ],
+      "source": "OurAirports airports.csv (public domain), row id 4188"
+    }
+  ],
+  "waypoints": [
+    {
+      "ident": "LFPG",
+      "name": "Charles de Gaulle International Airport reference point",
+      "latitude_deg": 49.00896,
+      "longitude_deg": 2.554117,
+      "altitude_m": 119.4816,
+      "source": "OurAirports airports.csv (public domain), LFPG airport reference point"
+    },
+    {
+      "ident": "LFPN",
+      "name": "Toussus-le-Noble Airport reference point",
+      "latitude_deg": 48.7519,
+      "longitude_deg": 2.10619,
+      "altitude_m": 163.9824,
+      "source": "OurAirports airports.csv (public domain), LFPN airport reference point"
+    },
+    {
+      "ident": "CGN",
+      "name": "Charles de Gaulle (VOR-DME)",
+      "latitude_deg": 49.019901275634766,
+      "longitude_deg": 2.500109910964966,
+      "altitude_m": 108.5088,
+      "source": "OurAirports navaids.csv (public domain), row id 86725"
+    },
+    {
+      "ident": "PGS",
+      "name": "Charles de Gaulle (VOR-DME)",
+      "latitude_deg": 48.9995002746582,
+      "longitude_deg": 2.623810052871704,
+      "altitude_m": 99.06,
+      "source": "OurAirports navaids.csv (public domain), row id 92403"
+    },
+    {
+      "ident": "TSU",
+      "name": "Toussus (VOR)",
+      "latitude_deg": 48.753700256347656,
+      "longitude_deg": 2.1023600101470947,
+      "altitude_m": 166.7256,
+      "source": "OurAirports navaids.csv (public domain), row id 94635"
+    }
+  ],
+  "navaids": [
+    {
+      "ident": "AMB",
+      "name": "Amboise",
+      "type": "VOR-DME",
+      "frequency_khz": 113700.0,
+      "latitude_deg": 47.42890167236328,
+      "longitude_deg": 1.0644400119781494,
+      "elevation_m": 110.0328,
+      "magnetic_variation_deg": -1.212,
+      "has_dme": true,
+      "associated_airport": "LFOT",
+      "source": "OurAirports navaids.csv (public domain), row id 85443"
+    },
+    {
+      "ident": "AMB",
+      "name": "Amboise",
+      "type": "NDB",
+      "frequency_khz": 341.0,
+      "latitude_deg": 47.4182014465332,
+      "longitude_deg": 1.0410000085830688,
+      "elevation_m": 107.8992,
+      "magnetic_variation_deg": -1.215,
+      "has_dme": false,
+      "associated_airport": "LFOT",
+      "source": "OurAirports navaids.csv (public domain), row id 85446"
+    },
+    {
+      "ident": "BT",
+      "name": "Le Bourget",
+      "type": "VOR-DME",
+      "frequency_khz": 116100.0,
+      "latitude_deg": 48.9747009277,
+      "longitude_deg": 2.45516991615,
+      "elevation_m": 60.96,
+      "magnetic_variation_deg": -1.035,
+      "has_dme": true,
+      "associated_airport": "LFPB",
+      "source": "OurAirports navaids.csv (public domain), row id 86376"
+    },
+    {
+      "ident": "CGN",
+      "name": "Charles de Gaulle",
+      "type": "VOR-DME",
+      "frequency_khz": 115350.0,
+      "latitude_deg": 49.019901275634766,
+      "longitude_deg": 2.500109910964966,
+      "elevation_m": 108.5088,
+      "magnetic_variation_deg": -1.029,
+      "has_dme": true,
+      "associated_airport": "LFPG",
+      "source": "OurAirports navaids.csv (public domain), row id 86725"
+    },
+    {
+      "ident": "PGS",
+      "name": "Charles de Gaulle",
+      "type": "VOR-DME",
+      "frequency_khz": 117050.0,
+      "latitude_deg": 48.9995002746582,
+      "longitude_deg": 2.623810052871704,
+      "elevation_m": 99.06,
+      "magnetic_variation_deg": -1.003,
+      "has_dme": true,
+      "associated_airport": "LFPG",
+      "source": "OurAirports navaids.csv (public domain), row id 92403"
+    },
+    {
+      "ident": "TSU",
+      "name": "Toussus",
+      "type": "VOR",
+      "frequency_khz": 108250.0,
+      "latitude_deg": 48.753700256347656,
+      "longitude_deg": 2.1023600101470947,
+      "elevation_m": 166.7256,
+      "magnetic_variation_deg": -1.091,
+      "has_dme": false,
+      "associated_airport": "LFPN",
+      "source": "OurAirports navaids.csv (public domain), row id 94635"
+    }
+  ]
+}

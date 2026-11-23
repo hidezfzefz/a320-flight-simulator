@@ -1,0 +1,16 @@
+# Gate C landing telemetry (simulation output, not flight-test data)
+# Role-7 controller contract: command(&AircraftState) -> CockpitAction; no direct physics writes.
+approach_start_alt_m,120.0000
+min_altitude_before_flare_m,0.0092
+sink_at_flare_m_s,5.9487
+sink_after_flare_m_s,2.6780
+flare_sink_reduction_m_s,3.2707
+touchdown_step,5640
+touchdown_sink_m_s,-0.0339
+touchdown_ias_kt,0.1510
+touchdown_cross_track_m,0.6698
+touchdown_contact_bits,6
+rollout_gs_start_m_s,71.1686
+rollout_gs_end_m_s,0.0076
+rollout_distance_m,633.2780
+note,No scripted touchdown: contact comes from the ground model; flare from radio altitude/sink rate.

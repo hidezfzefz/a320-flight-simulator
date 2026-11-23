@@ -150,7 +150,10 @@ impl Navigation {
         if north * north + east * east < 1e-8 {
             return None;
         }
-        Some(east.atan2(north).rem_euclid(360.0) * RAD_TO_DEG)
+        // Wrap AFTER converting to degrees; wrapping radians with 360.0
+        // produced absurd values for negative headings (diagnosed by
+        // TEAM C/ROLE 2, docs/development/ROLL_YAW_DIAGNOSIS.md).
+        Some((east.atan2(north) * RAD_TO_DEG).rem_euclid(360.0))
     }
 }
 

@@ -5,35 +5,50 @@ honest, current-state report, not a roadmap. It is a non-certified engineering
 simulation and is not an aircraft, flight-control system, or a substitute for
 qualified aviation training.
 
-**Snapshot: 2026-11-22 (AGENT 01 documentation pass).** The team is editing
-concurrently; this report describes what was observed, not what agents intend.
+**Snapshot: 2026-11-22 (TEAM E / ROLE 2 performance + documentation pass).**
+Other Phase 4 agents are editing concurrently; this report records what was
+actually observed by this role, not what agents intend. Where a result comes
+from a clean worktree at the baseline tag `v0.1.0-core` / `7ace958`, that is
+stated explicitly.
 
 ## 0. Current integration state (why fidelity claims are limited)
 
 - **Foundation is tested:** `cargo test -p a320-ffi` → 5 passed, 0 failed
   (ABI version, version string, default config, bad-`dt` rejection, finite
   on-ground stepping), re-verified this snapshot.
-- **Most subsystem crates contain real code now**, not stubs: `sim-core`,
-  `fbw`, `hydraulics`, `electrical`, `fuel-env`, `navigation`, `instruments`,
+- **Workspace suite is green at the baseline snapshot:** `cargo test --workspace`
+  was run by this role and returned **exit 0, 262 passed, 0 failed** across 43
+  test-result groups; `./scripts/test.sh` returned **6 passed, 0 failed** for
+  the C++ CTest suite. This is corroborated by
+  `docs/development/ACCEPTANCE_BASELINE.log` and
+  `docs/development/PHASE4_BASELINE.md`. An earlier revision of this document
+  claimed `cargo test --workspace` failed (exit 101) at
+  `parked_state_is_finite_after_200_steps`; that was a stale intermediate
+  observation and is **no longer accurate** — the test passes in the runs
+  above. (During this snapshot the live tree was intermittently uncompilable
+  because other agents were mid-edit, e.g. an in-progress
+  `rust/world/src/visual/` addition; that is a transient work-in-progress
+  state, not a test result.)
+- **Most subsystem crates contain real code**, not stubs: `sim-core`, `fbw`,
+  `hydraulics`, `electrical`, `fuel-env`, `navigation`, `instruments`,
   `autoflight`, `cockpit`, `world`, `weather`, `input-audio` and `ui` implement
   `Subsystem` and ship unit tests. `rust/rendering` implements its own
   `Renderer` trait instead of `Subsystem` (contract gap).
-- **But they are not validated as a whole.** `cargo build --workspace` passes
-  (exit 0, 4 warnings at the final check), but `cargo test --workspace` **fails**
-  (exit 101): the `a320-sim` test `parked_state_is_finite_after_200_steps`
-  asserts `on_ground != 0` yet the model reports `on_ground == 0` after 200
-  parked steps. Tests in later crates did not run because the suite aborted.
-  Unit tests existing in a crate is not evidence that the integrated simulator
-  works.
-- `rust/app` is a **headless scenario harness** (`info`, `run --scenario`,
-  `help`) that drives the C++ model directly with a demonstrator control law.
-  The demonstrator law is explicitly **not** an autopilot or a simulated
-  aircraft system. Scenario runs have not been validated here.
+- **But passing tests are not proof of correct flight.** The suite checks
+  finiteness, determinism and documented per-module behaviour; it does not
+  validate stability, track keeping or handling qualities. Measured divergence
+  is recorded in §3.9.
+- `rust/app` is a **headless harness** with two paths: `run --scenario ...`
+  drives the C++ model directly with a scripted demonstrator law;
+  `fly --scenario ...` runs the full subsystem orchestration but, for the
+  in-flight preset, still falls back to an app-level temporary controller.
+  These controllers are explicitly **not** autopilots or simulated aircraft
+  systems (see §2.9).
 - All flight-model and aircraft-system numbers remain **engineering
   estimates** or openly sourced figures, not certified data.
 
-Nothing here should be described as "validated" or "flying correctly" until an
-integrated build and test run has actually passed.
+Nothing here should be described as "validated" or "flying correctly" just
+because an integrated build/test run passed.
 
 ## 1. Data confidence tiers
 
@@ -78,15 +93,24 @@ explicit statement in `docs/data-sources/PROVENANCE.md`.
 
 Each item below is an absence or an unverified approximation, not a success.
 
-### 2.1 Visual / 3D / assets
-- No 3D aircraft model, no cockpit or external 3D geometry, no textures,
-  materials or liveries. `assets/` is effectively empty.
-- No 3D world: no terrain mesh, airport modelling, scenery or ground traffic.
-- `rust/rendering` provides a deterministic ASCII HUD (`SoftwareRenderer`) and
-  a backend contract, **not** 3D rendering. `GpuRenderer` is an honest stub
-  whose `present` always returns `SimError::NotImplemented`; no `wgpu`/`winit`
-  dependency is linked in the default build.
-- `rust/rendering` does not implement the `Subsystem` trait (contract gap).
+### 2.1 Visual / 3D / assets (updated for Phase 4)
+- A real `wgpu-30`/`winit-0.30` interactive backend now exists in
+  `rust/rendering/src/backend/` behind the `gpu` Cargo feature; it creates a
+  window, depth/MSAA targets and a camera uniform, and renders a procedural
+  scene. The **default** build remains dependency-free and still uses the
+  ASCII `SoftwareRenderer`; the legacy `GpuRenderer` stub is retained only for
+  the default contract test and is documented as such.
+- Procedural geometry now covers an A320 exterior, runway/markings, taxiways,
+  apron, buildings, terrain, sky and point lights (see
+  `rust/rendering/src/scene/**` and `data/airports/ksfo_visual.json`).
+- Still absent: textured/liveried aircraft models, a full 3D cockpit interior
+  mesh, ground traffic, PBR materials/shadow maps beyond descriptors, and any
+  visual fidelity validation against a real A320.
+- The GPU window test is `#[ignore]`d and is NOT counted as a pass without a
+  real display and a bounded self-test entry point; see
+  `scripts/acceptance_phase4.sh`.
+- `rust/rendering` intentionally does not implement `Subsystem`: it is a
+  frame-rate read-only consumer (documented waiver).
 
 ### 2.2 Flight model fidelity (code present, not validated)
 - No validated 6-DOF flight dynamics: no level-flight, climb, turn, descent or
@@ -143,8 +167,12 @@ Each item below is an absence or an unverified approximation, not a success.
   the C++ model directly with a demonstrator law.
 - No save/load or replay acceptance test has passed in an integrated tree,
   despite persistence/replay code existing in `sim-core`.
-- No integrated flight-behaviour regression tests passing.
-- No performance profiling or frame-rate budget validation.
+- No integrated flight-behaviour regression test that asserts *stability* or
+  track keeping (the existing suite asserts finiteness/determinism only).
+- **Performance is now profiled** (`docs/development/PERFORMANCE_PHASE4.md`),
+  but only as headless CPU work over 20 s of simulated time. There is **no
+  graphical frame-rate validation, no GPU timing, and no long-duration
+  performance/stability run**.
 
 ### 2.7 Safety / certification
 - Not certified, not validated, not suitable for training credit. No DO-178C /
@@ -155,6 +183,34 @@ Each item below is an absence or an unverified approximation, not a success.
 - No licensed/proprietary Airbus or CFM56-5B data is included, by policy
   (ADR-006). Fidelity is bounded by public estimates and openly sourced
   reference figures.
+
+### 2.9 Classification: simulation vs demonstrator vs controller vs AP
+
+Do not conflate these four categories. Only the first is a simulated aircraft
+system, and even it is unvalidated.
+
+| Category | Examples in this repo | Status |
+|---|---|---|
+| **Actual simulation** | C++ 6-DOF integrator/aero/engine/atmosphere/ground; Rust weather, world, electrical, fuel, hydraulics, FBW, navigation, instruments, audio; `Simulator::step()` orchestration | Real code, deterministic, finite in tested scenarios; coefficients estimated, not validated |
+| **Scripted demonstrator** | `run --scenario parked/start/takeoff/cruise` with `demo_control` in `rust/app/src/main.rs` (writes elevator/throttle directly) | Demo law in the app; **not** a flight-control computer |
+| **Temporary controller** | `fly --scenario ready --demo-takeoff` sidestick + pitch-trim feed-forward; `run_cruise_demo` damped pitch hold in `rust/app/src/simulation.rs` | App-level helpers making the demos possible; **not** FBW/autoflight fidelity |
+| **Experimental autopilot** | `--ap` path: `rust/autoflight` + AP→FBW attitude adaptation in `Simulator::step()` | **EXPERIMENTAL**: now passes a genuine 120 s closed-loop regression after the FBW beta-sign fix (max bank 0.011°); 30-minute and approach exit criteria are NOT met. See `docs/development/EXPERIMENTAL_AP.md` |
+
+The CLI's `# integrated flight: OK` message only means the run ended with a
+**finite state**. Diverged runs also print "OK" (see §3.9 and
+`docs/FLIGHT_REPORT_PHASE4.md`).
+
+### 2.10 Performance and GPU limitations
+- Profiled workload is headless: controller + fixed-step update + ASCII HUD.
+  There is no display, vsync or 3D scene. Reported "FPS" is CPU throughput,
+  **not** graphical frames per second.
+- GPU usage is **not measured**: the `gpu` feature links a real wgpu backend,
+  but no GPU timer queries or frame-time capture were run on a display. The
+  published performance numbers are from the headless build. Do not report
+  "0 % GPU" as a simulator result.
+- The 1% low frame time is sensitive to host noise (other agents compiling);
+  observed Release p99 ranged 88–715 µs across four runs. See
+  `docs/development/PERFORMANCE_PHASE4.md` §4.
 
 ## 3. What IS present (so the limitations are not misread)
 
@@ -172,17 +228,31 @@ Each item below is an absence or an unverified approximation, not a success.
 ## 3.9 Integration findings (principal architect, final acceptance)
 
 - **In-flight roll/AP coupling is not tuned.** The independent autopilot and
-  FBW modules have passing unit tests, but the integrated AP->attitude->FBW
-  loop can diverge during sustained cruise (a dutch-roll/roll coupling
-  instability appears after ~60 s in the demonstrator). The `fly --scenario
-  flight` preset therefore uses an app-level damped pitch-hold demonstrator,
-  which is stable for at least 60 s. `--ap` selects the experimental
-  integrated autopilot path; it is **not** production-ready.
+  FBW modules have passing unit tests, but the integrated AP→attitude→FBW loop
+  diverges during sustained cruise. The `fly --scenario flight` preset
+  therefore uses an app-level damped pitch-hold demonstrator, and `--ap`
+  selects the experimental integrated autopilot path. The AP is declared
+  **NOT FUNCTIONAL** in `docs/development/EXPERIMENTAL_AP.md`.
+- **Measured divergence (TEAM E / ROLE 2, 2026-11-22, clean baseline worktree,
+  exact telemetry in `docs/FLIGHT_REPORT_PHASE4.md` §5):**
+  - `fly --scenario flight --seconds 60 --wind-kt 0` ended at
+    `IAS=780.7 kt, roll=-142.8°, VSI=-17684 fpm, FMA=---/---, AP=false` —
+    diverged in still air at 60 s. The earlier claim that the default hold is
+    "stable for at least 60 s" was configuration-specific (zero wind, short
+    window) and is not generally true.
+  - `fly --scenario flight --seconds 30` with the **default** weather preset
+    (8 kt wind) already ended at `roll=105.7°, alpha=49.0°, VSI=+6812 fpm,
+    AP=false`.
+  - `fly --scenario flight --ap --seconds 30` with default weather ended at
+    `IAS=806.5 kt, roll=123.5°, AP=false`.
+  - All three runs still printed `# integrated flight: OK`, because that
+    message only checks finiteness. **No stability claim may be made from it.**
 - **No landing/approach demonstration.** Takeoff, climb, cruise hold and
   ground operations are exercised; a full ILS approach and flare are not.
 - **Demo controllers are not aircraft systems.** The pitch-trim feed-forward
-  used by `--demo-takeoff` lives in `rust/app`, not in the simulated A320.
-  It is labelled as a demonstrator and does not claim FBW fidelity.
+  used by `--demo-takeoff` and the `run_cruise_demo` pitch hold live in
+  `rust/app`, not in the simulated A320. They are labelled as demonstrators
+  and do not claim FBW fidelity (see §2.9).
 - **Save/load cannot restore hidden C++ engine thermal/filter state** because
   those fields are output-only in the frozen ABI (AGENT 19 finding).
 

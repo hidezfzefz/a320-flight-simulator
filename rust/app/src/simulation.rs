@@ -274,6 +274,7 @@ impl Simulator {
         // Sidestick, rudder and throttles.
         self.fbw.set_sidestick(c.sidestick_pitch, c.sidestick_roll);
         self.fbw.set_rudder(c.rudder_pedal);
+        self.fbw.set_pitch_trim(c.pitch_trim);
         self.state.physics.throttle = c.throttle_levers;
         self.state.physics.spoiler = c.speedbrake_extension;
         // Flap/slat handle detents -> effective deflection (engineering
@@ -490,7 +491,8 @@ impl Simulator {
 
     pub fn step_count(&self) -> u64 { self.step_count }
     pub fn last_guidance(&self) -> (f64, f64, f64) { self.autoflight.last_guidance() }
-    pub fn heading_deg(&self) -> f64 { rad_to_deg(self.state.nav.heading_true_deg) }
+    /// `nav.heading_true_deg` is already in degrees (double-conversion fix).
+    pub fn heading_deg(&self) -> f64 { self.state.nav.heading_true_deg }
 }
 
 fn quat_to_euler(q: &[f64; 4]) -> (f64, f64, f64) {

@@ -1,6 +1,12 @@
 //! Public-API tests covering the input mapper, calibration, JSON round trip
 //! and the audio event pipeline. Run with `cargo test -p input-audio`.
 
+use cockpit::{Cockpit, CockpitAction, CockpitControls};
+use input_audio::config::InputConfig;
+use input_audio::device_input::InputHub;
+use input_audio::joystick::{discover_devices, JoystickEvent, SimulatedJoystick};
+use input_audio::keyboard::{KeyboardEvent, VirtualKey};
+use input_audio::mouse::MouseEvent;
 use input_audio::{
     calibrate_axis, calibrate_throttle, deadzone, exponential, Action, AudioEventQueue, AudioMixer,
     AudioSystem, Binding, ControlState, InputMapper, InputSource, NullAudio, SoundEvent,
@@ -319,4 +325,75 @@ fn input_is_deterministic() {
     }
     assert_eq!(a, b);
     assert_eq!(a.to_json_str(), b.to_json_str());
+}
+
+// ---- Real-device layer (public API, hardware-free) ------------------------
+
+#[test]
+fn input_hub_actions_flow_into_cockpit_controls() {
+    let mut hub = InputHub::new();
+    hub.feed_keyboard(KeyboardEvent::press(VirtualKey::Char('w')));
+    hub.feed_keyboard(KeyboardEvent::press(VirtualKey::Char('b')));
+    let actions = hub.poll();
+
+    // Apply exactly as the application does: CockpitAction -> CockpitControls.
+    // No AircraftState field is written by the input layer.
+    let mut cockpit = Cockpit::new();
+    let mut state = AircraftState::default();
+    let mut controls = CockpitControls::default();
+    let action_count = actions.len();
+    for action in actions {
+        cockpit.apply_action(action, &mut state, &mut controls).unwrap();
+    }
+    assert_eq!(controls.sidestick_pitch, 1.0);
+    assert_eq!(controls.brake_pedal_left, 1.0);
+    assert_eq!(controls.brake_pedal_right, 1.0);
+    // The input layer left physics state untouched.
+    assert_eq!(state, AircraftState::default());
+    assert_eq!(cockpit.actions_applied(), action_count as u64);
+}
+
+#[test]
+fn input_hub_mouse_and_joystick_public_events_produce_actions() {
+    let mut hub = InputHub::new();
+    hub.feed_mouse(MouseEvent::Move { dx: 1.0, dy: 0.0 });
+    let actions = hub.poll();
+    assert!(actions.iter().any(|a| matches!(
+        a,
+        CockpitAction::Sidestick { roll, .. } if *roll > 0.0
+    )));
+
+    let mut source = SimulatedJoystick::new();
+    source.push(JoystickEvent::axis(0, 4, 0.6));
+    hub.set_joystick_source(Box::new(source));
+    let actions = hub.poll();
+    assert!(actions.iter().any(|a| matches!(
+        a,
+        CockpitAction::ThrottleLever(id, value)
+            if id.index() == 0 && (*value - 0.6).abs() < 1e-9
+    )));
+}
+
+#[test]
+fn input_config_public_round_trip_and_validation() {
+    let config = InputConfig::default();
+    config.validate().unwrap();
+    let json = config.to_json_str();
+    assert_eq!(InputConfig::from_json_str(&json).unwrap(), config);
+
+    let mut hub = InputHub::new();
+    hub.load_config_str(&json).unwrap();
+    assert_eq!(hub.config(), &config);
+    assert_eq!(hub.config_json(), json);
+}
+
+/// Optional hardware probe: run with
+/// `cargo test -p input-audio --test public_api -- --ignored --nocapture`.
+/// It never asserts because headless CI machines have no gamepad.
+#[test]
+#[ignore = "requires a real gamepad to be meaningful"]
+fn hardware_probe_gilrs_discovery() {
+    let devices = discover_devices();
+    println!("gilrs gamepads discovered on this host: {:?}", devices);
+    let _hub = InputHub::with_gilrs();
 }

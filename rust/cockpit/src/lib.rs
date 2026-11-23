@@ -20,6 +20,12 @@ mod action;
 mod controls;
 mod layout;
 
+// Interactive cockpit display renderers (TEAM B / ROLE 1). They consume the
+// read-only instruments snapshot and never mutate AircraftState.
+pub mod ecam;
+pub mod nd;
+pub mod pfd;
+
 #[cfg(test)]
 mod tests;
 

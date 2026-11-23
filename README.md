@@ -31,6 +31,9 @@ cargo run -p a320-sim -- fly --scenario flight --seconds 60 --verbose
 # Physics-only regression harness (lower-level, retained for FFI tests):
 cargo run -p a320-sim -- run --scenario parked --seconds 10
 cargo run -p a320-sim -- info
+
+# Interactive 3D window (real wgpu-30/winit-0.30 backend; requires GPU feature):
+cargo run -p a320-sim --features gpu -- --gui --scenario ready
 ```
 
 `--verbose` prints the ASCII PFD with a developer/debug overlay. The renderer

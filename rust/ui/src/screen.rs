@@ -166,15 +166,11 @@ impl UiState {
         &mut self.settings
     }
 
-    /// Store an aircraft choice. Empty names are rejected.
+    /// Store an aircraft choice. Only the clearly labelled Airbus A320 is
+    /// supported; every other name is rejected before any state changes.
     pub fn select_aircraft(&mut self, name: &str) -> Result<(), SimError> {
-        let name = name.trim();
-        if name.is_empty() {
-            return Err(SimError::InvalidConfiguration(
-                "ui: aircraft name must not be empty".to_string(),
-            ));
-        }
-        self.selected_aircraft = Some(name.to_string());
+        let id = crate::aircraft::parse_aircraft_id(name)?;
+        self.selected_aircraft = Some(id.as_str().to_string());
         Ok(())
     }
 

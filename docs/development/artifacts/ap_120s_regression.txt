@@ -1,0 +1,6 @@
+# AP 120 s regression (simulation output, not flight-test data)
+max_abs_bank_deg,0.0111
+max_abs_beta_deg,0.0145
+min_alt_m,2684.6345
+max_alt_m,2997.4809
+ap_engaged_at_end,true

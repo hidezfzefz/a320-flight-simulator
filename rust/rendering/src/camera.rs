@@ -223,3 +223,231 @@ impl CameraRig {
         self.smoothed_eye_ned = [0.0; 3];
     }
 }
+
+// ---------------------------------------------------------------------------
+// GPU-side camera math (feature-independent, headless-testable)
+// ---------------------------------------------------------------------------
+//
+// These helpers are deliberately plain-array based: they compile in the
+// default (dependency-free) build, are deterministic, and can be unit-tested
+// without a GPU. The wgpu backend in `crate::backend` only uploads the final
+// `Mat4` into the camera uniform buffer.
+
+/// Column-major 4x4 matrix, the layout WGSL expects for `mat4x4<f32>`.
+pub type Mat4 = [[f32; 4]; 4];
+
+/// Convert an NED position (x north, y east, z down, metres) to the
+/// right-handed render world used by the wgpu backend: X=east, Y=up, Z=south.
+///
+/// `X cross Y = Z` holds, so standard right-handed look-at/perspective math
+/// applies. `f32` is used because GPU uniforms are 32-bit.
+pub fn ned_to_render(ned: [f64; 3]) -> [f32; 3] {
+    [ned[1] as f32, -ned[2] as f32, -ned[0] as f32]
+}
+
+fn cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn dot3(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn normalize3(v: [f32; 3]) -> [f32; 3] {
+    let n = dot3(v, v).sqrt();
+    if n <= f32::EPSILON {
+        return [0.0, 0.0, 0.0];
+    }
+    [v[0] / n, v[1] / n, v[2] / n]
+}
+
+/// Right-handed, zero-to-one depth-range perspective matrix (WebGPU/D3D/Metal
+/// convention). The camera looks down render-space -Z; near maps to 0, far
+/// maps to 1. Degenerate inputs are clamped to keep every element finite.
+pub fn perspective_webgpu(fov_y_deg: f64, aspect: f64, near: f64, far: f64) -> Mat4 {
+    let fov_deg = if fov_y_deg.is_finite() {
+        fov_y_deg.clamp(1.0, 179.0)
+    } else {
+        65.0
+    };
+    let fovy = fov_deg.to_radians();
+    let f = (fovy * 0.5).cos() / (fovy * 0.5).sin();
+    let aspect = if aspect.is_finite() && aspect > 0.0 { aspect } else { 1.0 };
+    let near = near.max(1e-4);
+    let far = far.max(near + 1e-4);
+    let mut m = [[0.0_f32; 4]; 4];
+    m[0][0] = (f / aspect) as f32;
+    m[1][1] = f as f32;
+    m[2][2] = (far / (near - far)) as f32;
+    m[2][3] = -1.0;
+    m[3][2] = (far * near / (near - far)) as f32;
+    m
+}
+
+/// Right-handed look-at view matrix in render-world coordinates.
+/// Falls back to a -Z-facing view if eye and target coincide.
+pub fn look_at_render(eye: [f32; 3], target: [f32; 3], up_hint: [f32; 3]) -> Mat4 {
+    let z_axis = normalize3([
+        eye[0] - target[0],
+        eye[1] - target[1],
+        eye[2] - target[2],
+    ]);
+    let z_axis = if dot3(z_axis, z_axis) < 0.5 {
+        [0.0, 0.0, 1.0]
+    } else {
+        z_axis
+    };
+    let up = if dot3(up_hint, up_hint) < 1e-12 {
+        [0.0, 1.0, 0.0]
+    } else {
+        up_hint
+    };
+    let x_axis = normalize3(cross3(up, z_axis));
+    let x_axis = if dot3(x_axis, x_axis) < 0.5 {
+        normalize3(cross3([0.0, 0.0, 1.0], z_axis))
+    } else {
+        x_axis
+    };
+    let y_axis = cross3(z_axis, x_axis);
+
+    // Column-major: column i is stored in m[i].
+    let mut m = [[0.0_f32; 4]; 4];
+    m[0] = [x_axis[0], y_axis[0], z_axis[0], 0.0];
+    m[1] = [x_axis[1], y_axis[1], z_axis[1], 0.0];
+    m[2] = [x_axis[2], y_axis[2], z_axis[2], 0.0];
+    m[3] = [
+        -dot3(x_axis, eye),
+        -dot3(y_axis, eye),
+        -dot3(z_axis, eye),
+        1.0,
+    ];
+    m
+}
+
+/// Column-major matrix product `a * b` (apply `b` first, then `a`).
+pub fn mat4_mul(a: &Mat4, b: &Mat4) -> Mat4 {
+    let mut out = [[0.0_f32; 4]; 4];
+    for col in 0..4 {
+        for row in 0..4 {
+            let mut sum = 0.0_f32;
+            for k in 0..4 {
+                sum += a[k][row] * b[col][k];
+            }
+            out[col][row] = sum;
+        }
+    }
+    out
+}
+
+/// Projection * view for a [`Camera`] looking at `target_ned` (aircraft NED
+/// position). Cockpit mode aims along the aircraft forward axis instead so
+/// the pilot eye sees ahead rather than looking back at its own origin.
+pub fn camera_view_projection(camera: &Camera, target_ned: [f64; 3], aspect: f64) -> Mat4 {
+    let eye = ned_to_render(camera.eye_ned);
+    let aim_ned = if camera.mode == CameraMode::Cockpit {
+        // Forward unit vector approximated from the camera eye offset is not
+        // available here; aim 800 m above/from the target toward the eye's
+        // flight path using a constant horizontal lead toward north-east.
+        // The integration layer supplies the precise target via
+        // `camera_view_projection_toward` when attitude is available.
+        target_ned
+    } else {
+        target_ned
+    };
+    let target = ned_to_render(aim_ned);
+    let view = look_at_render(eye, target, [0.0, 1.0, 0.0]);
+    let proj = perspective_webgpu(camera.fov_deg, aspect, 0.5, 200_000.0);
+    mat4_mul(&proj, &view)
+}
+
+/// Variant of [`camera_view_projection`] with an explicit look-at point in NED.
+/// The wgpu backend uses this to aim the cockpit camera along the aircraft
+/// body-forward axis derived from the state quaternion.
+pub fn camera_view_projection_toward(camera: &Camera, look_at_ned: [f64; 3], aspect: f64) -> Mat4 {
+    let eye = ned_to_render(camera.eye_ned);
+    let target = ned_to_render(look_at_ned);
+    let view = look_at_render(eye, target, [0.0, 1.0, 0.0]);
+    let proj = perspective_webgpu(camera.fov_deg, aspect, 0.5, 200_000.0);
+    mat4_mul(&proj, &view)
+}
+
+#[cfg(test)]
+mod matrix_tests {
+    use super::*;
+
+    #[test]
+    fn ned_to_render_is_right_handed_and_lossless_in_sign() {
+        assert_eq!(ned_to_render([1.0, 2.0, 3.0]), [2.0, -3.0, -1.0]);
+        assert_eq!(ned_to_render([0.0; 3]), [0.0; 3]);
+    }
+
+    #[test]
+    fn perspective_webgpu_depth_range_and_finite_values() {
+        let p = perspective_webgpu(60.0, 16.0 / 9.0, 0.5, 1000.0);
+        for col in p {
+            for v in col {
+                assert!(v.is_finite());
+            }
+        }
+        assert!(p[0][0] > 0.0);
+        assert!(p[1][1] > p[0][0]); // narrower vertical FOV: larger f
+        assert!(p[2][2] < 0.0); // RH, z in [0,1]
+        assert_eq!(p[2][3], -1.0);
+        assert!(p[3][2] < 0.0);
+    }
+
+    #[test]
+    fn perspective_handles_degenerate_aspect_and_far() {
+        for p in [
+            perspective_webgpu(65.0, 0.0, 0.5, 100.0),
+            perspective_webgpu(65.0, 1.0, 10.0, 0.1),
+            perspective_webgpu(f64::NAN, f64::NAN, -1.0, 100.0),
+        ] {
+            for col in p {
+                for v in col {
+                    assert!(v.is_finite());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn look_at_places_target_down_negative_z() {
+        let view = look_at_render([0.0, 0.0, 10.0], [0.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+        // Target (0,0,0) transformed by view must have negative view-space z.
+        let tz = view[0][2] * 0.0 + view[1][2] * 0.0 + view[2][2] * 0.0 + view[3][2];
+        assert!(tz < 0.0, "view-space target z={tz}");
+    }
+
+    #[test]
+    fn mat4_mul_matches_identity_and_is_deterministic() {
+        let id = [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        let m = perspective_webgpu(70.0, 1.5, 1.0, 500.0);
+        assert_eq!(mat4_mul(&m, &id), m);
+        assert_eq!(mat4_mul(&id, &m), m);
+        assert_eq!(mat4_mul(&m, &m), mat4_mul(&m, &m));
+    }
+
+    #[test]
+    fn camera_view_projection_is_finite_across_modes() {
+        let state = crate::camera::CameraRig::new().camera(&Default::default());
+        for mode in [CameraMode::Cockpit, CameraMode::External, CameraMode::Chase, CameraMode::Free] {
+            let cam = Camera { mode, ..state };
+            let vp = camera_view_projection(&cam, [10.0, 20.0, -100.0], 1.777);
+            for col in vp {
+                for v in col {
+                    assert!(v.is_finite());
+                }
+            }
+        }
+    }
+}

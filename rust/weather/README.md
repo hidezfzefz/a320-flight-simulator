@@ -12,12 +12,17 @@ model before each step. No other state field is written.
 - `Subsystem` impl (`name() == "weather"`), `module_name() == "weather"`
 - Controls: `set_qnh(pa)`, `set_wind(dir_deg, speed_kt)`,
   `set_turbulence(0..1)`, `set_visibility(m)`, `set_precipitation(mm_h)`,
-  `set_time_of_day(seconds)`, `set_seed(u64)`,
-  `set_sea_level_temperature(k)` (optional ISA-deviation input)
+  `set_time_of_day(seconds)`, `set_sun_location(latitude_deg, day_of_year)`,
+  `set_seed(u64)`, `set_sea_level_temperature(k)` (optional ISA-deviation input)
 - Free functions: `isa_atmosphere(h, qnh, t0)`, `pressure_altitude_m(p)`,
-  `dynamic_pressure(rho, speed)`, `wind_components_ned(dir, speed)`
+  `dynamic_pressure(rho, speed)`, `wind_components_ned(dir, speed)`,
+  `solar_position(time_of_day_s, latitude_deg, day_of_year)`,
+  `daylight_from_elevation(elevation_rad)`
 - Read-only accessors for derived detail: cloud layers, sun elevation/azimuth,
-  gust magnitude, steady wind vector, last ISA sample, effective visibility.
+  gust magnitude, steady wind vector, last ISA sample, effective visibility,
+  and **`render_state() -> RenderWeatherState`** — the renderer-facing snapshot
+  (sun direction, visibility and cloud inputs) in `src/visual.rs`.
+  The frozen `sim_types::WeatherState` and the C FFI are unchanged.
 
 ## Models
 
@@ -54,17 +59,32 @@ density; temperature is unchanged. Inputs are clamped/finite-guarded.
   No wall clock, no unseeded RNG, no global state. Non-positive `dt` freezes
   the noise streams.
 
-### Visibility, clouds, precipitation, sun (fidelity: heuristic, placeholder)
+### Visibility, clouds, precipitation (fidelity: heuristic, placeholder)
 
 - Reported visibility is exactly the configured value; a separate
   `effective_visibility_m()` accessor reduces it for precipitation/darkness
-  for instrument use.
+  for instrument use. Both are copied into `RenderWeatherState`.
 - Cloud base ≈ `1800 − 1300·(precip/25) − 400·turbulence` metres, clamped to
-  150–6000 m, with three heuristic layers (low/mid/high coverage).
-- Crude equinox solar model: sunrise 06:00, noon 12:00, sunset 18:00;
-  elevation = `(π/2)·sin(2π(t−6h)/24h)`. No latitude, season, refraction or
-  equation of time.
+  150–6000 m, with three heuristic layers (low/mid/high coverage), also
+  copied into `RenderWeatherState`.
 - Turbulence intensity is a 0–1 scaling knob, not an official severity scale.
+
+### Sun / renderer inputs (fidelity: estimated simplified solar model)
+
+`src/visual.rs` publishes a read-only `RenderWeatherState` with the solar
+elevation/azimuth, a unit direction vector **toward** the sun in NED axes,
+reported and effective visibility, cloud layers, precipitation and an ambient
+daylight factor. It is **not** stored in `AircraftState` (which is frozen).
+
+- Declination: Cooper's approximation `23.44°·sin(2π(284+N)/365)` (estimated,
+  roughly ±1–2°).
+- Hour angle: `15°·(local_solar_hours − 12)`; time-of-day is used directly as
+  local solar time. No longitude, equation of time or refraction.
+- Elevation: `asin(sinφ·sinδ + cosφ·cosδ·cosH)`; azimuth clockwise from true
+  north: `atan2(sinH, cosH·sinφ − tanδ·cosφ) + π`.
+- `daylight_factor`: smoothstep over elevation ±6° (renderer hint only).
+- Defaults (latitude 0°, day 81 = equinox) give the sanity points sunrise
+  06:00, zenith 12:00, sunset 18:00. Use `set_sun_location` for a real site.
 
 ## Limitations / approximations
 
@@ -73,19 +93,25 @@ density; temperature is unchanged. Inputs are clamped/finite-guarded.
 - No vertical steady wind; vertical motion is only in `turbulence_ned`.
 - No wind shear with altitude (surface wind is applied at all altitudes),
   no gust gradient, no microbursts or wind-shear alerts.
-- Cloud/precipitation/sun models are illustrative, not numerical weather
+- Cloud/precipitation models are illustrative, not numerical weather
   prediction. No humidity/temperature-dewpoint spread input exists in the
   frozen `WeatherState`.
+- The solar model has no longitude, equation of time, refraction, terrain
+  shading or twilight scattering; it is adequate for lighting direction and
+  sky tint only.
 - `Environment::sea_level_pressure_pa` is not used: QNH is authoritative via
   `set_qnh`. `Environment::sea_level_temperature_k` is used as ISA `t0` unless
   overridden with `set_sea_level_temperature`.
-- Time-of-day sun angle is available through the accessor (the frozen
-  `WeatherState` has no sun field).
+- `RenderWeatherState` is a separate read-only snapshot; the renderer must be
+  wired to call `Weather::render_state()` (no `AircraftState` field exists for
+  it, because `sim-types` is frozen).
 
 ## Tests
 
-`cargo test -p weather` — 15 unit tests covering ISA sea level / 10 km,
+`cargo test -p weather` — 23 unit tests covering ISA sea level / 10 km,
 layer continuity and monotonic density, pressure-altitude inversion, cardinal
 wind directions, kt→m/s, bounded and zero turbulence, seed determinism and
 divergence, authorized physics fields, QNH scaling, control clamping, sun
-angle and finite guards.
+angle, finite guards, the simplified solar model (cardinal times, unit
+direction, seasonal/latitude sign, twilight and guarded inputs), and the
+renderer snapshot's control tracking and determinism.

@@ -228,6 +228,8 @@ pub struct CockpitControls {
     pub sidestick_roll: f64,
     pub sidestick_pitch: f64,
     pub rudder_pedal: f64,
+    /// Pitch trim wheel, in `[-1, 1]`; forwarded to FBW by the app.
+    pub pitch_trim: f64,
     pub brake_pedal_left: f64,
     pub brake_pedal_right: f64,
     pub throttle_levers: [f64; 2],
@@ -252,6 +254,7 @@ impl Default for CockpitControls {
             sidestick_roll: 0.0,
             sidestick_pitch: 0.0,
             rudder_pedal: 0.0,
+            pitch_trim: 0.0,
             brake_pedal_left: 0.0,
             brake_pedal_right: 0.0,
             throttle_levers: [0.0; 2],
@@ -316,6 +319,9 @@ impl CockpitControls {
             }
             CockpitAction::RudderPedal(value) => {
                 self.rudder_pedal = clamp_or(value, -1.0, 1.0, 0.0);
+            }
+            CockpitAction::PitchTrim(value) => {
+                self.pitch_trim = clamp_or(value, -1.0, 1.0, 0.0);
             }
             CockpitAction::BrakePedals { left, right } => {
                 self.brake_pedal_left = clamp_or(left, 0.0, 1.0, 0.0);

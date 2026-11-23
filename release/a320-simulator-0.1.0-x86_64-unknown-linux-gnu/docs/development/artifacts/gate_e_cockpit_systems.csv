@@ -1,0 +1,8 @@
+field,expected,actual
+electrical.external_power,true,true
+physics.flap_rad,0.261799,0.261799
+physics.spoiler,0.600000,0.600000
+gear.brakes[0],>0,0.000000
+physics.brake[0],>0,0.000000
+gear.position_up,<1, 0.000000
+gear.position_down,>0, 1.000000

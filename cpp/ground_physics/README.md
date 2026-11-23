@@ -39,6 +39,28 @@ Roll restraint uses a kinematic gain of 4 s^-1 on bank and 0.8 on roll rate,
 with a 1 rad/s rate cap; aerodynamics still contributes its own roll moment
 after this call. Bank targets zero, i.e. zero runway cross-slope.
 
+## Refinement for the physical landing sequence (TEAM D / ROLE 1)
+
+Two changes were required for a flare to work physically:
+
+1. **Attitude-aware contact detection.** The original gate tested only the CG
+   height against the *level* rest height. During a nose-up flare the main
+   wheels touch while the CG is still roughly a metre higher, so the old gate
+   reported "airborne" and the aircraft penetrated the runway before contact
+   registered. Contact is now decided from the **lowest rotated gear
+   attachment point** (`gp[i]`); the CG penetration remains the spring load
+   reference. At level attitude the numbers are unchanged, so the native
+   `test_ground_contact` expectations and the parked/takeoff tests still hold.
+   A small contact hysteresis (0.20 m) prevents chatter during pitch changes
+   after touchdown but is small enough that a takeoff rotation still releases
+   contact.
+2. **Friction acts on horizontal NED velocity.** Scaling body-axis forward
+   speed injected a false vertical component whenever the nose was pitched
+   up (body +x has an upward NED component), making a rolling aircraft climb
+   off the runway during rollout. Tyre/brake deceleration is now applied to
+   the horizontal NED components, with body velocity derived afterwards for
+   steering authority and wheel-speed telemetry.
+
 ## Fidelity and explicit approximations
 
 Every constant is an **engineering estimate**, not verified A320 data:

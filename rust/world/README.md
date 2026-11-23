@@ -17,6 +17,11 @@ and has no dependencies beyond `sim-types`.
   plus smooth procedural low hills outside a configurable radius
   (`src/terrain.rs`). This is **not real terrain data**.
 - Produces data-only LOD patch lists for a camera (`src/lod.rs`); no rendering.
+- Parses the render-ready KSFO visual dataset (`src/visual/`, D2): runway
+  geometry/markings, taxiway centrelines, aprons, buildings, lighting and
+  terrain patches, every entity carrying an explicit provenance label. This
+  is data only; the renderer consumes it. See `src/visual/README.md` and
+  `data/airports/PROVENANCE_VISUAL.md`.
 - Implements `sim_types::Subsystem`; `update()` writes exactly one state field:
   `state.physics.ground_elevation_m`.
 - Controls: `set_airport(icao)`, `select_runway(id)`.

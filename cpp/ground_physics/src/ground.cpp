@@ -1,11 +1,27 @@
 // Landing-gear contact, strut compression, tyre friction, braking and
-// nosewheel steering. Owner: AGENT 08 (Hydraulic/Gear/Braking).
+// nosewheel steering. Owner: TEAM D / ROLE 1 (ground_physics refinement).
 //
 // All constants below are ENGINEERING ESTIMATES chosen for numerical
 // stability at 1/120 s; they are not verified A320 type-design data.
 // Antiskid modulation itself is performed by the Rust hydraulics module
 // (wheel brakes arrive here already modulated); this module only reflects
 // the resulting slip in the wheel-speed outputs.
+//
+// ---------------------------------------------------------------------------
+// Contact geometry (refinement for the physical landing sequence)
+// ---------------------------------------------------------------------------
+// The original implementation tested contact using the CG height relative to
+// the LEVEL rest height only. That is correct for a parked or takeoff-roll
+// aircraft, but it is wrong for a flare: with the nose 5-10 deg up the main
+// wheels touch the runway while the CG is still ~1 m above the level rest
+// point. The old gate therefore reported "airborne" during a flare and the
+// aircraft penetrated the runway before contact registered.
+//
+// Contact is now decided from the LOWEST GEAR ATTACHMENT POINT, rotated by the
+// current attitude. The CG-based penetration is retained only as the spring
+// reference. This keeps the documented static-rest behaviour and the native
+// C++ contact tests unchanged (level attitude => identical numbers) while
+// allowing main-gear-first touchdown at a realistic flare attitude.
 #include "a320_internal.hpp"
 
 #include <algorithm>
@@ -18,6 +34,11 @@ constexpr double NOSE_RADIUS_M = 0.35;          /* estimate */
 constexpr double MAIN_RADIUS_M = 0.55;          /* estimate */
 constexpr double MAX_STROKE_M = 0.35;           /* estimate */
 constexpr double CONTACT_TOL_M = 0.10;          /* gear contact tolerance */
+/* Extra tolerance while already on ground: prevents contact chatter when the
+ * lowest gear lifts a few centimetres during a pitch change after touchdown.
+ * It is deliberately small enough that a genuine takeoff rotation still
+ * releases contact once aerodynamic lift carries the aircraft away. */
+constexpr double CONTACT_LATCH_TOL_M = 0.20;
 constexpr double ROLL_MU = 0.02;                /* rolling resistance */
 constexpr double BRAKE_MU = 0.40;               /* dry-runway braking mu (est) */
 constexpr double SPOILER_DECEL_M_S2 = 0.04 * G0;/* spoiler drag, estimate */
@@ -44,6 +65,11 @@ constexpr double BRAKE_SLIP_FACTOR = 0.35;      /* wheel slip at full brake */
 constexpr double MIN_SPEED_M_S = 1.0e-4;
 constexpr double WHEEL_SPINDOWN_TAU_S = 4.0;
 constexpr double DEFAULT_DT_S = 1.0 / 120.0;
+
+/* Body-frame gear attachment points: nose ahead of CG, mains behind and
+ * outboard. The body +z axis points DOWN, so the unloaded strut length is a
+ * positive body-z offset from the CG. */
+struct GearPoint { double x, y; int bit; double load_fraction; };
 
 double finite_or(double v, double fallback) {
     return std::isfinite(v) ? v : fallback;
@@ -111,71 +137,92 @@ void apply_ground_contact(A320PhysicsState &s, const A320Config &cfg, double dt)
     const double gear_len = std::max(0.1, finite_or(cfg.gear_height_m, 2.45)) * gear_pos;
     const double ground_z = finite_or(s.ground_elevation_m, 0.0);
     /* NED z is POSITIVE DOWN: the runway is at z = ground_z and a resting CG
-     * sits one gear length ABOVE it (smaller z), plus the static strut sag.
-     * The seed used "+" here, which put the rest height below the runway and
-     * let a parked aircraft sink through it. */
-    const double contact_z = ground_z - gear_len + STATIC_COMPRESSION_M;
+     * sits one gear length ABOVE it (smaller z), plus the static strut sag. */
+    const double strut_unloaded = gear_len - STATIC_COMPRESSION_M; // body-z offset
+    const double half_track = 0.5 * std::max(0.5, finite_or(cfg.track_m, 4.7));
+    const double wheelbase = std::max(1.0, finite_or(cfg.wheelbase_m, 12.6));
 
-    double vz = s.velocity_ned[2];  /* +down */
-    double pen = s.position_ned[2] - contact_z; /* >0 => strut compressed */
+    const GearPoint points[3] = {
+        { 0.55 * wheelbase,  0.0,        1, 0.10 },
+        {-0.45 * wheelbase, -half_track, 2, 0.45 },
+        {-0.45 * wheelbase,  half_track, 4, 0.45 },
+    };
+    const Quat q = attitude(s);
 
-    /* The physics input may carry an "on ground" seed whose position does not
-     * exactly match the derived rest height (e.g. the parked() seed). Snap it
-     * once when the seed says grounded and the vertical speed is negligible. */
-    if (s.on_ground != 0 && pen < -CONTACT_TOL_M && std::abs(vz) < 0.5) {
-        s.position_ned[2] = contact_z;
-        pen = 0.0;
+    /* ---- gear-point penetration -----------------------------------------
+     * gp[i] > 0 means attachment point i is below the unloaded runway contact
+     * plane (strut compressed); gp[i] < 0 means it is above the runway. */
+    double gp[3];
+    double offz[3];
+    const auto compute_gp = [&]() {
+        for (int i = 0; i < 3; ++i) {
+            const Vec3 off = quat_rotate(q,
+                Vec3{points[i].x, points[i].y, strut_unloaded});
+            offz[i] = off.z;
+            gp[i] = s.position_ned[2] + off.z - ground_z;
+        }
+    };
+    compute_gp();
+
+    int low = 0;
+    for (int i = 1; i < 3; ++i) if (gp[i] > gp[low]) low = i;
+    double gp_low = gp[low];
+
+    /* Snap a seeded on-ground aircraft that is marginally above contact and
+     * nearly stationary (the parked() seed and saved-state restores). */
+    if (s.on_ground != 0 && gp_low < -CONTACT_TOL_M
+        && std::abs(finite_or(s.velocity_ned[2], 0.0)) < 0.5) {
+        s.position_ned[2] += (-0.5 * CONTACT_TOL_M - gp_low);
+        compute_gp();
+        low = 0;
+        for (int i = 1; i < 3; ++i) if (gp[i] > gp[low]) low = i;
+        gp_low = gp[low];
     }
 
-    if (pen <= -CONTACT_TOL_M) {
+    /* Hysteresis: once on ground, tolerate a slightly larger gear gap so a
+     * pitch change after touchdown does not drop contact for one step. */
+    const double tol = CONTACT_TOL_M
+        + (s.on_ground != 0 ? CONTACT_LATCH_TOL_M : 0.0);
+    if (gp_low <= -tol) {
         no_contact(s, h);
         return;
     }
 
-    /* ---- spring / damper strut response -------------------------------- */
+    /* ---- vertical dynamics / strut response -----------------------------
+     * The integrator adds gravity AFTER this call. Pre-cancel that increment
+     * so a resting aircraft neither sinks nor drifts upward. A genuine landing
+     * impact (sink above threshold) gets extra damper absorption. No downward
+     * "gap closing" is applied here: once within the contact tolerance the
+     * strut constraint holds the gear, and a takeoff rotation must be free to
+     * lift away under aerodynamic lift. */
     const double k_total = mass * OMEGA2;
     const double c_total = 2.0 * DAMPING_RATIO * mass * std::sqrt(OMEGA2);
-    /* Static spring sag plus extra damper compression while sinking. */
-    const double damper_sag = c_total * std::max(vz, 0.0) / k_total;
-    const double compression = std::clamp(pen + STATIC_COMPRESSION_M + damper_sag,
-                                          0.0, MAX_STROKE_M);
-
-    /* The integrator adds gravity AFTER this call. Pre-cancel that increment
-     * so a resting aircraft neither sinks nor drifts upward; only genuine
-     * landing impacts (sink above threshold) get extra damper absorption. */
-    double vz_new = -G0 * h;
+    const double vz = finite_or(s.velocity_ned[2], 0.0);
+    /* Resting / sinking: pre-cancel the gravity increment the integrator adds
+     * later. Genuine upward velocity (lift exceeding weight during a takeoff
+     * rotation, or strut rebound after landing) must be preserved -- resetting
+     * it to the gravity-cancel value each step would pin the aircraft to the
+     * runway and prevent any physical liftoff. */
+    double vz_new = (vz < -0.02) ? (0.98 * vz) : -G0 * h;
     double a_impact = 0.0;
     if (vz > LANDING_IMPACT_SPEED_M_S) {
         a_impact = std::clamp(c_total * vz / mass, 0.0, MAX_UP_ACCEL);
         vz_new -= std::min(vz - LANDING_IMPACT_SPEED_M_S, a_impact * h);
     }
     vz_new = std::clamp(vz_new, -MAX_REBOUND_M_S, 0.0);
-    const double dvz = vz_new - vz;
     s.velocity_ned[2] = vz_new;
 
-    const double max_pen = MAX_STROKE_M - STATIC_COMPRESSION_M;
-    if (pen > max_pen) s.position_ned[2] = contact_z + max_pen;
+    /* Strut travel limit: the lowest gear point may not descend more than the
+     * usable stroke beyond static sag (matches the native contact test). */
+    const double max_gp = MAX_STROKE_M - STATIC_COMPRESSION_M;
+    if (gp_low > max_gp) s.position_ned[2] -= (gp_low - max_gp);
 
     /* ---- per-gear contact and strut loads ------------------------------- */
-    const Quat q = attitude(s);
-    const double strut_len = std::max(0.2 * gear_len, gear_len - compression);
-    const double half_track = 0.5 * std::max(0.5, finite_or(cfg.track_m, 4.7));
-    const double wheelbase = std::max(1.0, finite_or(cfg.wheelbase_m, 12.6));
-
-    /* Body +z is down (toward the ground). Nose ahead of CG, mains behind. */
-    struct GearPoint { double x, y; int bit; double load_fraction; };
-    const GearPoint points[3] = {
-        { 0.55 * wheelbase,  0.0,        1, 0.10 },
-        {-0.45 * wheelbase, -half_track, 2, 0.45 },
-        {-0.45 * wheelbase,  half_track, 4, 0.45 },
-    };
     int mask = 0;
     double fractions[3] = {0.0, 0.0, 0.0};
     double active_fraction = 0.0;
     for (int i = 0; i < 3; ++i) {
-        const Vec3 off = quat_rotate(q, Vec3{points[i].x, points[i].y, strut_len});
-        const double point_z = s.position_ned[2] + off.z;
-        if (point_z >= ground_z - CONTACT_TOL_M) {
+        if (gp[i] >= -tol) {
             mask |= points[i].bit;
             fractions[i] = points[i].load_fraction;
             active_fraction += fractions[i];
@@ -187,12 +234,10 @@ void apply_ground_contact(A320PhysicsState &s, const A320Config &cfg, double dt)
     if (active_fraction > 1.0e-6) {
         const double k_strut = k_total / 3.0;
         const double load_total = mass * (G0 + a_impact)
-                                + k_total * std::max(pen, 0.0);
+                                + k_total * std::max(gp_low, 0.0);
         for (int i = 0; i < 3; ++i) {
             if (fractions[i] > 0.0) {
                 const double load = load_total * fractions[i] / active_fraction;
-                /* Strut load is represented as compression (metres), the unit
-                 * of gear_compression in the frozen ABI. */
                 s.gear_compression[i] = std::clamp(load / k_strut, 0.0, MAX_STROKE_M);
             } else {
                 s.gear_compression[i] = 0.0;
@@ -211,15 +256,9 @@ void apply_ground_contact(A320PhysicsState &s, const A320Config &cfg, double dt)
     }
 
     /* ---- on-ground roll restraint ---------------------------------------
-     * Roll damping alone limits roll RATE, not bank angle: an unopposed
-     * steady dihedral moment from a crosswind therefore integrates bank
-     * without bound during the takeoff roll. While either main gear carries
-     * load, the landing gear and wing geometry supply a restoring roll
-     * moment. Model it as a kinematic spring-damper on the body roll rate p;
-     * the integrator will still add aerodynamic moments afterwards. Pitch
-     * (pqr[1]) and steering (pqr[2]) are deliberately untouched so rotation
-     * and nosewheel steering remain available. Runway cross-slope is assumed
-     * zero (documented approximation). */
+     * While either main gear carries load, the landing gear and wing geometry
+     * supply a restoring roll moment. Modelled as a kinematic spring-damper on
+     * the body roll rate p; the integrator still adds aerodynamic moments. */
     if ((mask & 6) != 0) {
         double phi = 0.0, theta = 0.0, psi = 0.0;
         quat_to_euler(q, phi, theta, psi);
@@ -232,16 +271,14 @@ void apply_ground_contact(A320PhysicsState &s, const A320Config &cfg, double dt)
         s.pqr[0] = std::isfinite(p_target) ? p_target : 0.0;
     }
 
-    /* ---- tyre friction / braking --------------------------------------- */
-    Vec3 vb = quat_conjugate_rotate(q,
-        Vec3{s.velocity_ned[0], s.velocity_ned[1], s.velocity_ned[2]});
-    /* Apply the vertical velocity change in body axes too. */
-    const Vec3 dv = quat_conjugate_rotate(q, Vec3{0.0, 0.0, dvz});
-    vb.x += dv.x; vb.y += dv.y; vb.z += dv.z;
-
-    double vx = finite_or(vb.x, 0.0);
-    double vy = finite_or(vb.y, 0.0);
-    const double speed_h = std::hypot(vx, vy);
+    /* ---- tyre friction / braking ---------------------------------------
+     * Friction acts on the horizontal NED velocity. Scaling body-axis forward
+     * speed instead would inject a false vertical component whenever the nose
+     * is pitched up (body +x has an upward NED component), making a rolling
+     * aircraft appear to climb off the runway during the landing rollout. */
+    double vn = finite_or(s.velocity_ned[0], 0.0);
+    double ve = finite_or(s.velocity_ned[1], 0.0);
+    const double speed_h = std::hypot(vn, ve);
 
     double brake_l = std::clamp(finite_or(s.brake[0], 0.0), 0.0, 1.0);
     double brake_r = std::clamp(finite_or(s.brake[1], 0.0), 0.0, 1.0);
@@ -252,14 +289,18 @@ void apply_ground_contact(A320PhysicsState &s, const A320Config &cfg, double dt)
     if (finite_or(s.spoiler, 0.0) > 0.5) decel += SPOILER_DECEL_M_S2;
     if (speed_h > MIN_SPEED_M_S) {
         const double ratio = std::max(0.0, speed_h - decel * h) / speed_h;
-        vx *= ratio;
-        vy *= ratio;
+        vn *= ratio;
+        ve *= ratio;
     } else {
-        vx = 0.0;
-        vy = 0.0;
+        vn = 0.0;
+        ve = 0.0;
     }
+    /* Body-axis velocity is derived AFTER friction, for steering authority
+     * and wheel-speed telemetry only; it is not used to rebuild NED velocity. */
+    const Vec3 vb = quat_conjugate_rotate(q, Vec3{vn, ve, vz_new});
+    const double vx = std::max(0.0, finite_or(vb.x, 0.0));
 
-    /* ---- nosewheel steering ---------------------------------------------
+    /* ---- nosewheel steering --------------------------------------------
      * The integrator owns attitude, so steering is applied as a yaw-rate
      * command on pqr[2] rather than by rewriting the quaternion here. */
     const double steer = std::clamp(finite_or(s.steering_rad, 0.0),
@@ -273,11 +314,10 @@ void apply_ground_contact(A320PhysicsState &s, const A320Config &cfg, double dt)
     s.pqr[2] = std::clamp(r, -MAX_YAW_RATE, MAX_YAW_RATE);
 
     /* ---- write back kinematics and telemetry ---------------------------- */
-    const Vec3 vel_new = quat_rotate(q, Vec3{vx, vy, vz_new});
-    s.velocity_ned[0] = vel_new.x;
-    s.velocity_ned[1] = vel_new.y;
-    s.velocity_ned[2] = vel_new.z;
-    s.uvw[0] = vx; s.uvw[1] = vy; s.uvw[2] = vz_new;
+    s.velocity_ned[0] = vn;
+    s.velocity_ned[1] = ve;
+    s.velocity_ned[2] = vz_new;
+    s.uvw[0] = vb.x; s.uvw[1] = vb.y; s.uvw[2] = vb.z;
 
     const double forward = std::max(0.0, vx);
     s.wheel_speed[0] = forward / NOSE_RADIUS_M;
@@ -289,7 +329,7 @@ void apply_ground_contact(A320PhysicsState &s, const A320Config &cfg, double dt)
     s.accel_body[0] = -decel;
     s.accel_body[1] = 0.0;
     s.accel_body[2] = -a_impact;     /* overwritten by the integrator later */
-    s.g_load = 1.0 + a_impact / G0; /* overwritten by the integrator later */
+    s.g_load = 1.0 + a_impact / G0;  /* overwritten by the integrator later */
 
     /* Final finiteness guard on every output this function owns. */
     if (!std::isfinite(s.velocity_ned[0]) || !std::isfinite(s.velocity_ned[1])

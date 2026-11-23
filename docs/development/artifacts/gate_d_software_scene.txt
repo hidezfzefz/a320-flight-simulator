@@ -1,0 +1,30 @@
+# Gate D: SOFTWARE text scene from the shared state snapshot.
+# This is NOT a GPU window and does NOT satisfy the window part of Gate D.
+backend=software-ascii
+scene_lines=22
+alt_m=2956.884
+quat=[0.5148017377494319, 0.025554496438821083, -0.015390070890866478, 0.856790105124877]
+
++----------------------------------------------------------------------------------------------+
+| A320 SOFTWARE HUD  [developer/CLI - NOT 3D]                                                  |
+| MODE EXTERNAL DISPLAY 96x32  EYE_NED(-229,431,-3035)                                         |
++----------------------------------------------------------------------------------------------+
+| ALT    2957 m /    9701 ft    HDG   118                                                      |
+| IAS   233 kt    VSI  -2907 fpm                                                               |
+| PITCH  +3.4 deg  ROLL  -0.0 deg                                                              |
++----------------------------------------------------------------------------------------------+
+| [DBG] render debug overlay                                                                   |
+| [DBG] camera=Chase fov=65 mode=EXTERNAL                                                      |
+| [DBG] pos_ned=(-330.4,621.3,-2956.9) q=(0.515,0.026,-0.015,0.857)                            |
+| [DBG] warnings=0x0 failed=false                                                              |
++----------------------------------------------------------------------------------------------+
+| INSTRUMENTS (verbatim from instruments crate):                                               |
+| === PFD (ASCII) ===                                                                          |
+| SPEED   IAS   238.5 kt  EAS   233.2 kt  TAS   270.2 kt  MACH 0.423  GS   268.6 kt            |
+| ATT     PITCH -3.4 deg  ROLL -0.0 deg  G 0.77 g  AOA 2.7 deg                                 |
+| ALT     PRESS   9701 ft  RADIO   9688 ft  V/S -2907 fpm                                      |
+| HDG     TRUE  118.0 deg  TRACK  118.0 deg                                                    |
+| FD      ROLL -0.0 deg  PITCH +12.3 deg                                                       |
+| FMA     AP OFF  FD ON   A/THR ON   LAT ---  VERT ---                                         |
++----------------------------------------------------------------------------------------------+
+

@@ -67,10 +67,18 @@ fn crosswind_takeoff_roll_bank_stays_bounded() {
                 m.set_engine_control(e, true, false, false).expect("engine running");
             }
         }
-        // Scripted rotation: elevator up while accelerating past 20 m/s until
-        // the nose reaches 10 deg, then neutral (prevents over-rotation).
-        if i > 1200 && s.uvw[0] > 20.0 && pitch_deg(&s.quat) < 10.0 {
-            s.elevator_rad = 0.15;
+        // Scripted rotation: a damped pitch-attitude hold to 10 deg once the
+        // aircraft is accelerating ( Vr ~ 45 m/s in this model ). A raw
+        // elevator pulse overshoots into a stall on the runway with the
+        // physically corrected ground friction, so the demonstrator uses the
+        // same rate-damped attitude loop as the app's takeoff scenario.
+        if i > 1200 && s.uvw[0] > 45.0 {
+            let target = 10.0_f64.to_radians();
+            s.elevator_rad =
+                (0.6 * (target - pitch_deg(&s.quat).to_radians())
+                    - 0.8 * s.pqr[1]).clamp(-0.15, 0.15);
+        } else {
+            s.elevator_rad = 0.0;
         }
         m.step(&mut s, DT).expect("step");
 
@@ -84,9 +92,13 @@ fn crosswind_takeoff_roll_bank_stays_bounded() {
     }
 
     println!("takeoff crosswind: max|bank| during ground roll={:.6} deg, \
-              max|bank| through rotation={:.6} deg, liftoff step={:?} ({:.2} s)",
+              max|bank| through rotation={:.6} deg, liftoff step={:?} ({:.2} s), \
+              final IAS={:.2} kt pitch={:.2} deg alpha={:.2} deg g={:.3} vz={:.3} contact={} x={:.1}",
              max_bank_on_mains, max_bank_early, liftoff_step,
-             liftoff_step.map(|i| i as f64 * DT).unwrap_or(-1.0));
+             liftoff_step.map(|i| i as f64 * DT).unwrap_or(-1.0),
+             s.eas_m_s / sim_types::units::KT_TO_M_S,
+             pitch_deg(&s.quat), s.alpha_rad.to_degrees(), s.g_load,
+             s.velocity_ned[2], s.contact, s.position_ned[0]);
 
     assert!(liftoff_step.is_some(), "aircraft never became airborne");
     assert!(max_bank_on_mains <= 2.0,

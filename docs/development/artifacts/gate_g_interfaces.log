@@ -1,0 +1,41 @@
+
+== (a) Frozen contract SHA256 ==
+  [PASS] all 14 frozen files match their recorded SHA256 pins
+
+== (b) Rust subsystem contract ==
+  [PASS] sim-core: module_name() + Subsystem impl present
+  [PASS] fbw: module_name() + Subsystem impl present
+  [PASS] hydraulics: module_name() + Subsystem impl present
+  [PASS] electrical: module_name() + Subsystem impl present
+  [PASS] fuel-env: module_name() + Subsystem impl present
+  [PASS] navigation: module_name() + Subsystem impl present
+  [PASS] instruments: module_name() + Subsystem impl present
+  [PASS] autoflight: module_name() + Subsystem impl present
+  [PASS] cockpit: module_name() + Subsystem impl present
+  [INFO] rendering: contract waiver — frame-rate read-only; implements Renderer (INTERFACES.md section 6)
+  [PASS] world: module_name() + Subsystem impl present
+  [PASS] weather: module_name() + Subsystem impl present
+  [PASS] input-audio: module_name() + Subsystem impl present
+  [PASS] ui: module_name() + Subsystem impl present
+
+== (c) Unsafe-code policy ==
+  [INFO] rust/ffi is the frozen, audited C-ABI boundary; unsafe there is exempt
+  [PASS] sim-core: no unsafe usage
+  [PASS] fbw: no unsafe usage
+  [PASS] hydraulics: no unsafe usage
+  [PASS] electrical: no unsafe usage
+  [PASS] fuel-env: no unsafe usage
+  [PASS] navigation: no unsafe usage
+  [PASS] instruments: no unsafe usage
+  [PASS] autoflight: no unsafe usage
+  [PASS] cockpit: no unsafe usage
+  [PASS] rendering: no unsafe usage
+  [PASS] world: no unsafe usage
+  [PASS] weather: no unsafe usage
+  [PASS] input-audio: no unsafe usage
+  [PASS] ui: no unsafe usage
+  [PASS] sim-types: no unsafe usage
+  [PASS] app: no unsafe usage
+
+== Summary ==
+All interface checks passed.

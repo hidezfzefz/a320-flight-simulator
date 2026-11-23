@@ -288,7 +288,13 @@ impl FlyByWire {
                 AILERON_LIMIT_RAD,
             ),
             rudder_rad: robust_clamp(
-                gain * (K_YAW_RATE * r_err - K_BETA * beta),
+                // Sign corrected by TEAM C/ROLE 2 diagnosis: the C++ model
+                // has CN_BETA > 0 (weathervane) and CN_RUDDER > 0, so
+                // positive beta must demand POSITIVE rudder. The old
+                // `- K_BETA * beta` reversed yaw stiffness and caused the
+                // dutch-roll divergence. See
+                // docs/development/ROLL_YAW_DIAGNOSIS.md.
+                gain * (K_YAW_RATE * r_err + K_BETA * beta),
                 -RUDDER_LIMIT_RAD,
                 RUDDER_LIMIT_RAD,
             ),

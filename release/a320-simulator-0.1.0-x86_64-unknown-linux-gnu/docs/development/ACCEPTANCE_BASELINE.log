@@ -1,0 +1,565 @@
+[acceptance] 1/4 workspace build
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+[acceptance] 2/4 workspace tests
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (target/debug/build/a320-ffi/70ba314af43c36d0/out/a320_ffi-70ba314af43c36d0)
+
+running 5 tests
+test tests::version_string_is_available ... ok
+test tests::default_config_is_sane ... ok
+test tests::abi_version_matches_header ... ok
+test tests::step_on_ground_is_finite ... ok
+test tests::step_rejects_bad_dt ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/build/a320-sim/3102b48617bc7d37/out/a320_sim-3102b48617bc7d37)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ffi_contract.rs (target/debug/build/a320-sim/ba4054f97064fdb1/out/ffi_contract-ba4054f97064fdb1)
+
+running 7 tests
+test abi_version_is_one ... ok
+test default_config_is_sane ... ok
+test step_requires_reset ... ok
+test invalid_dt_is_rejected ... ok
+test version_string_is_available ... ok
+test physics_state_layout_matches_frozen_c_struct ... ok
+test engine_control_rejects_out_of_range_index ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/performance.rs (target/debug/build/a320-sim/3af863a2b4899993/out/performance-3af863a2b4899993)
+
+running 1 test
+test average_step_time_is_under_50_microseconds ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/physics_behavior.rs (target/debug/build/a320-sim/1e09ee3a87da85ab/out/physics_behavior-1e09ee3a87da85ab)
+
+running 5 tests
+test parked_state_is_finite_after_200_steps ... ok
+test deterministic_replay_is_bit_identical ... ok
+test state_copy_and_restore_is_exact ... ok
+test no_nans_under_aggressive_control_inputs ... ok
+test engine_start_and_full_throttle_increase_speed ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/lib.rs (target/debug/build/autoflight/25b3788d46b2dddf/out/autoflight-25b3788d46b2dddf)
+
+running 4 tests
+test fms::tests::bearing_cardinals_and_waypoint_selection ... ok
+test guidance::tests::attitude_matches_euler_convention ... ok
+test guidance::tests::wrap_and_clamp ... ok
+test modes::tests::codes_round_trip_and_fma_strings ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/autoflight_tests.rs (target/debug/build/autoflight/613cec71484da426/out/autoflight_tests-613cec71484da426)
+
+running 9 tests
+test hdg_roll_command_sign_and_magnitude_are_bounded ... ok
+test fma_strings_reflect_active_modes_and_arming ... ok
+test ap_requires_electrical_power_valid_attitude_and_airborne_state ... ok
+test autothrust_increases_throttle_below_target_and_respects_limit ... ok
+test repeated_runs_are_bit_for_bit_deterministic ... ok
+test module_name_is_stable ... ok
+test nav_tracks_active_waypoint_bearing ... ok
+test altitude_capture_arms_alt_star_then_holds_alt ... ok
+test heading_tracking_converges_without_overshoot ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/debug/build/cockpit/c87ab10aa520f071/out/cockpit-c87ab10aa520f071)
+
+running 17 tests
+test tests::apply_action_never_writes_aircraft_state ... ok
+test tests::apply_action_toggles_overhead_control_state ... ok
+test tests::gear_lever_transitions_between_up_and_down ... ok
+test tests::fcu_knobs_clamp_to_valid_ranges ... ok
+test tests::hit_test_lookup_is_case_insensitive_and_tolerates_a_leading_slash ... ok
+test tests::hit_test_rejects_invalid_coordinates_and_unknown_panels ... ok
+test tests::extreme_payloads_never_panic ... ok
+test tests::camera_switching_sets_active_camera ... ok
+test tests::flap_handle_only_allows_documented_detents ... ok
+test tests::fcu_buttons_toggle_and_autopilots_are_mutually_exclusive ... ok
+test tests::engine_start_selectors_step_and_clamp ... ok
+test tests::module_name_and_subsystem_name_are_stable ... ok
+test tests::speedbrake_and_direct_control_inputs_clamp ... ok
+test tests::panel_layout_data_is_well_formed ... ok
+test tests::update_is_deterministic_and_wraps ... ok
+test tests::hit_test_returns_the_action_of_every_declared_switch ... ok
+test tests::mcdu_keys_update_scratchpad_and_page ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/electrical/34774fead277480d/out/electrical-34774fead277480d)
+
+running 11 tests
+test tests::apu_generator_available_after_spool ... ok
+test tests::battery_discharges_under_load ... ok
+test tests::battery_only_power ... ok
+test tests::engine_gens_require_running_engines ... ok
+test tests::deterministic_repeat ... ok
+test tests::failure_kinds_are_applied ... ok
+test tests::external_power_takeover ... ok
+test tests::bus_tie_restores_power_after_one_gen_fails ... ok
+test tests::load_shedding_on_low_battery_voltage ... ok
+test tests::subsystem_name_and_invalid_dt ... ok
+test tests::losing_both_gens_keeps_essential_power_but_sheds ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/fbw/661a6f19bffdbc44/out/fbw-661a6f19bffdbc44)
+
+running 3 tests
+test limits::tests::bank_angle_matches_expected_sign ... ok
+test limits::tests::smooth_decay_is_monotone_and_bounded ... ok
+test limits::tests::slew_limit_bounds_each_step ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/fbw_integration.rs (target/debug/build/fbw/bdedbd7adc0b861e/out/fbw_integration-bdedbd7adc0b861e)
+
+running 9 tests
+test angle_of_attack_protection_limits_nose_up_demand ... ok
+test bank_angle_protection_clamps_further_bank_at_about_67_deg ... ok
+test normal_law_pitch_and_roll_commands_respond ... ok
+test surfaces_are_rate_limited_per_step ... ok
+test inputs_are_clamped_and_invalid_dt_is_rejected ... ok
+test direct_law_is_proportional_to_input ... ok
+test module_name_and_subsystem_name_are_stable ... ok
+test law_downgrades_when_electrical_or_hydraulic_power_is_lost ... ok
+test identical_inputs_produce_identical_outputs ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/debug/build/fuel-env/31e93b826f6fb0ce/out/fuel_env-31e93b826f6fb0ce)
+
+running 21 tests
+test environmental::tests::air_density_factor_is_small_and_positive ... ok
+test fuel::tests::clamp_handles_bad_values ... ok
+test fuel::tests::demand_prefers_physics_and_falls_back ... ok
+test environmental::tests::pack_flow_zero_without_bleed ... ok
+test pneumatic::tests::apu_bleed_needs_both_flag_and_running_apu ... ok
+test fuel::tests::tank_capacity_is_respected ... ok
+test pneumatic::tests::engine_bleed_needs_switch_running_and_n2 ... ok
+test tests::deterministic_repeat ... ok
+test tests::center_tank_is_depleted_before_inner_tanks ... ok
+test tests::invalid_dt_is_rejected ... ok
+test tests::mass_recommendation_decreases_with_burn ... ok
+test tests::fuel_burn_reduces_quantity_and_writes_only_state_fuel ... ok
+test tests::module_name_and_trait_name_are_stable ... ok
+test tests::mass_recommendation_is_not_written_to_physics ... ok
+test tests::outer_tank_transfers_into_inner_tank_in_sequence ... ok
+test tests::pneumatic_and_pack_controls_respond ... ok
+test tests::pressurization_climbs_cabin_altitude_gradually ... ok
+test tests::pressurization_failure_follows_ambient ... ok
+test tests::pump_failure_stops_feed_and_reports_starvation ... ok
+test types::tests::capacities_and_arms_have_expected_shape ... ok
+test types::tests::failure_indices_are_unique ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/hydraulics/aab81c6dcbfcbec2/out/hydraulics-aab81c6dcbfcbec2)
+
+running 13 tests
+test tests::antiskid_reduces_brake_under_slip ... ok
+test tests::gear_retraction_timing ... ok
+test tests::invalid_dt_is_rejected ... ok
+test tests::gear_extension_timing ... ok
+test tests::parking_brake_overrides_antiskid ... ok
+test tests::pressure_unavailable_without_engines ... ok
+test tests::pressure_available_with_engines ... ok
+test tests::ptu_transfers_pressure_to_green ... ok
+test tests::electric_pump_dependency ... ok
+test tests::failure_propagates_through_systems_and_ptu ... ok
+test tests::steering_is_limited_and_needs_pressure ... ok
+test tests::gear_stalls_without_hydraulic_pressure ... ok
+test tests::apu_pump_pressurizes_yellow_only ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/crosswind_roll.rs (target/debug/build/hydraulics/e230c8e9b23bc63b/out/crosswind_roll-e230c8e9b23bc63b)
+
+running 2 tests
+test crosswind_takeoff_roll_bank_stays_bounded ... ok
+test crosswind_parked_bank_stays_within_two_degrees ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/parked_ground.rs (target/debug/build/hydraulics/70de0cea8c148976/out/parked_ground-70de0cea8c148976)
+
+running 1 test
+test parked_unpowered_aircraft_stays_on_runway ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/input-audio/b11027b3f597a190/out/input_audio-b11027b3f597a190)
+
+running 8 tests
+test audio::tests::queue_drains_once_in_order ... ok
+test json::tests::rejects_bad_documents ... ok
+test audio::tests::null_audio_records_play_stop_and_gain ... ok
+test json::tests::parses_and_round_trips_escapes ... ok
+test input::tests::calibration_helpers_are_bounded ... ok
+test tests::input_audio_queues_click_on_toggle_and_clears_edges ... ok
+test tests::module_name_is_stable ... ok
+test input::tests::action_and_source_strings_round_trip ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/public_api.rs (target/debug/build/input-audio/fcbf76609eb26ba1/out/public_api-fcbf76609eb26ba1)
+
+running 13 tests
+test audio_system_generates_and_stops_continuous_events ... ok
+test default_bindings_map_expected_keys ... ok
+test exponential_curve_is_monotonic ... ok
+test custom_bindings_and_axes_are_applied ... ok
+test audio_event_queue_drains_into_mixer ... ok
+test deadzone_removes_small_inputs ... ok
+test default_bindings_include_expected_discrete_keys ... ok
+test throttle_axis_calibration ... ok
+test input_is_deterministic ... ok
+test json_mapping_rejects_invalid_documents_without_changes ... ok
+test json_mapping_round_trip ... ok
+test throttle_keys_increase_and_decrease ... ok
+test null_audio_records_events ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/debug/build/instruments/7bee0e26186ac0b2/out/instruments-7bee0e26186ac0b2)
+
+running 25 tests
+test alerts::severity_tests::severities_are_distinct ... ok
+test alerts::tests::each_defined_bit_produces_a_distinct_alert ... ok
+test ascii::tests::signed_formats_both_directions ... ok
+test tests::altitudes_and_vertical_speed_track_state ... ok
+test tests::ascii_pfd_contains_expected_numbers ... ok
+test tests::computation_is_deterministic ... ok
+test fma::tests::unknown_mode_codes_embed_the_state_value ... ok
+test tests::attitude_rate_and_angle_fields_track_state ... ok
+test tests::engine_fields_track_state ... ok
+test tests::fma_unknown_mode_is_not_a_constant ... ok
+test tests::gear_tracks_state ... ok
+test alerts::tests::unmapped_bit_is_labelled_with_its_index ... ok
+test tests::heading_and_track_track_nav ... ok
+test tests::module_name_is_stable ... ok
+test fma::tests::wrap_handles_dateline ... ok
+test tests::no_displayed_numeric_value_is_a_literal_constant ... ok
+test tests::subsystem_caches_snapshot_without_mutating_state ... ok
+test tests::fma_tracks_autoflight_state ... ok
+test tests::tas_and_ground_speed_track_state ... ok
+test tests::structured_views_expose_the_same_values ... ok
+test tests::warning_alert_ids_are_state_derived ... ok
+test tests::quaternion_extraction_matches_known_attitude ... ok
+test tests::warnings_track_bitmask_and_subsystem_state ... ok
+test tests::fuel_electrical_hydraulic_track_state ... ok
+test tests::ias_tracks_eas_and_mach ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/debug/build/navigation/2f67d6d200de3b1c/out/navigation-2f67d6d200de3b1c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/navigation_tests.rs (target/debug/build/navigation/2c0e9b3fe31d1cae/out/navigation_tests-2c0e9b3fe31d1cae)
+
+running 12 tests
+test cross_track_error_sign_is_aviation_convention ... ok
+test known_great_circle_distances ... ok
+test ned_geodetic_roundtrip_at_short_range ... ok
+test destination_point_matches_forward_and_inverse ... ok
+test initial_bearing_known_cases ... ok
+test subsystem_controls_and_cross_track_accessor ... ok
+test route_insert_delete_activate_and_arrival_sequencing ... ok
+test geodetic_ecef_roundtrip_wgs84 ... ok
+test json_loader_rejects_bad_schema_and_accepts_ils_model ... ok
+test module_name_is_stable ... ok
+test subsystem_update_writes_only_nav_and_is_deterministic ... ok
+test demonstration_database_loads_and_validates ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/debug/build/rendering/5b7db5906d98d3c8/out/rendering-5b7db5906d98d3c8)
+
+running 11 tests
+test tests::camera_rig_tick_is_deterministic_and_interpolates ... ok
+test tests::heading_from_quat_matches_yaw_quat ... ok
+test tests::module_name_is_stable ... ok
+test tests::rotate_body_to_ned_identity_is_noop ... ok
+test tests::camera_rig_switch_works_for_all_modes ... ok
+test tests::gpu_stub_returns_not_implemented ... ok
+test tests::chase_camera_position_rotates_with_heading ... ok
+test tests::hud_contains_altitude_and_heading_values_from_frame_data ... ok
+test tests::software_renderer_trait_methods_work ... ok
+test tests::software_renderer_is_deterministic ... ok
+test tests::debug_overlay_adds_diagnostics ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/sim-core/382bb99b3ecc560e/out/sim_core-382bb99b3ecc560e)
+
+running 26 tests
+test persistence::tests::json_reader_handles_escapes ... ok
+test events::tests::events_are_delivered_in_emission_order_to_subscribers_in_subscription_order ... ok
+test physics::tests::engine_control_events_update_bits_and_reject_bad_indices ... ok
+test persistence::tests::save_load_round_trip_is_bit_exact ... ok
+test events::tests::clear_and_reset_sequence ... ok
+test physics::tests::lazy_initialization_allows_stepping_without_explicit_reset ... ok
+test events::tests::engine_control_validation ... ok
+test physics::tests::step_rejects_invalid_dt ... ok
+test persistence::tests::replay_hash_survives_save_load ... ok
+test replay::tests::hash_f64_is_bit_sensitive ... ok
+test replay::tests::identical_states_hash_identically_and_changes_are_detected ... ok
+test replay::tests::replay_recorder_verifies_matching_and_divergent_runs ... ok
+test replay::tests::physics_hash_matches_the_physics_section_of_state_hash ... ok
+test persistence::tests::default_state_round_trip ... ok
+test persistence::tests::malformed_and_unversioned_json_is_rejected ... ok
+test clock::tests::clock_accumulates_only_supplied_dt ... ok
+test stepper::tests::one_second_at_one_x_runs_one_hundred_twenty_steps ... ok
+test physics::tests::gear_inputs_are_copied_into_the_physics_buffer ... ok
+test stepper::tests::step_error_is_propagated ... ok
+test stepper::tests::pause_consumes_no_time_and_resume_does ... ok
+test stepper::tests::many_small_frame_deltas_produce_the_same_total ... ok
+test stepper::tests::time_scale_changes_step_count ... ok
+test stepper::tests::accumulator_is_deterministic_for_identical_input_sequences ... ok
+test stepper::tests::unsupported_scales_and_bad_dts_are_rejected ... ok
+test physics::tests::engine_outputs_are_finite_after_steps ... ok
+test replay::tests::two_identical_physics_runs_produce_identical_replay_hashes ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/lib.rs (target/debug/build/sim-types/27a9d9dc570e0b34/out/sim_types-27a9d9dc570e0b34)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/ui/15f6891779e782a3/out/ui-15f6891779e782a3)
+
+running 20 tests
+test flight_setup::tests::setters_reject_bad_values_without_mutating ... ok
+test json::tests::parses_and_round_trips_nested_values ... ok
+test flight_setup::tests::default_is_valid ... ok
+test json::tests::rejects_trailing_garbage_and_bad_escapes ... ok
+test flight_setup::tests::setters_normalize_valid_values ... ok
+test flight_setup::tests::json_round_trip_and_rejection ... ok
+test screen::tests::navigate_records_history_and_back_restores ... ok
+test screen::tests::invalid_transitions_do_not_change_state ... ok
+test screen::tests::self_transition_is_a_noop ... ok
+test menu::tests::menu_reflects_current_screen ... ok
+test flight_setup::tests::validate_rejects_directly_corrupted_fields ... ok
+test json::tests::object_keys_are_sorted_deterministically ... ok
+test menu::tests::menu_contains_labels_and_is_deterministic ... ok
+test screen::tests::history_is_bounded ... ok
+test screen::tests::simulation_requires_valid_flight_setup ... ok
+test settings::tests::defaults_are_sane_and_fixed ... ok
+test screen::tests::table_is_symmetric_with_itself_where_documented ... ok
+test settings::tests::json_rejects_bad_documents ... ok
+test tests::module_contract ... ok
+test settings::tests::json_round_trip_and_determinism ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ui_contract.rs (target/debug/build/ui/496658b36d8f1c2f/out/ui_contract-496658b36d8f1c2f)
+
+running 7 tests
+test flight_setup_validates_airport_runway_and_speed ... ok
+test invalid_flight_setup_blocks_simulation_transition ... ok
+test history_back_and_bounds_are_deterministic ... ok
+test menu_renderer_contains_expected_labels_and_is_deterministic ... ok
+test ui_subsystem_does_not_mutate_aircraft_state ... ok
+test transition_table_matches_documented_matrix_exhaustively ... ok
+test settings_defaults_and_json_round_trips ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/weather/7a73ef1f13a6e572/out/weather-7a73ef1f13a6e572)
+
+running 15 tests
+test tests::controls_and_accessors_are_clamped_and_consistent ... ok
+test tests::changing_seed_resets_and_changes_output ... ok
+test tests::pressure_altitude_inverts_isa ... ok
+test tests::isa_10000m_matches_standard_atmosphere ... ok
+test tests::isa_layers_are_continuous_and_monotonic ... ok
+test tests::non_finite_samples_are_guarded ... ok
+test tests::qnh_scales_pressure_and_density ... ok
+test tests::isa_sea_level_matches_standard_atmosphere ... ok
+test tests::sun_angle_sanity ... ok
+test tests::wind_components_cardinal_directions ... ok
+test tests::weather_changes_authorized_physics_inputs_only ... ok
+test tests::wind_knots_converted_to_metres_per_second ... ok
+test tests::zero_turbulence_means_zero_turbulence_velocity ... ok
+test tests::same_seed_is_deterministic ... ok
+test tests::turbulence_is_bounded ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/debug/build/world/7b3e6953e8a5585d/out/world-7b3e6953e8a5585d)
+
+running 15 tests
+test json::tests::rejects_malformed ... ok
+test geo::tests::heading_wraps_into_range ... ok
+test json::tests::parses_mixed_document ... ok
+test tests::embedded_dataset_parses ... ok
+test tests::lod_returns_expected_patches ... ok
+test lod::tests::returns_banded_patches_and_is_deterministic ... ok
+test geo::tests::ned_round_trip ... ok
+test tests::deterministic_repeat ... ok
+test terrain::tests::deterministic_and_bounded ... ok
+test terrain::tests::platform_is_flat_and_boundary_is_continuous ... ok
+test tests::terrain_continuous_at_platform_boundary ... ok
+test tests::runway_headings_are_in_zero_to_360 ... ok
+test tests::threshold_elevation_matches_published_within_tolerance ... ok
+test tests::update_writes_ground_elevation ... ok
+test tests::set_airport_and_select_runway ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests a320_ffi
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests autoflight
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests cockpit
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests electrical
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests fbw
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests fuel_env
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests hydraulics
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests input_audio
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests instruments
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests navigation
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rendering
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests sim_core
+
+running 2 tests
+test rust/sim-core/src/stepper.rs - stepper::FixedStepper (line 82) ... ok
+test rust/sim-core/src/events.rs - events (line 11) ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+   Doc-tests sim_types
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests ui
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests weather
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests world
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[acceptance] 3/4 C++ native tests
+Test project /home/user/a320-flight-simulator/target/cpp-acceptance
+    Start 1: test_aerodynamics
+1/6 Test #1: test_aerodynamics ................   Passed    0.01 sec
+    Start 2: test_atmosphere
+2/6 Test #2: test_atmosphere ..................   Passed    0.00 sec
+    Start 3: test_c_abi
+3/6 Test #3: test_c_abi .......................   Passed    0.00 sec
+    Start 4: test_engine
+4/6 Test #4: test_engine ......................   Passed    0.00 sec
+    Start 5: test_ground_contact
+5/6 Test #5: test_ground_contact ..............   Passed    0.01 sec
+    Start 6: test_quaternion
+6/6 Test #6: test_quaternion ..................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 6
+
+Total Test time (real) =   0.03 sec
+[acceptance] 4/4 headless flight scenarios
+--- scenario: parked ---
+t=  40.00s  h=     2.5m  IAS=   0.2kt  alpha=  0.0deg  pitch=  -0.0deg  bank=   0.0deg  hdg=   0.0deg  N1=[  0.0,  0.0]  g=1.00  grnd=1  qbar=     0.0Pa
+# result: OK (final state finite)
+--- scenario: start ---
+t=  40.00s  h=     2.5m  IAS=   0.2kt  alpha=  0.0deg  pitch=  -0.0deg  bank=   0.0deg  hdg=   0.0deg  N1=[ 20.0, 20.0]  g=1.00  grnd=1  qbar=     0.0Pa
+# result: OK (final state finite)
+--- scenario: takeoff ---
+t=  40.00s  h=     2.1m  IAS=   0.7kt  alpha=  0.0deg  pitch=  -8.7deg  bank=   0.0deg  hdg=   0.0deg  N1=[ 88.0, 88.0]  g=1.00  grnd=1  qbar=     0.1Pa
+# result: OK (final state finite)
+--- scenario: cruise ---
+t=  40.00s  h=  2754.1m  IAS= 243.8kt  alpha=  3.8deg  pitch=   2.6deg  bank=   0.0deg  hdg=   0.0deg  N1=[ 66.1, 66.1]  g=1.02  grnd=0  qbar=  9637.5Pa
+# result: OK (final state finite)
+[acceptance] 5/5 integrated subsystem scenarios
+--- integrated: cold ---
+# integrated flight: OK
+--- integrated: powered ---
+# integrated flight: OK
+--- integrated: flight ---
+# integrated flight: OK
+--- integrated: ready (takeoff demo) ---
+# integrated flight: OK
+[acceptance] PASS

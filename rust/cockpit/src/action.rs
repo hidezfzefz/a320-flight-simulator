@@ -390,6 +390,9 @@ pub enum CockpitAction {
     },
     /// Rudder pedal in `[-1, 1]`.
     RudderPedal(f64),
+    /// Pitch-trim wheel command in `[-1, 1]` (positive = nose-up trim).
+    /// This is a real cockpit control, not an app-level physics write.
+    PitchTrim(f64),
     /// Brake pedal pressures in `[0, 1]`.
     BrakePedals {
         left: f64,

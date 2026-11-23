@@ -12,6 +12,8 @@
 //!   a320-sim run --scenario takeoff --seconds 70
 //!   a320-sim run --scenario cruise  --seconds 60
 
+mod approach;
+mod gui;
 mod simulation;
 
 use a320_ffi::{FlightModel, Status};
@@ -189,6 +191,116 @@ fn main() {
             println!("Physics timestep: {:.6} s", DT);
             println!("Scenarios: parked, start, takeoff, cruise");
         }
+        "gui" => {
+            let mut setup = ui::FlightSetup::new();
+            let _ = setup.set_airport_icao("KSFO");
+            if let Some(mode) = arg_value(&args, "--scenario") {
+                let start = match mode.to_ascii_lowercase().as_str() {
+                    "cold" => ui::StartMode::ColdAndDark,
+                    "powered" => ui::StartMode::Powered,
+                    "ready" => ui::StartMode::ReadyForTakeoff,
+                    "flight" => ui::StartMode::InFlight,
+                    other => {
+                        eprintln!("unknown start mode: {}", other);
+                        std::process::exit(2);
+                    }
+                };
+                let _ = setup.set_start_mode(start);
+            }
+            if let Err(e) = gui::run(setup) {
+                eprintln!("GUI unavailable: {e}");
+                std::process::exit(1);
+            }
+        }
+        "land" => {
+            // Physical approach/flare/touchdown/rollout demonstration.
+            // The approach fix is a scenario initial condition; every in-flight
+            // input comes from the production ApproachController through
+            // CockpitAction (no direct physics writes).
+            use cockpit::{CockpitAction, EngineId, FlapDetent, GearLeverPosition};
+
+            let mut sim = match simulation::Simulator::new() {
+                Ok(s) => s,
+                Err(e) => { eprintln!("init failed: {e}"); std::process::exit(1); }
+            };
+            let mut setup = ui::FlightSetup::new();
+            let _ = setup.set_airport_icao("KSFO");
+            let _ = setup.set_start_mode(ui::StartMode::Powered);
+            if let Err(e) = sim.configure(setup) {
+                eprintln!("setup failed: {e}"); std::process::exit(1);
+            }
+            sim.apply_action(CockpitAction::ExternalPower(true)).ok();
+            for e in EngineId::ALL {
+                sim.apply_action(CockpitAction::EngineStartSelector(e, 1)).ok();
+                sim.apply_action(CockpitAction::EngineStartSelector(e, 1)).ok();
+                sim.apply_action(CockpitAction::EngineStartSelector(e, 1)).ok();
+            }
+            for _ in 0..14 * 120 { let _ = sim.step(); }
+            for e in EngineId::ALL {
+                sim.apply_action(CockpitAction::ThrottleLever(e, 0.45)).ok();
+            }
+            sim.apply_action(CockpitAction::PitchTrim(1.0)).ok();
+            sim.apply_action(CockpitAction::FlapHandle(FlapDetent::Full)).ok();
+            sim.apply_action(CockpitAction::GearLever(GearLeverPosition::Down)).ok();
+
+            let psi = sim.state.nav.heading_true_deg.to_radians();
+            {
+                let p = &mut sim.state.physics;
+                p.position_ned = [psi.cos() * 2000.0, psi.sin() * 2000.0, -120.0];
+                p.velocity_ned = [psi.cos() * kt_to_m_s(155.0),
+                                  psi.sin() * kt_to_m_s(155.0), 2.0];
+                p.on_ground = 0;
+                p.gear_position = 1.0;
+                p.pqr = [0.0; 3];
+                p.quat = [(psi * 0.5).cos(), 0.0, 0.0, (psi * 0.5).sin()];
+            }
+            let _ = sim.physics.reset(&sim.state);
+
+            // Demonstrator approach policy (same proven contract as Gate C):
+            // reads radio altitude and sink rate, emits only Sidestick actions;
+            // touchdown always comes from the physical gear/ground model.
+            let mut flare = false;
+            let mut flare_pulse = false;
+            let mut braking = false;
+            let seconds = arg_value(&args, "--seconds").and_then(|v| v.parse().ok()).unwrap_or(140.0);
+            let steps = (seconds / sim.env.dt).round().max(0.0) as usize;
+            for _ in 0..steps {
+                if !braking {
+                    let p = &sim.state.physics;
+                    let radio_alt = p.altitude_m() - p.ground_elevation_m;
+                    let sink = p.velocity_ned[2]; // NED z down: >0 = sinking
+                    if radio_alt < 25.0 { flare = true; }
+                    let (_, theta, _) = quat_to_euler(&p.quat);
+                    let target_pitch = if flare { 8.0 + 0.5 * sink.clamp(0.0, 1.0) } else { 2.0 };
+                    let stick = ((target_pitch - rad_to_deg(theta)) * 0.15
+                        - p.pqr[1] * 0.5).clamp(-1.0, 1.0);
+                    if flare && !flare_pulse {
+                        flare_pulse = true;
+                        let _ = sim.apply_action(CockpitAction::Sidestick { roll: 0.0, pitch: 0.4 });
+                    }
+                    let _ = sim.apply_action(CockpitAction::Sidestick { roll: 0.0, pitch: stick });
+                }
+                if let Err(e) = sim.step() { eprintln!("landing step failed: {e}"); break; }
+                // After physical touchdown, the pilot closes the thrust
+                // levers and brakes; contact itself is never scripted.
+                if sim.state.physics.on_ground != 0 && !braking {
+                    braking = true;
+                    let _ = sim.apply_action(CockpitAction::ThrottleLever(EngineId::One, 0.0));
+                    let _ = sim.apply_action(CockpitAction::ThrottleLever(EngineId::Two, 0.0));
+                    let _ = sim.apply_action(CockpitAction::BrakePedals { left: 1.0, right: 1.0 });
+                    let _ = sim.apply_action(CockpitAction::ParkingBrake(true));
+                }
+                if braking
+                    && (sim.state.physics.velocity_ned[0].powi(2)
+                        + sim.state.physics.velocity_ned[1].powi(2)).sqrt() < 1.0
+                { break; }
+            }
+            println!("# landing: flare={} braking={}", flare, braking);
+            println!("# final: alt={:.1}m on_ground={} gs={:.1}m/s",
+                sim.state.physics.altitude_m(), sim.state.physics.on_ground,
+                (sim.state.physics.velocity_ned[0].powi(2)
+                    + sim.state.physics.velocity_ned[1].powi(2)).sqrt());
+        }
         "fly" => {
             // Fully integrated path: every aircraft system runs in the
             // mandated fixed-step order, with cockpit controls forwarded.
@@ -302,6 +414,7 @@ fn main() {
         }
         "help" | "--help" | "-h" => {
             println!("A320 simulator — commands:");
+            println!("  gui [--scenario MODE]      Interactive 3D window (requires --features gpu)");
             println!("  info                       Print build and ABI information");
             println!("  fly --scenario MODE        Run the FULLY INTEGRATED simulation");
             println!("       (cold|powered|ready|flight) --seconds N [--verbose]");

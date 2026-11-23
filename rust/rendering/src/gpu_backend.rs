@@ -1,36 +1,31 @@
-//! Future GPU backend: wgpu + winit integration plan, and a compileable stub.
+//! Dependency-free stub retained for the default build (see note below).
 //!
 //! # Fidelity / status
 //!
-//! This module intentionally does **not** link `wgpu` or `winit` today. The
-//! default workspace build must stay dependency-free (Bevy/wgpu are not in the
-//! local crate cache for the default toolchain). `GpuRenderer` is an honest
-//! stub: its `present` always returns [`SimError::NotImplemented`]. It is
-//! compiled unconditionally so its contract is testable under
-//! `cargo test -p rendering`; the `gpu` Cargo feature is reserved for the day
-//! the real dependencies are wired in.
+//! The real wgpu-30 + winit-0.30 backend now lives in [`crate::backend`] and
+//! is enabled by the `gpu` Cargo feature: `backend::WgpuRenderer` (aliased
+//! `backend::GpuRenderer`) owns a real window surface, swap chain, depth,
+//! MSAA, camera uniform and render pass. The application entry point is
+//! [`crate::app::run_gui`].
 //!
-//! # Integration plan (future work, not implemented here)
+//! This module deliberately remains a compileable stub so the default
+//! `cargo build --workspace` / `cargo test -p rendering` stay dependency-free
+//! and the historical `gpu_stub_returns_not_implemented` contract test keeps
+//! passing. Its `present` always returns [`SimError::NotImplemented`]. Callers
+//! that want a real GPU must use the `gpu` feature and the `backend` API.
 //!
-//! 1. Add optional dependencies to `rust/rendering/Cargo.toml` under the `gpu`
-//!    feature: `wgpu = "30"`, `winit = "0.30"`, plus `gltf`/`image` for assets
-//!    (all in the local cache). Default build remains std-only.
-//! 2. `winit::event_loop::EventLoop` owns the OS window; translate
-//!    `WindowEvent::Resized` to `Renderer::resize(w, h)` and feed keyboard /
-//!    mouse input into the input-audio crate's event queue (rendering never
-//!    mutates `AircraftState` per INTERFACES.md §6).
-//! 3. Create a `wgpu::Instance` -> `Adapter` -> `Device`/`Queue` and a
-//!    `Surface` configured to the window. Hold these inside `GpuRenderer`.
-//! 4. Map [`crate::Camera`] (eye in NED metres) to a view matrix. Note the
-//!    NED-to-render conversion (render Z up / Y up depending on engine) and
-//!    use `Camera::fov_deg` for the perspective projection.
-//! 5. Build pipelines: unlit/lit mesh pipeline, HUD overlay pipeline, and a
-//!    text/UI pass consuming `FrameData::hud`. Draw the scene, then composite
-//!    the HUD/debug overlay.
-//! 6. Load glTF A320 mesh + airport scenery from `assets/` with a documented
-//!    provenance classification; convert NED positions to world coordinates.
-//! 7. Replace the stub `present` with real command-encoding + `queue.submit`;
-//!    keep determinism by driving all animation from `FrameData::state.t`.
+//! # Division of work
+//!
+//! 1. [`crate::backend::device`] creates `Instance` -> `Adapter` ->
+//!    `Device`/`Queue` and configures the `Surface` swap chain.
+//! 2. [`crate::backend::event_loop`] owns the winit window, translates resizes
+//!    to `Renderer::resize`, paces redraws by wall clock and routes keys to
+//!    camera modes only (real input mapping belongs to `input-audio`).
+//! 3. [`crate::camera`] maps the NED camera eye to a right-handed render world
+//!    and produces a WebGPU zero-to-one-depth perspective matrix.
+//! 4. [`crate::backend::renderer_impl`] owns the depth/MSAA attachments,
+//!    camera uniform buffer and clear-scene pipeline, and offers a
+//!    [`crate::backend::SceneHook`] for role 2's mesh/HUD draw calls.
 
 use sim_types::SimError;
 

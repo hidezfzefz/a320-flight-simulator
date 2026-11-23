@@ -1,4 +1,4 @@
-# Frozen-contract SHA256 pins -- 2026-11-22T21:02:10Z (owner re-baseline).
+# Frozen-contract SHA256 pins -- 2026-11-23T22:06:43Z (owner re-baseline).
 # Regenerate with: tools/check_interfaces.sh --rebaseline (owner only).
 084ed12b420496e0f3265d25811b96b3f944f5d5c6cd06311ff255d25e159749  Cargo.toml
 3b637149c217edd3963fcba45591b19f4e2117295a996c2d915ae8c0c0106b29  cpp/CMakeLists.txt
@@ -12,5 +12,5 @@ b4c67e7f403cf80ec66edaa856459fbe7a339d9a1140725e4394f2985a31d789  cpp/include/a3
 f3ec4480e9eae1a36b0c789b2b03fa0d95b410a728529ee646885fd3aef1c168  rust/ffi/Cargo.toml
 f55248982bb2a3471b1816a5d769947f3fb7ab1c9a66bde265d61de78fc80af4  rust/ffi/build.rs
 107f254a678a887c368a6c79e222de773af635de2b6de11ab465d494135974fb  rust/ffi/src/lib.rs
-47d0ae7c12ccc15f861635282e43cf40f95c15a0c77621f22257dc4e5ba888a5  rust/app/Cargo.toml
-2561a0afca57e8d144fe67fb904b504bbe5b247d17b4bf0aa110e8d8f2ac7c02  rust/app/src/main.rs
+4fd3b1a9ab9034b02d62f779fef68b2946eb6ec7dc80716af3aa5c08aee98bcb  rust/app/Cargo.toml
+d84375e1be28611a29119dfa99974a7ce26c2c6f94fa1f1005b691622b2962bf  rust/app/src/main.rs

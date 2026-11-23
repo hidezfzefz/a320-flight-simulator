@@ -7,9 +7,22 @@ license.workspace = true
 [dependencies]
 sim-types.workspace = true
 
+# --- Optional GPU backend (feature `gpu`) ---------------------------------
+# These are pinned exactly so an offline build is reproducible: every version
+# below is present in the local crates.io cache used by this workspace.
+# They are NOT part of the default build, so `cargo build --workspace` stays
+# dependency-free and works without a network connection.
+# `default-features = false` drops wgpu's wasm/webgpu feature, keeping the
+# lockfile on a single wasm-bindgen line (the winit 0.30 / js-sys 0.3.107
+# pairing) and the native build dependency-light. The native Vulkan, GL,
+# D3D12 and Metal backends plus WGSL are enabled explicitly.
+wgpu = { version = "=30.0.2", optional = true, default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "gles", "dx12", "metal"] }
+winit = { version = "=0.30.13", optional = true }
+pollster = { version = "=0.4.0", optional = true }
+
 [features]
-# Reserved for the future wgpu/winit 3D backend (see src/gpu_backend.rs).
-# Currently a no-op: the stub backend compiles and is tested by default, and
-# the default build stays dependency-free. Enabling this must never be required
-# for `cargo build --workspace`.
-gpu = []
+default = []
+# Real wgpu-30 + winit-0.30 interactive backend. Enabling this links the GPU
+# implementation in src/backend/** and the application runner in src/app.rs.
+# It is never required by `cargo build --workspace`.
+gpu = ["dep:wgpu", "dep:winit", "dep:pollster"]

@@ -17,12 +17,23 @@
 
 #![forbid(unsafe_code)]
 
+mod aircraft;
+mod airport;
 mod flight_setup;
+mod flow;
 mod json;
 mod menu;
 mod screen;
 mod settings;
 
+pub use aircraft::{
+    aircraft_by_id, is_supported, parse_aircraft_id, AircraftId, AircraftInfo, AIRCRAFT_CATALOG,
+    A320,
+};
+pub use airport::{
+    airport_by_icao, is_known_airport, is_known_runway, runway_by_id, AirportInfo, RunwayInfo,
+    AIRPORTS, EGLL, KJFK, LFPG, KSFO,
+};
 pub use flight_setup::{
     FlightSetup, StartMode, TimeOfDay, WeatherPreset, SIM_SPEED_MAX, SIM_SPEED_MIN,
 };

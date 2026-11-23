@@ -5,7 +5,7 @@
 //! loop and no GPU usage. A later wgpu/egui backend can render the same state
 //! without changing the model.
 
-use crate::screen::{allowed_transitions, UiState};
+use crate::screen::{allowed_transitions, Screen, UiState};
 use std::fmt::Write as _;
 
 const WIDTH: usize = 54;
@@ -26,7 +26,19 @@ pub fn render_menu(state: &UiState) -> String {
     }
     let _ = writeln!(out);
 
-    let _ = writeln!(out, "Aircraft: {}", state.selected_aircraft().unwrap_or("(none selected)"));
+    let aircraft = match state.selected_aircraft() {
+        Some(id) => crate::aircraft::aircraft_by_id(id)
+            .map(|info| info.label)
+            .unwrap_or(id),
+        None => "(none selected)",
+    };
+    let _ = writeln!(out, "Aircraft: {}", aircraft);
+    if state.screen() == Screen::AircraftSelection {
+        let _ = writeln!(out, "Supported aircraft (only one):");
+        for info in crate::aircraft::AIRCRAFT_CATALOG {
+            let _ = writeln!(out, "  - {} :: {}", info.label, info.note);
+        }
+    }
     let setup = state.flight_setup();
     let _ = writeln!(out, "Flight setup:");
     let _ = writeln!(out, "  Airport     : {}", setup.airport_icao);
@@ -35,6 +47,19 @@ pub fn render_menu(state: &UiState) -> String {
     let _ = writeln!(out, "  Time of day : {}", setup.time_of_day.label());
     let _ = writeln!(out, "  Start       : {}", setup.start_mode.label());
     let _ = writeln!(out, "  Speed       : {:.2}x", setup.sim_speed_factor);
+    if state.screen() == Screen::FlightSetup {
+        let _ = writeln!(out, "Airports available (demonstration catalogue):");
+        for airport in crate::airport::AIRPORTS {
+            let runways: Vec<&str> = airport.runways.iter().map(|r| r.id).collect();
+            let _ = writeln!(
+                out,
+                "  - {} : {} [{}]",
+                airport.icao,
+                airport.name,
+                runways.join(", ")
+            );
+        }
+    }
     let _ = writeln!(out);
 
     if state.history().is_empty() {

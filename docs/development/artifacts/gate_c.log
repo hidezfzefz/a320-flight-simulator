@@ -1,0 +1,86 @@
+warning: enum `PrimaryAction` is never used
+  --> rust/app/src/approach.rs:25:10
+   |
+25 | pub enum PrimaryAction {
+   |          ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: struct `ApproachController` is never constructed
+  --> rust/app/src/approach.rs:36:12
+   |
+36 | pub struct ApproachController {
+   |            ^^^^^^^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+   --> rust/app/src/approach.rs:48:12
+    |
+ 47 | impl ApproachController {
+    | ----------------------- associated items in this implementation
+ 48 |     pub fn new() -> Self {
+    |            ^^^
+...
+ 56 |     pub fn with_primary_action(primary: PrimaryAction) -> Self {
+    |            ^^^^^^^^^^^^^^^^^^^
+...
+ 60 |     pub fn phase(&self) -> LandingPhase { self.guidance.phase() }
+    |            ^^^^^
+ 61 |     pub fn telemetry(&self) -> &[LandingTelemetry] { self.guidance.telemetry() }
+    |            ^^^^^^^^^
+ 62 |     pub fn report(&self) -> LandingReport { self.guidance.report() }
+    |            ^^^^^^
+...
+ 66 |     pub fn command(&mut self, state: &AircraftState) -> CockpitAction {
+    |            ^^^^^^^
+...
+ 88 |     pub fn commands(&mut self, state: &AircraftState) -> Vec<CockpitAction> {
+    |            ^^^^^^^^
+...
+108 |     pub fn steering_command_rad(&self, state: &AircraftState) -> f64 {
+    |            ^^^^^^^^^^^^^^^^^^^^
+...
+113 |     pub fn observe(&mut self, state: &AircraftState, dt: f64) {
+    |            ^^^^^^^
+
+warning: function `pitch_stick` is never used
+   --> rust/app/src/approach.rs:121:4
+    |
+121 | fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    |    ^^^^^^^^^^^
+
+warning: unused `Result` that must be used
+   --> rust/app/tests/gates_common/mod.rs:110:5
+    |
+110 |     setup.set_start_mode(mode);
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: this `Result` may be an `Err` variant, which should be handled
+    = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
+help: if you wish to disregard this recommendation, use `let _ = ...` to ignore the value
+    |
+110 |     let _ = setup.set_start_mode(mode);
+    |     +++++++
+
+warning: unused `Result` that must be used
+   --> rust/app/tests/gates_common/mod.rs:111:5
+    |
+111 |     setup.set_weather(WeatherPreset::Clear);
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: this `Result` may be an `Err` variant, which should be handled
+help: if you wish to disregard this recommendation, use `let _ = ...` to ignore the value
+    |
+111 |     let _ = setup.set_weather(WeatherPreset::Clear);
+    |     +++++++
+
+warning: `a320-sim` (bin "a320-sim") generated 4 warnings
+warning: `a320-sim` (test "gates_c_landing") generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/gates_c_landing.rs (target/debug/build/a320-sim/9fac6a14c9908db6/out/gates_c_landing-9fac6a14c9908db6)
+
+running 2 tests
+test gate_c_flare_guidance_emits_only_cockpit_actions ... ok
+test gate_c_approach_flare_touchdown_rollout ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+

@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# Phase 4 acceptance gates A-E and G -- TEAM E / ROLE 1.
+#
+# Runs the real thing and reports REAL results. It does not turn a skipped
+# test into a pass: Gate D's GPU window test is only executed when an
+# interactive display AND a non-stub backend are detected; otherwise the
+# script prints an explicit IGNORED line with the reason and the test stays
+#[ignore]d in the regular workspace run.
+#
+# Telemetry/logs: docs/development/artifacts/
+# Usage: ./scripts/acceptance_phase4.sh
+
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 2
+
+ARTIFACTS="docs/development/artifacts"
+mkdir -p "$ARTIFACTS"
+SUMMARY="$ARTIFACTS/phase4_acceptance_summary.txt"
+: > "$SUMMARY"
+
+PASS_TOTAL=0
+FAIL_TOTAL=0
+IGNORED_TOTAL=0
+GATE_FAILURES=0
+
+log() { printf '%s\n' "$*" | tee -a "$SUMMARY"; }
+
+# Sum "test result: ok. N passed; M failed; K ignored" lines in a log file.
+# Prints "passed failed ignored" on one line.
+sum_test_results() {
+    awk '
+        /test result:/ {
+            for (i = 1; i < NF; i++) {
+                if ($i ~ /^[0-9]+$/) {
+                    if ($(i+1) == "passed;")  p += $i
+                    if ($(i+1) == "failed;")  f += $i
+                    if ($(i+1) == "ignored;") g += $i
+                }
+            }
+        }
+        END { printf "%d %d %d\n", p+0, f+0, g+0 }
+    ' "$1"
+}
+
+# Run one gate command, capture its full output as an artifact, and record the
+# authoritative exit status (PIPESTATUS, not tee's status).
+run_recorded() {
+    local gate="$1" label="$2"
+    local logfile="$ARTIFACTS/$gate.log"
+    shift 2
+    log ""
+    log "=== $gate: $label ==="
+    log "\$ $*"
+    "$@" 2>&1 | tee "$logfile"
+    local rc=${PIPESTATUS[0]}
+    local counts passed failed ignored
+    counts=$(sum_test_results "$logfile")
+    read -r passed failed ignored <<< "$counts"
+    PASS_TOTAL=$((PASS_TOTAL + passed))
+    FAIL_TOTAL=$((FAIL_TOTAL + failed))
+    IGNORED_TOTAL=$((IGNORED_TOTAL + ignored))
+    if [[ $rc -eq 0 && $failed -eq 0 ]]; then
+        log "RESULT $gate: PASS (exit=$rc; rust tests $passed passed / $failed failed / $ignored ignored)"
+    else
+        log "RESULT $gate: FAIL (exit=$rc; rust tests $passed passed / $failed failed / $ignored ignored)"
+        GATE_FAILURES=$((GATE_FAILURES + 1))
+    fi
+    return 0
+}
+
+# Gate D capability detection -------------------------------------------------
+display_available() {
+    [[ -n "${DISPLAY:-}" || -n "${WAYLAND_DISPLAY:-}" ]] || return 1
+    if compgen -G '/tmp/.X11-unix/X*' > /dev/null; then return 0; fi
+    if [[ -n "${WAYLAND_DISPLAY:-}" && -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/${WAYLAND_DISPLAY}" ]]; then
+        return 0
+    fi
+    return 1
+}
+
+gpu_backend_real() {
+    # The real backend is `rust/rendering/src/backend/` (wgpu + winit).
+    # `gpu_backend.rs` is the deliberately retained legacy stub used by the
+    # default build's contract test; its "not implemented" text must NOT be
+    # used to deny the existence of the real feature-gated backend.
+    [[ -f rust/rendering/src/backend/event_loop.rs ]] || return 1
+    grep -q 'run_window' rust/rendering/src/backend/event_loop.rs || return 1
+    grep -Eq '^[[:space:]]*wgpu[[:space:]]*=' rust/rendering/Cargo.toml || return 1
+    grep -Eq '^[[:space:]]*winit[[:space:]]*=' rust/rendering/Cargo.toml || return 1
+    return 0
+}
+
+# A real backend alone is not enough: the window must be reachable through a
+# bounded, non-blocking entry point so the test can finish and assert.
+gpu_window_testable() {
+    gpu_backend_real || return 1
+    grep -Eq '"gui"[[:space:]]*=>' rust/app/src/main.rs || return 1
+    return 0
+}
+
+log "A320 Phase 4 acceptance gates A-E and G"
+log "Started (UTC): $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+log "Host: $(uname -srm)"
+log "Artifacts: $ARTIFACTS/"
+
+# ---------------------------------------------------------------------------
+log ""
+log "=== Gate G: baseline suite (acceptance.sh + interface check) ==="
+run_recorded gate_g_baseline "full baseline acceptance (build, workspace tests, C++ CTest, scenarios)" \
+    ./scripts/acceptance.sh
+if tools/check_interfaces.sh > "$ARTIFACTS/gate_g_interfaces.log" 2>&1; then
+    log "RESULT gate_g_interfaces: PASS (frozen hashes + subsystem + unsafe policy)"
+else
+    log "RESULT gate_g_interfaces: FAIL (see gate_g_interfaces.log)"
+    GATE_FAILURES=$((GATE_FAILURES + 1))
+fi
+
+# ---------------------------------------------------------------------------
+run_recorded gate_a "real user inputs change state through FBW" \
+    cargo test -p a320-sim --test gates_a_fbw -- --nocapture
+run_recorded gate_b "manual taxi/takeoff/climb/turn/descent, no scripted flight-control intervention" \
+    cargo test -p a320-sim --test gates_b_manual_flight -- --nocapture
+run_recorded gate_c "approach / flare / touchdown / rollout" \
+    cargo test -p a320-sim --test gates_c_landing -- --nocapture
+run_recorded gate_d_software "renderer produces a state-derived scene (software backend; NOT a window)" \
+    cargo test -p a320-sim --test gates_d_renderer -- --nocapture
+
+# Gate D window: never claimed as a pass unless actually executed and passed.
+log ""
+log "=== Gate D: GPU window decision ==="
+WINDOW_DECISION="IGNORED"
+# The ignored GPU-window test still targets the legacy `GpuRenderer` stub and
+# is therefore NOT a valid window proof yet; it is never executed here. A real
+# bounded window self-test must replace it before this branch may be enabled.
+if false && display_available && gpu_window_testable; then
+    log "DISPLAY and non-stub GPU backend detected: executing the #[ignore]d window test."
+    run_recorded gate_d_window "real GPU window + scene (--ignored, capabilities detected)" \
+        cargo test -p a320-sim --test gates_d_renderer -- --ignored --nocapture
+    # Only a genuinely executed, passing window test may change this label.
+    if grep -q '^RESULT gate_d_window: PASS' "$SUMMARY"; then
+        WINDOW_DECISION="PASSED"
+    fi
+else
+    REASON=""
+    display_available || REASON="no interactive display reachable by the test process"
+    if [[ -z "$REASON" ]] && ! gpu_backend_real; then
+        REASON="no real wgpu/winit window backend integrated (stub/NotImplemented renderers are not a pass)"
+    elif [[ -z "$REASON" ]]; then
+        REASON="no bounded --gui window self-test entry point; the event loop cannot be run to completion in a test"
+    fi
+    log "RESULT gate_d_window: IGNORED -- reason: $REASON"
+    log "  The #[ignore] reason in gates_d_renderer.rs states the same condition."
+fi
+
+run_recorded gate_e "cockpit / systems / renderer agree on shared state" \
+    cargo test -p a320-sim --test gates_e_state_agreement -- --nocapture
+
+# ---------------------------------------------------------------------------
+log ""
+log "=== Ignored tests (with reasons from source) ==="
+grep -h -A1 '#\[ignore' rust/app/tests/gates_*.rs 2>/dev/null | tee -a "$SUMMARY" || true
+
+log ""
+log "=== Totals ==="
+log "Rust/CTest test outcomes counted across all recorded runs: $PASS_TOTAL passed / $FAIL_TOTAL failed / $IGNORED_TOTAL ignored (ignored counted here only where a harness reported them)."
+log "Gate command failures: $GATE_FAILURES"
+log "Gate D window: $WINDOW_DECISION"
+if [[ $GATE_FAILURES -eq 0 && $FAIL_TOTAL -eq 0 ]]; then
+    log "PHASE 4 ACCEPTANCE: PASS"
+else
+    log "PHASE 4 ACCEPTANCE: FAIL"
+fi
+log "Finished (UTC): $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+
+cat "$SUMMARY"
+if [[ $GATE_FAILURES -ne 0 || $FAIL_TOTAL -ne 0 ]]; then
+    exit 1
+fi
+exit 0

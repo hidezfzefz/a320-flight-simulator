@@ -1,0 +1,9 @@
+# Gate B air phases (simulation output)
+climb_alt_from_m,3000.0000
+climb_alt_to_m,3017.9328
+turn_heading_from_deg,117.9926
+turn_heading_to_deg,103.8024
+turn_heading_delta_deg,-14.1902
+turn_max_abs_bank_deg,19.9875
+descent_alt_from_m,3000.0000
+descent_alt_to_m,2575.5682

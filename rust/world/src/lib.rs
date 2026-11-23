@@ -17,6 +17,7 @@ pub mod json;
 pub mod lod;
 pub mod model;
 pub mod terrain;
+pub mod visual;
 
 use std::path::PathBuf;
 
@@ -186,6 +187,17 @@ impl World {
     /// relative to the airport reference point (the terrain origin).
     pub fn world_for_camera(&self, position: &[f64; 3], radius_m: f64) -> Vec<TerrainPatch> {
         lod::visible_patches(&self.terrain, position, radius_m)
+    }
+
+    /// Parse the visual dataset for this airport from `data/airports/`.
+    ///
+    /// Only KSFO ships a visual dataset in v1; other airports return an
+    /// error. This is a read-only data load and never touches `AircraftState`.
+    pub fn default_visual(&self) -> Result<visual::AirportVisual, String> {
+        if !self.airport.icao.eq_ignore_ascii_case("KSFO") {
+            return Err(format!("no visual dataset for '{}'", self.airport.icao));
+        }
+        visual::AirportVisual::ksfo()
     }
 
     /// Geodetic position of the aircraft, preferring navigation data and

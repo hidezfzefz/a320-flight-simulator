@@ -15,6 +15,11 @@
 use sim_types::state::{AircraftState, Environment};
 use sim_types::traits::{SimError, Subsystem};
 
+/// Physical landing-sequence guidance (approach, flare, touchdown, braking,
+/// rollout). The guidance computes commands from observables only; the C++
+/// flight/ground models remain the sole source of motion.
+pub mod landing;
+
 /// Stable module name used by telemetry and error messages.
 pub fn module_name() -> &'static str { "hydraulics" }
 

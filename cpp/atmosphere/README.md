@@ -7,8 +7,23 @@ Implements the frozen declarations in `cpp/include/a320_internal.hpp`:
 - `double pressure_altitude_m(static_pressure_pa)`
 
 Signatures are **not** changed. All units SI, C++17, `double` precision, no
-exceptions. `atmosphere.hpp` / `atmosphere_math.hpp` are thin module headers;
-the shared declarations live in the frozen internal header.
+exceptions. `atmosphere.hpp` is a thin module header; the shared declarations
+live in the frozen internal header. `atmosphere_math.hpp` additionally hosts
+a **module-local, header-only** visual/diagnostic solar helper (D2) that is
+not part of the frozen contract:
+
+```cpp
+#include "atmosphere_math.hpp"
+a320::atmosphere_visual::SunPosition s =
+    a320::atmosphere_visual::sun_position(time_of_day_s, latitude_deg, day_of_year);
+// s.elevation_rad, s.azimuth_rad, s.direction_ned[3] (toward sun, NED),
+// s.daylight_factor (0..1 visual hint)
+```
+
+It mirrors `rust/weather::solar_position` exactly (same constants/formulas) and
+is deterministic and finite-guarded. It is compiled into no library and adds
+no ABI surface; only rendering/diagnostics may call it. See
+`tests/README.md` for the standalone self-test command.
 
 ## Model (fidelity: standard atmosphere, verified)
 
@@ -61,3 +76,12 @@ These formulas and constants match `rust/weather::isa_atmosphere` exactly.
 - Above 47 km the isothermal extrapolation is not physical (no mesosphere
  temperature inversion) but stays finite and monotonic in pressure.
 - Humidity, icing and real-gas effects are not modelled.
+
+## Solar helper limitations (estimated, visual only)
+
+The header-only `sun_position` uses Cooper's declination approximation
+(`23.44°·sin(2π(284+N)/365)`, roughly ±1–2°), a local-solar-time hour angle
+with **no longitude, equation of time or refraction**, and a ±6° smoothstep
+daylight hint. Default inputs (0° latitude, day 81) are the equator at the
+spring equinox. It is **not** an ephemeris and must not be used for
+navigation, lighting certification or any safety-critical purpose.

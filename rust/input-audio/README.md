@@ -1,112 +1,146 @@
 # input-audio
 
-Input mapping and sound-event plumbing for the A320 simulator. Owned by AGENT 18.
+Input mapping, real-device input integration and sound-event plumbing for the
+A320 simulator. Owned by TEAM C / ROLE 1 (previously AGENT 18).
 
-**Fidelity statement: this crate contains no real input device access and no
-audio playback.** It is an event/mapping/mixer architecture plus a recording
-null backend. There are **no audio files, no sound samples, no decoder and no
-OS audio device** anywhere in this crate. `NullAudio` records `SoundEvent`s in
-memory so tests and headless runs can verify the event flow; it produces no
-sound. Any claim that audio playback works in this crate would be false.
+## Fidelity statement (read this first)
+
+This crate has **two distinct halves**:
+
+1. **Real input plumbing (new).** `keyboard.rs`, `mouse.rs`, `joystick.rs`,
+   `config.rs` and `device_input` contain working winit/gilrs adapters, device
+   discovery, polling, calibration and saved JSON configuration. They convert
+   OS events into `cockpit::CockpitAction` values. **No winit window is created
+   by this crate** — the application owns the event loop and forwards
+   `WindowEvent`s to `InputHub::handle_winit_event`.
+2. **Deterministic mapping + audio architecture (existing).** `InputMapper`
+   maps raw axes/buttons/keys to `ControlState`. Audio has **no playback**:
+   there are no sound files, samples, decoder or OS audio device. `NullAudio`
+   records `SoundEvent`s in memory; that is all. Any claim of audible sound
+   from this crate would be false.
+
+`InputHub` never writes `AircraftState` or physics state. Its only output is
+`Vec<CockpitAction>`, plus read-only input-side latches (flap detent,
+speedbrake, camera, pause) exposed for diagnostics. The mandatory path is:
+
+```
+winit/gilrs events -> VirtualKey/MouseEvent/JoystickEvent
+  -> InputHub -> InputMapper -> ControlState -> CockpitAction
+  -> CockpitControls -> owning subsystem setter -> FBW -> C++ physics
+```
+
+An external test (`tests/public_api.rs::input_hub_actions_flow_into_cockpit_controls`)
+verifies that `Cockpit::apply_action` updates `CockpitControls` and leaves
+`AircraftState` unchanged.
 
 ## What is implemented
 
-- `Action` / `InputSource` / `Binding`: extensible, serialisable mapping model.
-- `InputMapper`: deterministic mapping of caller-supplied raw axes, buttons and
-  keys into an abstract `ControlState`; supports deadzone, inversion, scale,
-  calibration curves, edge-triggered discrete actions and hold-to-move keys.
-- `ControlState`: sidestick pitch/roll, rudder, two throttles, two brakes and
-  discrete flags (gear/flaps requests, parking brake, AP, view, pause, engine
-  start/stop, reset). One-shot flags are cleared with `clear_edges()`.
-- Audio event pipeline: `SoundEvent`, `AudioMixer`, `AudioEventQueue`,
-  `AudioSystem` (state-transition → event generation) and `NullAudio` (records
-  events for tests).
-- `InputAudio`: subsystem facade implementing `sim_types::Subsystem`; reads
-  `AircraftState` but never writes it.
-- `#![forbid(unsafe_code)]`, `std`-only, no new dependencies, no global mutable
-  state, no randomness, no wall-clock reads.
+- `config::InputConfig`: schema-versioned JSON with global sensitivity,
+  per-axis deadzone/reversal/sensitivity/calibration (asymmetric min/center/max,
+  curve, unipolar throttle), multiple enabled devices and source→action
+  bindings. `from_json_str`/`to_json_str`/`load`/`save`; invalid documents are
+  rejected atomically.
+- `keyboard::KeyboardState`: deterministic hold/press/release tracking from
+  hardware-independent `KeyboardEvent`s; winit `KeyEvent` → `VirtualKey`
+  conversion prefers physical key positions (WASD stays WASD on AZERTY).
+- `mouse::MouseState`: relative motion, wheel and button state; winit cursor,
+  button and scroll conversions. Relative motion is consumed and recentred
+  once per poll (spring-centred sidestick behaviour).
+- `joystick::JoystickManager`, `GilrsJoystick`, `SimulatedJoystick`: gilrs
+  gamepad discovery/polling behind the portable `JoystickPoll` trait. Multiple
+  devices are flattened in deterministic order. No hardware is required for
+  tests.
+- `device_input::InputHub`: the stable C1 entry point. Public API:
+  `new()`, `with_config()`, `with_gilrs()`, `poll() -> Vec<CockpitAction>`,
+  `poll_with_dt(dt)`, `load_config(path)`, `save_config(path)`,
+  `load_config_str`, `config_json`, `set_config`, `feed_keyboard`,
+  `feed_mouse`, `feed_joystick`, `handle_winit_window_event`,
+  `handle_winit_event`, `set_joystick_source`, `connected_gamepads`,
+  `is_paused`, `camera_id`, `flap_detent`, `speedbrake_extension`, `reset`.
+  Also re-exported as `input_audio::InputHub`.
+- Existing `InputMapper`, `ControlState`, audio pipeline and `InputAudio`
+  facade are unchanged and still pass their original tests.
 
-## Default keyboard layout
+## Default layout
 
-| Action | Key |
-|---|---|
-| Pitch up / down | `W` / `S` |
-| Roll left / right | `A` / `D` |
-| Rudder left / right | `Q` / `E` |
-| Throttle 1 up / down | `T` / `G` |
-| Throttle 2 up / down | `Y` / `H` |
-| Brake | `B` |
-| Parking brake (toggle) | `P` |
-| Gear up / down | `U` / `J` |
-| Flaps up / down | `I` / `K` |
-| Autopilot toggle | `M` |
-| Next view | `V` |
-| Pause (toggle) | `Space` |
-| Engine start / stop | `C` / `X` |
-| Reset | `R` |
+Keyboard: pitch `W`/`S`, roll `A`/`D`, rudder `Q`/`E`, throttles `T`/`G` and
+`Y`/`H`, brake `B`, parking brake `P`, gear `U`/`J`, flaps `I`/`K`,
+speedbrakes `O`/`L`, camera next/prev `V`/`N`, AP `M`, pause `Space`,
+engine start/stop `C`/`X`, reset `R`.
 
-`InputMapper::joystick_layout()` adds optional joystick axes/buttons. Axis
-indices in the flat slice passed to `apply_raw` are: `[0]` mouse X, `[1]` mouse
-Y, `[2 + i]` joystick axis `i` (`MOUSE_AXIS_COUNT = 2`). Apply
-`AxisCalibration::apply` in the caller before passing raw device values, or use
-`InputMapper::apply_throttle_axis` for a direct unipolar throttle axis.
+Mouse X/Y act as a spring-centred roll/pitch stick; mouse buttons occupy flat
+button indices 0..3. Joystick axes 0/1/2 are pitch/roll/rudder, axis 3 is
+speedbrake, axes 4/5 are absolute throttles; joystick buttons start at flat
+index 4 (brake, gear up/down, parking brake, camera next/prev, flaps up/down).
 
-### Approximations (explicit)
+JSON sources use `key:<char>` (`key:space`), `mouse_axis:n`,
+`joystick_axis:n`, `button:n`. Opposing analogue bindings set `invert: true`
+on the negative side so their signed contributions add instead of cancelling.
 
-- Keyboard axes are **digital**: a held key gives full deflection (±1) and
-  release recentres to 0. The A320 sidestick is spring-loaded and analogue;
-  this is a usability approximation, not a model of sidestick force feedback.
-- Throttle keys are rate-based (`THROTTLE_RATE_PER_S = 0.6` of full travel per
-  second). `apply_raw` assumes a nominal 60 Hz call rate (`NOMINAL_DT`);
-  `apply_raw_with_dt` accepts the real dt when known.
-- `deadzone(v, w)` rescales the surviving range to [-1, 1]. `exponential(v, c)`
-  is `(1-c)*v + c*v^3`, monotonic for `c` in [0, 1]. `calibrate_throttle` uses
-  a linear/quadratic blend; all curves are shaped for controllability, not
-  taken from A320 flight-test data.
-- `AudioSystem` event thresholds (stall ~16° AoA, overspeed ~360 kt, wind
-  40 kt) are **placeholder UI cues**, not certified alert logic or aircraft
-  limitations. Warning/caution events are placeholders until the real warning
-  system defines bit meanings.
+## Approximations (explicit)
 
-## JSON mapping format
+- Keyboard controls are **digital**: a held key is full deflection. The A320
+  sidestick is analogue and spring-loaded; this is a usability approximation.
+- Mouse input is **relative and recentred per poll**, not an absolute stick
+  position; movement is scaled by per-axis sensitivity.
+- Throttle keys remain rate-based (`THROTTLE_RATE_PER_S = 0.6`/s). Joystick
+  axes 4/5 are absolute unipolar throttles with `[0,1]` calibration.
+- Deadzone rescales the surviving range to `[-1,1]`; `exponential` blends a
+  linear and cubic response. Curves are for controllability, not flight-test
+  data.
+- `engine_start`, `engine_stop` and `reset` remain on the legacy `ControlState`
+  only (there are no `CockpitAction` variants for them); the application may
+  read them from `InputHub::control_state()` if needed. Pause is exposed via
+  `InputHub::is_paused()` for the same reason.
+- gilrs device IDs are mapped to configured joystick devices by connection
+  ordinal (first joystick device → first gamepad). Replug/reorder changes the
+  mapping; persist per-device UUIDs in a future revision for stability.
+- winit `KeyEvent` has a private `platform_specific` field in 0.30, so tests
+  exercise the winit→`VirtualKey` conversion helpers directly rather than
+  constructing a `KeyEvent`; the `WindowEvent` adapter is compiled and wired.
 
-Schema version 1, per `docs/architecture/INTERFACES.md` §7:
+## JSON configuration example
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
+  "sensitivity": 1.0,
+  "devices": [
+    { "id": "sim:keyboard", "kind": "keyboard", "enabled": true, "axis_count": 0, "button_count": 0 },
+    { "id": "sim:mouse", "kind": "mouse", "enabled": true, "axis_count": 2, "button_count": 4 },
+    { "id": "sim:joystick", "kind": "joystick", "enabled": true, "axis_count": 8, "button_count": 16 }
+  ],
+  "axes": [
+    { "source": "joystick_axis:0", "deadzone": 0.05, "reverse": false,
+      "sensitivity": 1.0, "min": -1.0, "center": 0.0, "max": 1.0,
+      "curve": 0.0, "unipolar": false }
+  ],
   "bindings": [
-    { "source": "key:w", "action": "pitch_up", "scale": 1.0,
-      "invert": false, "deadzone": 0.0 },
-    { "source": "joystick_axis:0", "action": "roll_right",
-      "scale": 1.0, "invert": false, "deadzone": 0.05 }
+    { "source": "key:w", "action": "pitch_up", "scale": 1.0, "invert": false, "deadzone": 0.0 }
   ]
 }
 ```
 
-`InputMapper::from_json_str` / `load_from_json_str` parse this;
-`InputMapper::to_json_str` serialises it losslessly. Source spellings are
-`key:<char>` (`key:space`, `key:tab` for whitespace), `mouse_axis:<n>`,
-`joystick_axis:<n>` and `button:<n>`. The embedded JSON reader is a minimal
-`std`-only subset (objects, arrays, strings with escapes, numbers, booleans,
-null) — not a general JSON library.
+## Dependencies added
 
-## Planned real backend (not implemented)
+`cockpit` (path), `serde` + `serde_json` (saved config), `winit 0.30.13`
+(keyboard/mouse) and `gilrs 0.11.2` (gamepad discovery/polling). All versions
+were already present in the local Cargo cache.
 
-No audio dependency is added here. A future optional Cargo feature (e.g.
-`audio-rodio` or `audio-cpal`) can provide a type implementing `AudioMixer`
-that owns a device/output stream and maps `SoundEvent`s to samples or sample
-files. It would be plugged in with `InputAudio::with_mixer` or
-`AudioSystem::replace_mixer`; the event types and trait need no changes. Real
-sample assets and their provenance would live in `assets/` with a companion
-`PROVENANCE.md`, per the architecture contract. OS input (keyboard/mouse/
-joystick polling) likewise belongs to a future platform layer that supplies
-the raw arrays to `apply_raw`.
+## Hardware verification
+
+- **Simulated:** all event sequences in unit tests and `tests/public_api.rs`
+  (keyboard, mouse, joystick, calibration, deadzone, reversal, JSON round trip,
+  deterministic replay, full path into `CockpitControls`).
+- **Real hardware:** gilrs context creation and device discovery were executed
+  on this host (`cargo test -p input-audio --test public_api -- --ignored
+  --nocapture`); **0 gamepads were found**, so no physical joystick, keyboard
+  or mouse was exercised. No winit window was opened by this crate. Integration
+  with a real window/event loop remains with the principal.
 
 ## Tests
 
-`cargo test -p input-audio` covers default key bindings, discrete edges,
-throttle keys, deadzone, exponential monotonicity, throttle/axis calibration,
-`NullAudio` recording, queue draining, state-to-event generation, JSON round
-trip and rejection of invalid documents, and byte-for-byte deterministic
-replay of an input sequence.
+`cargo test -p input-audio` — 31 unit tests + 16 public-API tests (1 ignored
+hardware probe). Covers deterministic mapping, deadzone/reversal/calibration,
+JSON round trip and file I/O, simulated key/mouse/joystick sequences, and the
+`CockpitAction` → `CockpitControls` hand-off.

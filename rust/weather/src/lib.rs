@@ -21,6 +21,10 @@
 
 #![forbid(unsafe_code)]
 
+pub mod visual;
+
+pub use visual::{daylight_from_elevation, solar_position, RenderWeatherState, SunState};
+
 use sim_types::units::{
     deg_to_rad, kt_to_m_s, DEG_TO_RAD, G0, LAPSE_K_PER_M, P0_PA, R_AIR, T0_K,
 };
@@ -43,6 +47,10 @@ const GUST_FRACTION_BASE: f64 = 0.05;
 const GUST_FRACTION_TURB: f64 = 0.25;
 const DEFAULT_SEED: u64 = 0x1234_5678_9ABC_DEF0;
 const SECONDS_PER_DAY: f64 = 86_400.0;
+/// Default solar location: equator at the spring equinox. Keeps the documented
+/// sunrise/noon/sunset sanity points; call `set_sun_location` for a real site.
+const DEFAULT_SUN_LATITUDE_DEG: f64 = 0.0;
+const DEFAULT_SUN_DAY_OF_YEAR: f64 = 81.0;
 
 /// ISA atmosphere sample used by the weather subsystem.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -54,7 +62,7 @@ pub struct AtmosphereSample {
 }
 
 /// A single heuristic cloud layer (coverage 0 = clear sky, 1 = overcast).
-#[derive(Copy, Clone, Debug, PartialEq)]
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct CloudLayer {
     pub base_m: f64,
     pub top_m: f64,
@@ -285,12 +293,17 @@ pub struct Weather {
     visibility_setting_m: f64,
     precipitation_mm_h: f64,
     time_of_day_s: f64,
+    /// Solar observer inputs for the renderer-facing sun model.
+    sun_latitude_deg: f64,
+    sun_day_of_year: f64,
 
     // Derived / simulated values.
     cloud_base_m: f64,
     cloud_layers: [CloudLayer; 3],
     sun_elevation_rad: f64,
     sun_azimuth_rad: f64,
+    /// Read-only snapshot for the renderer (frozen WeatherState is unchanged).
+    render_state: RenderWeatherState,
     gust_m_s: f64,
     steady_wind_ned: [f64; 3],
     turbulence_ned: [f64; 3],
@@ -326,10 +339,13 @@ impl Weather {
             visibility_setting_m: 10_000.0,
             precipitation_mm_h: 0.0,
             time_of_day_s: 43_200.0, // noon
+            sun_latitude_deg: DEFAULT_SUN_LATITUDE_DEG,
+            sun_day_of_year: DEFAULT_SUN_DAY_OF_YEAR,
             cloud_base_m: 0.0,
             cloud_layers: [CloudLayer { base_m: 0.0, top_m: 0.0, coverage: 0.0 }; 3],
             sun_elevation_rad: 0.0,
             sun_azimuth_rad: 0.0,
+            render_state: RenderWeatherState::default(),
             gust_m_s: 0.0,
             steady_wind_ned: [0.0; 3],
             turbulence_ned: [0.0; 3],
@@ -372,11 +388,26 @@ impl Weather {
         }
     }
 
-    /// Set the reported visibility (m).
+    /// Set the reported visibility (m). Also refreshes the renderer snapshot,
+    /// whose `effective_visibility_m` depends on this value.
     pub fn set_visibility(&mut self, visibility_m: f64) {
         if visibility_m.is_finite() {
             self.visibility_setting_m = visibility_m.max(0.0);
+            self.recompute_derived();
         }
+    }
+
+    /// Set the observer latitude (degrees) and day of year for the renderer's
+    /// solar model. Defaults: equator, day 81 (spring equinox). Latitude is
+    /// clamped to ±89° to keep the azimuth formula conditioned.
+    pub fn set_sun_location(&mut self, latitude_deg: f64, day_of_year: f64) {
+        if latitude_deg.is_finite() {
+            self.sun_latitude_deg = latitude_deg.clamp(-89.0, 89.0);
+        }
+        if day_of_year.is_finite() {
+            self.sun_day_of_year = day_of_year.rem_euclid(365.0);
+        }
+        self.recompute_derived();
     }
 
     /// Set precipitation rate (mm/h). Also drives the heuristic cloud layers.
@@ -441,16 +472,22 @@ impl Weather {
             },
         ];
 
-        // Crude equinox solar model: sunrise 06:00, noon 12:00, sunset 18:00.
-        // No latitude, season or equation of time (documented approximation).
-        let frac = self.time_of_day_s / SECONDS_PER_DAY;
-        self.sun_elevation_rad = (std::f64::consts::FRAC_PI_2)
-            * (2.0 * std::f64::consts::PI * (frac - 0.25)).sin();
-        let az = std::f64::consts::PI
-            - 2.0 * std::f64::consts::PI * frac;
-        self.sun_azimuth_rad = (az + std::f64::consts::PI)
-            .rem_euclid(2.0 * std::f64::consts::PI)
-            - std::f64::consts::PI;
+        // Simplified solar model with optional latitude/season inputs. The
+        // equator/equinox default reproduces the documented sanity points;
+        // see src/visual.rs for formulas and limitations.
+        let sun = solar_position(self.time_of_day_s, self.sun_latitude_deg,
+                                 self.sun_day_of_year);
+        self.sun_elevation_rad = sun.elevation_rad;
+        self.sun_azimuth_rad = sun.azimuth_rad;
+        self.render_state = RenderWeatherState {
+            sun,
+            visibility_m: self.visibility_setting_m,
+            effective_visibility_m: self.effective_visibility_m(),
+            cloud_base_m: self.cloud_base_m,
+            cloud_layers: self.cloud_layers,
+            sky_ambient_factor: sun.daylight_factor,
+            precipitation_mm_h: self.precipitation_mm_h,
+        };
     }
 
     // ---- Read-only accessors (for instruments / telemetry) ----------------
@@ -471,6 +508,13 @@ impl Weather {
     pub fn turbulence_ned(&self) -> [f64; 3] { self.turbulence_ned }
     pub fn atmosphere(&self) -> AtmosphereSample { self.atmosphere }
     pub fn seed(&self) -> u64 { self.seed }
+    pub fn sun_latitude_deg(&self) -> f64 { self.sun_latitude_deg }
+    pub fn sun_day_of_year(&self) -> f64 { self.sun_day_of_year }
+
+    /// Read-only renderer snapshot: sun direction, visibility and clouds.
+    /// This is a copy of data already owned by this subsystem; it does not
+    /// modify `AircraftState` or the frozen C ABI.
+    pub fn render_state(&self) -> RenderWeatherState { self.render_state }
 
     /// Last computed ISA temperature at the aircraft altitude, in °C.
     pub fn temperature_c(&self) -> f64 { self.atmosphere.temperature_k - 273.15 }
@@ -655,10 +699,10 @@ mod tests {
         let mut s = state_at(10_000.0);
         for _ in 0..5_000 {
             w.update(&mut s, &env(1.0 / 60.0)).unwrap();
-            for i in 0..3 {
-                assert!(s.physics.turbulence_ned[i].is_finite());
+            for component in &s.physics.turbulence_ned {
+                assert!(component.is_finite());
                 assert!(
-                    s.physics.turbulence_ned[i].abs() <= MAX_TURBULENCE_M_S + 1e-9,
+                    component.abs() <= MAX_TURBULENCE_M_S + 1e-9,
                     "turbulence component out of bounds"
                 );
             }
@@ -800,5 +844,48 @@ mod tests {
         let mut w = Weather::new_with_seed(1);
         let mut s = state_at(0.0);
         assert!(w.update(&mut s, &env(f64::NAN)).is_err());
+    }
+
+    #[test]
+    fn render_snapshot_tracks_controls_without_changing_frozen_state() {
+        const NOON: f64 = 12.0 * 3_600.0;
+        let mut w = Weather::new_with_seed(5);
+        w.set_sun_location(37.619806, 172.0);
+        w.set_time_of_day(NOON);
+        w.set_visibility(8_000.0);
+        w.set_precipitation(10.0);
+        let r = w.render_state();
+        assert_eq!(r.visibility_m, 8_000.0);
+        assert!(r.effective_visibility_m < r.visibility_m);
+        assert_eq!(r.precipitation_mm_h, 10.0);
+        assert_eq!(r.sun, solar_position(NOON, 37.619806, 172.0));
+        assert_eq!(r.sky_ambient_factor, r.sun.daylight_factor);
+        assert_eq!(r.cloud_base_m, w.cloud_base_m());
+        assert_eq!(r.cloud_layers, w.cloud_layers());
+
+        // Normal stepping must not disturb the renderer snapshot, and the
+        // frozen WeatherState still exposes only its original eight fields.
+        let mut s = state_at(0.0);
+        w.update(&mut s, &env(1.0 / 120.0)).unwrap();
+        assert_eq!(w.render_state(), r);
+        assert_eq!(s.weather.visibility_m, 8_000.0);
+        assert_eq!(s.weather.cloud_base_m, r.cloud_base_m);
+    }
+
+    #[test]
+    fn render_snapshot_is_deterministic_and_location_aware() {
+        const NOON: f64 = 12.0 * 3_600.0;
+        let snapshot = |lat: f64, day: f64, time: f64| {
+            let mut w = Weather::new_with_seed(123);
+            w.set_sun_location(lat, day);
+            w.set_time_of_day(time);
+            w.set_visibility(12_000.0);
+            w.render_state()
+        };
+        let ksfo_summer = snapshot(37.619806, 172.0, NOON);
+        assert_eq!(ksfo_summer, snapshot(37.619806, 172.0, NOON));
+        assert_ne!(ksfo_summer.sun, snapshot(-33.0, 172.0, NOON).sun);
+        assert_ne!(ksfo_summer.sun, snapshot(37.619806, 355.0, NOON).sun);
+        assert_ne!(ksfo_summer.sun, snapshot(37.619806, 172.0, 2.0 * 3_600.0).sun);
     }
 }

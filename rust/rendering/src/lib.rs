@@ -8,26 +8,47 @@
 //! - [`SoftwareRenderer`]: a deterministic ASCII HUD for terminals/CLI/tests.
 //! - [`CameraRig`]: Cockpit/External/Chase/Free cameras with quaternion-aware
 //!   body-axis offsets and interpolation-friendly smoothing.
-//! - [`gpu_backend::GpuRenderer`]: an honest, documented stub for a future
-//!   wgpu/winit 3D backend (returns `SimError::NotImplemented`).
+//! - [`gpu_backend::GpuRenderer`]: the historical dependency-free stub retained
+//!   for the default build and its contract test (returns `SimError::NotImplemented`).
+//! - [`backend`] (feature `gpu`): the real wgpu-30 + winit-0.30 interactive
+//!   backend — device/surface, swap chain, depth, MSAA, camera uniform, render
+//!   pass and a [`backend::SceneHook`] for role 2 geometry.
+//! - [`app`]: the application runner API (`run_gui`) the principal calls from
+//!   `a320-sim --gui`.
+//! - [`mesh`] / [`scene`] (TEAM A / ROLE 2): procedural, validated CPU-side
+//!   A320 + airport geometry, materials, sun descriptors and upload buffers.
+//!   They produce draw commands for a backend; they do not present pixels yet.
 //!
-//! Fidelity statement: this crate does **not** render 3D aircraft, scenery,
-//! lighting or textures. It is a real, testable 2D text renderer plus the
-//! interfaces a future 3D backend will implement. See `README.md`.
+//! Fidelity statement: the built-in GPU scene renders a flat ground quad and
+//! a simple aircraft marker only. A320 meshes, scenery, lighting and HUD text
+//! are supplied by later roles through [`backend::SceneHook`]. The crate is
+//! still a real, testable 2D text renderer in its default configuration.
+//! See `README.md` and `src/backend/README.md`.
 //!
 //! The default build is `std` + `sim-types` only, so `cargo build --workspace`
-//! always succeeds. The `gpu` Cargo feature is reserved for future dependency
-//! wiring and is disabled by default.
+//! always succeeds offline. The `gpu` Cargo feature enables pinned wgpu/winit
+//! dependencies and is disabled by default.
 
 #![forbid(unsafe_code)]
 
+pub mod app;
+pub mod backend;
 pub mod camera;
+pub mod mesh;
+pub mod scene;
 pub mod gpu_backend;
 pub mod renderer;
 pub mod software;
 
+pub use app::{
+    gui_available, run_gui, run_gui_with, run_gui_with_input, DemoFrameSource, FrameSource,
+    GuiConfig, InputHandle, OwnedFrame,
+};
+#[cfg(feature = "gpu")]
+pub use backend::{GpuContext, SceneContext, SceneHook, WgpuRenderer};
 pub use camera::{
-    heading_deg_from_quat, rotate_body_to_ned, yaw_quat, Camera, CameraMode, CameraRig,
+    heading_deg_from_quat, ned_to_render, rotate_body_to_ned, yaw_quat, Camera, CameraMode,
+    CameraRig, Mat4,
 };
 pub use gpu_backend::GpuRenderer;
 pub use renderer::{FrameData, Renderer};

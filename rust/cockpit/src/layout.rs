@@ -5,6 +5,17 @@
 //! agent consumes `PANELS` to place interactive hotspots over its own
 //! geometry and calls `hit_test` to translate a pointer position into a
 //! `CockpitAction`.
+//!
+//! The click-to-control wiring and the documented action-to-setter map live in
+//! the [`interaction`] submodule. It is declared here (with an explicit
+//! `#[path]`) so that all changes stay inside the `layout.rs` / `interaction/`
+//! ownership boundary; no crate-root file has to be edited.
+
+// `#[path]` keeps the new interaction module inside this file's ownership
+// boundary while resolving to rust/cockpit/src/interaction/mod.rs.
+#[path = "interaction/mod.rs"]
+#[allow(dead_code)] // Awaiting the crate-root re-export by the final integrator.
+pub mod interaction;
 
 use crate::action::{
     AirConditioning, CameraId, CockpitAction, EngineId, FcuButton, FcuKnob, FlapDetent, FuelPump,
@@ -137,6 +148,8 @@ pub const OVERHEAD_PANEL: Panel = Panel {
             0.10,
             CockpitAction::AirConditioning(AirConditioning::ApuBleed, true),
         ),
+        // Both start selectors step towards IGNITION when clicked so a
+        // pointer-only sequence can start each engine from OFF identically.
         switch(
             "ovhd-eng1-start",
             "ENG 1 START",
@@ -151,7 +164,7 @@ pub const OVERHEAD_PANEL: Panel = Panel {
             SwitchKind::Knob,
             0.60,
             0.24,
-            CockpitAction::EngineStartSelector(EngineId::Two, -1),
+            CockpitAction::EngineStartSelector(EngineId::Two, 1),
         ),
         switch(
             "ovhd-fuel-main-l",
@@ -607,6 +620,19 @@ pub const PEDESTAL_PANEL: Panel = Panel {
             0.70,
             CockpitAction::ParkingBrake(false),
         ),
+        // Throttle quadrant. Four detents per lever are exposed as explicit
+        // hotspots so a click sets an absolute lever position: the underlying
+        // `ThrottleLever` action is a setter, not a relative step. Positions
+        // are approximations of the real quadrant geometry; the detent values
+        // are the documented [0, 1] control range, not thrust settings.
+        switch(
+            "ped-thr1-idle",
+            "THR 1 IDLE",
+            SwitchKind::Lever,
+            0.08,
+            0.88,
+            CockpitAction::ThrottleLever(EngineId::One, 0.0),
+        ),
         switch(
             "ped-throttle-1",
             "THR 1 CLB",
@@ -616,12 +642,165 @@ pub const PEDESTAL_PANEL: Panel = Panel {
             CockpitAction::ThrottleLever(EngineId::One, 1.0),
         ),
         switch(
+            "ped-thr1-toga",
+            "THR 1 TOGA",
+            SwitchKind::Lever,
+            0.18,
+            0.96,
+            CockpitAction::ThrottleLever(EngineId::One, 1.0),
+        ),
+        switch(
+            "ped-thr1-rev",
+            "THR 1 REV",
+            SwitchKind::Lever,
+            0.08,
+            0.96,
+            CockpitAction::ThrottleLever(EngineId::One, 0.0),
+        ),
+        switch(
+            "ped-thr2-idle",
+            "THR 2 IDLE",
+            SwitchKind::Lever,
+            0.30,
+            0.88,
+            CockpitAction::ThrottleLever(EngineId::Two, 0.0),
+        ),
+        switch(
             "ped-throttle-2",
             "THR 2 CLB",
             SwitchKind::Lever,
             0.40,
             0.88,
             CockpitAction::ThrottleLever(EngineId::Two, 1.0),
+        ),
+        switch(
+            "ped-thr2-toga",
+            "THR 2 TOGA",
+            SwitchKind::Lever,
+            0.40,
+            0.96,
+            CockpitAction::ThrottleLever(EngineId::Two, 1.0),
+        ),
+        switch(
+            "ped-thr2-rev",
+            "THR 2 REV",
+            SwitchKind::Lever,
+            0.30,
+            0.96,
+            CockpitAction::ThrottleLever(EngineId::Two, 0.0),
+        ),
+    ],
+};
+
+// ---------------------------------------------------------------------------
+// Direct flight controls. A real sidestick and rudder are analogue axes; the
+// hotspots below are discrete *commands* (full deflection or recentre) that
+// emit the same `CockpitAction` a continuous input device would. This is a
+// documented approximation, not a claim of force-feedback fidelity.
+// ---------------------------------------------------------------------------
+
+/// Captain's sidestick. Positive pitch is nose-up and positive roll is
+/// right-wing-down, matching the FBW `set_sidestick(pitch, roll)` contract.
+pub const SIDESTICK_PANEL: Panel = Panel {
+    id: "sidestick",
+    label: "Sidestick (captain)",
+    switches: &[
+        switch(
+            "stick-centre",
+            "STICK CENTRE",
+            SwitchKind::Button,
+            0.50,
+            0.50,
+            CockpitAction::Sidestick { roll: 0.0, pitch: 0.0 },
+        ),
+        switch(
+            "stick-pitch-up",
+            "PITCH UP",
+            SwitchKind::Lever,
+            0.50,
+            0.20,
+            CockpitAction::Sidestick { roll: 0.0, pitch: 1.0 },
+        ),
+        switch(
+            "stick-pitch-down",
+            "PITCH DOWN",
+            SwitchKind::Lever,
+            0.50,
+            0.80,
+            CockpitAction::Sidestick { roll: 0.0, pitch: -1.0 },
+        ),
+        switch(
+            "stick-roll-left",
+            "ROLL LEFT",
+            SwitchKind::Lever,
+            0.20,
+            0.50,
+            CockpitAction::Sidestick { roll: -1.0, pitch: 0.0 },
+        ),
+        switch(
+            "stick-roll-right",
+            "ROLL RIGHT",
+            SwitchKind::Lever,
+            0.80,
+            0.50,
+            CockpitAction::Sidestick { roll: 1.0, pitch: 0.0 },
+        ),
+    ],
+};
+
+/// Rudder pedals and toe brakes. Brake hotspots emit absolute pressures; the
+/// release hotspot zeroes both pedals so a click can always undo a brake input.
+pub const RUDDER_PANEL: Panel = Panel {
+    id: "rudder",
+    label: "Rudder pedals / brakes",
+    switches: &[
+        switch(
+            "rudder-centre",
+            "RUDDER CENTRE",
+            SwitchKind::Button,
+            0.50,
+            0.30,
+            CockpitAction::RudderPedal(0.0),
+        ),
+        switch(
+            "rudder-left",
+            "RUDDER L",
+            SwitchKind::Lever,
+            0.20,
+            0.30,
+            CockpitAction::RudderPedal(-1.0),
+        ),
+        switch(
+            "rudder-right",
+            "RUDDER R",
+            SwitchKind::Lever,
+            0.80,
+            0.30,
+            CockpitAction::RudderPedal(1.0),
+        ),
+        switch(
+            "brake-left",
+            "BRAKE L",
+            SwitchKind::Lever,
+            0.30,
+            0.70,
+            CockpitAction::BrakePedals { left: 1.0, right: 0.0 },
+        ),
+        switch(
+            "brake-right",
+            "BRAKE R",
+            SwitchKind::Lever,
+            0.70,
+            0.70,
+            CockpitAction::BrakePedals { left: 0.0, right: 1.0 },
+        ),
+        switch(
+            "brake-release",
+            "BRAKE REL",
+            SwitchKind::Button,
+            0.50,
+            0.90,
+            CockpitAction::BrakePedals { left: 0.0, right: 0.0 },
         ),
     ],
 };
@@ -935,6 +1114,8 @@ pub const PANELS: &[Panel] = &[
     FCU_PANEL,
     OVERHEAD_PANEL,
     PEDESTAL_PANEL,
+    SIDESTICK_PANEL,
+    RUDDER_PANEL,
     MCDU_PANEL,
 ];
 

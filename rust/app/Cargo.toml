@@ -25,3 +25,11 @@ world = { path = "../world" }
 weather = { path = "../weather" }
 input-audio = { path = "../input-audio" }
 ui = { path = "../ui" }
+
+[features]
+default = []
+gpu = ["rendering/gpu", "dep:winit"]
+
+[dependencies.winit]
+version = "0.30"
+optional = true

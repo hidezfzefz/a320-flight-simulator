@@ -30,6 +30,7 @@ impl rendering::backend::event_loop::WindowEventSink for WinitInputSink {
 struct LiveFrameSource {
     sim: Simulator,
     hub: Rc<RefCell<input_audio::InputHub>>,
+    debug_overlay: bool,
     last_elapsed: f64,
     errors: Vec<String>,
 }
@@ -67,7 +68,7 @@ impl FrameSource for LiveFrameSource {
             camera_mode: self.sim.camera.mode(),
             state: self.sim.state,
             hud: instruments::render_pfd_ascii(&data),
-            debug_overlay: true,
+            debug_overlay: self.debug_overlay,
         }
     }
 }
@@ -83,10 +84,16 @@ pub fn run(setup: ui::FlightSetup) -> Result<(), SimError> {
     let mut sim = Simulator::new()?;
     sim.configure(setup)?;
     let hub = Rc::new(RefCell::new(input_audio::InputHub::new()));
-    let source = LiveFrameSource { sim, hub: hub.clone(), last_elapsed: 0.0, errors: Vec::new() };
     let config = GuiConfig::default()
         .with_title("Airbus A320-200 — Engineering Simulator")
         .with_camera_mode(CameraMode::External);
+    let source = LiveFrameSource {
+        sim,
+        hub: hub.clone(),
+        debug_overlay: config.debug_overlay,
+        last_elapsed: 0.0,
+        errors: Vec::new(),
+    };
 
     #[cfg(feature = "gpu")]
     {

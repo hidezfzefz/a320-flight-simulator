@@ -9,8 +9,10 @@
 //!
 //! Each phase starts from a documented preset so a transient in one phase
 //! cannot be mistaken for a failure of another. This gate deliberately does
-//! not run a sustained cruise: the known roll/yaw coupling divergence after
-//! ~60 s is a separate, openly documented limitation.
+//! not run a sustained cruise. The historical roll/yaw divergence was traced
+//! to an FBW sideslip sign error and fixed; long-duration AP stability is now
+//! covered by `gate_ap_long_duration.rs` (still experimental, see
+//! docs/development/EXPERIMENTAL_AP.md).
 
 mod gates_common;
 

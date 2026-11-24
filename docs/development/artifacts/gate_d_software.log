@@ -48,6 +48,48 @@ warning: function `pitch_stick` is never used
 121 | fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
     |    ^^^^^^^^^^^
 
+warning: associated constant `ALL` is never used
+  --> rust/app/src/manual_flight.rs:46:15
+   |
+45 | impl ManualScenario {
+   | ------------------- associated constant in this implementation
+46 |     pub const ALL: [Self; 8] = [
+   |               ^^^
+
+warning: associated items `csv_header`, `csv_row`, and `is_finite` are never used
+   --> rust/app/src/manual_flight.rs:105:12
+    |
+104 | impl TelemetrySample {
+    | -------------------- associated items in this implementation
+105 |     pub fn csv_header() -> &'static str {
+    |            ^^^^^^^^^^
+...
+112 |     pub fn csv_row(&self) -> String {
+    |            ^^^^^^^
+...
+131 |     pub fn is_finite(&self) -> bool {
+    |            ^^^^^^^^^
+
+warning: methods `to_csv`, `write_csv`, and `all_finite` are never used
+   --> rust/app/src/manual_flight.rs:153:12
+    |
+152 | impl ScenarioReport {
+    | ------------------- methods in this implementation
+153 |     pub fn to_csv(&self) -> String {
+    |            ^^^^^^
+...
+168 |     pub fn write_csv(&self, path: &Path) -> io::Result<()> {
+    |            ^^^^^^^^^
+...
+172 |     pub fn all_finite(&self) -> bool {
+    |            ^^^^^^^^^^
+
+warning: function `run_experimental_ap` is never used
+   --> rust/app/src/manual_flight.rs:390:8
+    |
+390 | pub fn run_experimental_ap(
+    |        ^^^^^^^^^^^^^^^^^^^
+
 warning: unused `Result` that must be used
    --> rust/app/tests/gates_common/mod.rs:110:5
     |
@@ -73,9 +115,9 @@ help: if you wish to disregard this recommendation, use `let _ = ...` to ignore 
 111 |     let _ = setup.set_weather(WeatherPreset::Clear);
     |     +++++++
 
-warning: `a320-sim` (bin "a320-sim") generated 4 warnings
+warning: `a320-sim` (bin "a320-sim") generated 8 warnings
 warning: `a320-sim` (test "gates_d_renderer") generated 2 warnings
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
      Running tests/gates_d_renderer.rs (target/debug/build/a320-sim/843f0e4935d1789d/out/gates_d_renderer-843f0e4935d1789d)
 
 running 3 tests
@@ -84,5 +126,5 @@ test gate_d_gpu_backend_creates_real_window_and_presents_scene ... ignored, requ
 test gate_d_display_capability_report ... ok
 test gate_d_software_renderer_produces_a_real_state_derived_scene ... ok
 
-test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.03s
 

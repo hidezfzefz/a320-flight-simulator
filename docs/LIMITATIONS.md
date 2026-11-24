@@ -227,14 +227,14 @@ The CLI's `# integrated flight: OK` message only means the run ended with a
 
 ## 3.9 Integration findings (principal architect, final acceptance)
 
-- **In-flight roll/AP coupling is not tuned.** The independent autopilot and
-  FBW modules have passing unit tests, but the integrated AP→attitude→FBW loop
-  diverges during sustained cruise. The `fly --scenario flight` preset
-  therefore uses an app-level damped pitch-hold demonstrator, and `--ap`
-  selects the experimental integrated autopilot path. The AP is declared
-  **NOT FUNCTIONAL** in `docs/development/EXPERIMENTAL_AP.md`.
-- **Measured divergence (TEAM E / ROLE 2, 2026-11-22, clean baseline worktree,
-  exact telemetry in `docs/FLIGHT_REPORT_PHASE4.md` §5):**
+- **In-flight roll/AP coupling was diagnosed and the root cause fixed.**
+  Historical divergence (evidence below) was caused by a sign error in the
+  FBW sideslip feedback, not by gain tuning. After the fix the integrated AP
+  passes a real 120 s closed-loop regression (max bank 0.011°, max beta
+  0.0145°). The AP remains **EXPERIMENTAL** because the 30-minute / multi-case
+  exit criteria are not met: `docs/development/EXPERIMENTAL_AP.md`.
+- **Historical measured divergence (TEAM E / ROLE 2, 2026-11-22, before the
+  sign fix; exact telemetry in `docs/FLIGHT_REPORT_PHASE4.md` §5):**
   - `fly --scenario flight --seconds 60 --wind-kt 0` ended at
     `IAS=780.7 kt, roll=-142.8°, VSI=-17684 fpm, FMA=---/---, AP=false` —
     diverged in still air at 60 s. The earlier claim that the default hold is
@@ -247,8 +247,9 @@ The CLI's `# integrated flight: OK` message only means the run ended with a
     `IAS=806.5 kt, roll=123.5°, AP=false`.
   - All three runs still printed `# integrated flight: OK`, because that
     message only checks finiteness. **No stability claim may be made from it.**
-- **No landing/approach demonstration.** Takeoff, climb, cruise hold and
-  ground operations are exercised; a full ILS approach and flare are not.
+- **No autopilot-driven ILS approach.** A manual physical approach/flare/
+  touchdown/rollout gate passes (Gate C) and the `land` CLI demo brakes to a
+  stop, but the experimental AP has no approach/flare mode validation.
 - **Demo controllers are not aircraft systems.** The pitch-trim feed-forward
   used by `--demo-takeoff` and the `run_cruise_demo` pitch hold live in
   `rust/app`, not in the simulated A320. They are labelled as demonstrators

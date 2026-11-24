@@ -14,6 +14,7 @@
 
 mod approach;
 mod gui;
+mod manual_flight;
 mod simulation;
 
 use a320_ffi::{FlightModel, Status};
@@ -210,6 +211,47 @@ fn main() {
             if let Err(e) = gui::run(setup) {
                 eprintln!("GUI unavailable: {e}");
                 std::process::exit(1);
+            }
+        }
+        "manual" => {
+            // Repeatable manual-flight scenarios. These are SCRIPTED
+            // DEMONSTRATORS that emit CockpitActions only; they are not
+            // aircraft systems and not an autopilot (except the explicitly
+            // named experimental path).
+            use manual_flight::ManualScenario;
+            let name = arg_value(&args, "--scenario").unwrap_or_else(|| "taxi".into());
+            let scenario = match name.to_ascii_lowercase().as_str() {
+                "taxi" => ManualScenario::Taxi,
+                "takeoff" => ManualScenario::Takeoff,
+                "climb" => ManualScenario::Climb,
+                "pitch" => ManualScenario::PitchChange,
+                "bank" | "roll" => ManualScenario::BankedTurn,
+                "heading" => ManualScenario::HeadingChange,
+                "level" => ManualScenario::LevelFlight,
+                "descent" => ManualScenario::Descent,
+                other => {
+                    eprintln!("unknown manual scenario: {}", other);
+                    std::process::exit(2);
+                }
+            };
+            let seconds = arg_value(&args, "--seconds")
+                .and_then(|v| v.parse().ok()).unwrap_or(60.0);
+            let mut sim = match simulation::Simulator::new() {
+                Ok(s) => s,
+                Err(e) => { eprintln!("init failed: {e}"); std::process::exit(1); }
+            };
+            match manual_flight::run(&mut sim, scenario, seconds, 1.0) {
+                Ok(report) => {
+                    let last = report.samples.last();
+                    println!("# manual scenario={} steps={} samples={}",
+                        report.name, report.steps, report.samples.len());
+                    if let Some(s) = last {
+                        println!("# final t={:.1}s alt={:.1}m IAS={:.1}kt bank={:.1}deg on_ground={}",
+                            s.t_s, s.altitude_m, s.ias_kt, s.bank_deg, s.on_ground);
+                    }
+                    println!("# telemetry: target/diag/{}.csv", scenario.name());
+                }
+                Err(e) => { eprintln!("manual scenario failed: {e}"); std::process::exit(1); }
             }
         }
         "land" => {

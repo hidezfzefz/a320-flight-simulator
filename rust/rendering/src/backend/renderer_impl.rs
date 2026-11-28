@@ -13,6 +13,8 @@ use crate::backend::device::{create_depth_texture, create_msaa_texture, surface_
 use crate::backend::geometry::{clear_scene_vertices, clear_scene_vertex_count, VERTEX_STRIDE};
 use crate::backend::uniforms::CameraUniform;
 use crate::backend::DEPTH_FORMAT;
+#[cfg(feature = "gpu-timer-query")]
+use crate::backend::timer::GpuTimer;
 use crate::camera::{camera_view_projection_toward, ned_to_render, rotate_body_to_ned, Camera, CameraMode};
 use crate::renderer::{FrameData, Renderer};
 
@@ -39,6 +41,14 @@ pub struct SceneContext<'a, 'f> {
 /// built-in clear scene, inside the same render pass, before submission.
 pub trait SceneHook: Send + Sync {
     fn record<'p>(&self, pass: &mut wgpu::RenderPass<'p>, ctx: &SceneContext<'_, '_>);
+
+    /// True when this hook supplies a complete scene for `mode`. The renderer
+    /// suppresses its built-in placeholder geometry for covered modes, so an
+    /// A2 cockpit interior is not occluded by the schematic ground/marker.
+    /// Override in mode-aware hooks; default `false` keeps older hooks working.
+    fn covers_mode(&self, _mode: CameraMode) -> bool {
+        false
+    }
 }
 
 /// No-op hook used by the clear-scene-only default.
@@ -80,6 +90,9 @@ pub struct WgpuRenderer {
     frames_drawn: u64,
     width: u32,
     height: u32,
+    /// Optional render-pass timestamp queries (`gpu-timer-query` only).
+    #[cfg(feature = "gpu-timer-query")]
+    timer: Option<GpuTimer>,
 }
 
 impl std::fmt::Debug for WgpuRenderer {
@@ -231,6 +244,9 @@ impl WgpuRenderer {
         let uniform = CameraUniform::default();
         queue.write_buffer(&uniform_buffer, 0, &uniform.to_le_bytes());
 
+        #[cfg(feature = "gpu-timer-query")]
+        let timer = GpuTimer::new(&device, adapter);
+
         Ok(Self {
             device,
             queue,
@@ -255,6 +271,8 @@ impl WgpuRenderer {
             frames_drawn: 0,
             width,
             height,
+            #[cfg(feature = "gpu-timer-query")]
+            timer,
         })
     }
 
@@ -315,6 +333,32 @@ impl WgpuRenderer {
     /// compositor timeouts/occlusions where no draw call was issued.
     pub fn frames_drawn(&self) -> u64 {
         self.frames_drawn
+    }
+
+    /// GPU time of the most recently completed render pass in nanoseconds.
+    /// Always compiles; returns `None` unless `gpu-timer-query` is enabled,
+    /// supported by the adapter and a readback has completed.
+    pub fn last_gpu_frame_ns(&self) -> Option<u64> {
+        #[cfg(feature = "gpu-timer-query")]
+        {
+            self.timer.as_ref().and_then(|timer| timer.last_frame_ns())
+        }
+        #[cfg(not(feature = "gpu-timer-query"))]
+        {
+            None
+        }
+    }
+
+    /// True when this build has an active render-pass timestamp-query timer.
+    pub fn gpu_timer_available(&self) -> bool {
+        #[cfg(feature = "gpu-timer-query")]
+        {
+            self.timer.is_some()
+        }
+        #[cfg(not(feature = "gpu-timer-query"))]
+        {
+            false
+        }
     }
 
     /// Simulation time in seconds (drives shader animation deterministically).
@@ -384,10 +428,18 @@ impl WgpuRenderer {
     }
 
     /// Render one frame. The camera is the most recent value supplied via
-    /// [`Renderer::camera`]; the scene hook (if any) is recorded after the
-    /// built-in clear scene.
+    /// [`Renderer::camera`]. The built-in schematic scene is drawn only when no
+    /// scene hook covers the frame's camera mode: an A2 cockpit interior or
+    /// exterior scene fully replaces the placeholder. Other hooks are appended
+    /// after the built-in scene, as before.
     pub fn present_frame(&mut self, frame: &FrameData<'_>) -> Result<(), SimError> {
         self.update_uniform(frame);
+
+        // Collect completed timestamp readbacks without waiting on the GPU.
+        #[cfg(feature = "gpu-timer-query")]
+        if let Some(timer) = self.timer.as_mut() {
+            timer.poll(&self.device);
+        }
 
         let surface_texture = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture)
@@ -415,6 +467,13 @@ impl WgpuRenderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("rendering-frame-encoder"),
             });
+
+        // Camera-mode-aware scene: a mode-aware hook (cockpit interior vs
+        // outside scenery) owns the picture and suppresses the placeholder.
+        let hook_covers_mode = self
+            .scene_hook
+            .as_ref()
+            .map_or(false, |hook| hook.covers_mode(frame.camera_mode));
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("rendering-depth-msaa-pass"),
@@ -440,15 +499,26 @@ impl WgpuRenderer {
                     }),
                     stencil_ops: None,
                 }),
-                timestamp_writes: None,
+                timestamp_writes: {
+                    #[cfg(feature = "gpu-timer-query")]
+                    {
+                        self.timer.as_ref().and_then(|timer| timer.timestamp_writes())
+                    }
+                    #[cfg(not(feature = "gpu-timer-query"))]
+                    {
+                        None
+                    }
+                },
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
 
-            pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &self.camera_bind_group, &[]);
-            pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
-            pass.draw(0..self.vertex_count, 0..1);
+            if !hook_covers_mode {
+                pass.set_pipeline(&self.pipeline);
+                pass.set_bind_group(0, &self.camera_bind_group, &[]);
+                pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
+                pass.draw(0..self.vertex_count, 0..1);
+            }
 
             if let Some(hook) = &self.scene_hook {
                 let ctx = SceneContext {
@@ -464,7 +534,16 @@ impl WgpuRenderer {
             }
         }
 
+        #[cfg(feature = "gpu-timer-query")]
+        if let Some(timer) = self.timer.as_mut() {
+            timer.resolve_queries(&mut encoder);
+        }
+
         self.queue.submit([encoder.finish()]);
+        #[cfg(feature = "gpu-timer-query")]
+        if let Some(timer) = self.timer.as_mut() {
+            timer.after_submit();
+        }
         self.queue.present(surface_texture);
         self.frames_presented += 1;
         self.frames_drawn += 1;

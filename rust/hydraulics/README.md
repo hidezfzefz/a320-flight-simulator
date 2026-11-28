@@ -90,8 +90,10 @@ observable helpers `radio_altitude_m`, `sink_rate_m_s`, `euler_deg`.
   and drag come from the existing hydraulics/ground models. Nosewheel
   steering is a bounded yaw-rate demand holding the runway centreline.
 - **Telemetry**: one sample per step with phase, RA, sink, speeds, attitude,
-  cross-track, contact, brake and steering; `LandingReport` summarises the
-  measured touchdown sink rate/distance and stopping distance.
+  alpha/beta, engine thrust, commanded elevator/rudder/throttle, cross-track,
+  contact, brake and steering; `LandingReport` summarises the measured
+  touchdown sink rate/distance and stopping distance. The extra command fields
+  make flare quality auditable without reading physics state.
 
 Every constant is an **engineering estimate** (see `src/landing.rs`).
 
@@ -108,10 +110,22 @@ landing through the real C++ model and the real hydraulics subsystem and
 proves: stable descent, flare sink reduction, touchdown on runway (mains
 first), brake deceleration, full stop and centreline hold.
 
-Measured from the calm-approach run (C++ 6-DOF model, 1/120 s; engineering
-estimates, NOT flight-test data): approach sink 1.5-4.4 m/s, flare minimum
-0.79 m/s, touchdown at 236 m past the threshold at 137 kt with 0.79 m/s
-sink, stopping 661 m later on the centreline. The 2 kt crosswind case touched
-down 5.5 m off centre with 0.95 m/s sink, peaked at 15.1 m cross-track and
-stopped 2.6 m off centre. See the final agent report for which tests actually
-ran and passed in this build.
+`tests/landing_sequence.rs` also runs a 3x3 acceptance matrix (72/78/84 m/s
+approach speed x -10/0/+10 kt steady crosswind). Measured with the C++ 6-DOF
+model at 1/120 s (engineering estimates, NOT flight-test data):
+
+| Vapp | wind | touchdown sink | touchdown x | max \|cross-track\| | stopping distance |
+|---|---|---|---|---|---|
+| 72 m/s | 0 kt | 2.10 m/s | 850 m | 0.0 m | 572 m |
+| 78 m/s | 0 kt | 0.41 m/s | 357 m | 0.0 m | 602 m |
+| 84 m/s | 0 kt | 1.57 m/s | 424 m | 0.0 m | 614 m |
+| 72 m/s | ±10 kt | 2.09 m/s | 821 m | 7.9 m | 566 m |
+| 78 m/s | ±10 kt | 0.55 m/s | 368 m | 6.9 m | 594 m |
+| 84 m/s | ±10 kt | 1.53 m/s | 429 m | 6.9 m | 609 m |
+
+All nine runs touched down and stopped on the modelled runway, with a main
+gear in contact; the calm case touched down on both mains. The 2 kt crosswind
+case now peaks at ~1.3 m cross-track (was 15.1 m). Limitations: the model has
+no runway friction variation (dry runway only), no tyre force saturation
+curve, no brake-temperature model and no turbulence; crosswind above 10 kt
+and non-zero initial offset are outside the verified matrix.

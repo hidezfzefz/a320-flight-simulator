@@ -217,6 +217,21 @@ mod tests {
     }
 
     #[test]
+    fn sun_is_site_specific_for_both_shipped_airports() {
+        // KSFO (37.619806 N) and EGLL (51.470748 N) must light a scene
+        // differently at the same time of year. Longitude is deliberately not
+        // modelled (documented approximation); callers only need to forward
+        // the selected airport's latitude via `Weather::set_sun_location`.
+        let ksfo = solar_position(NOON, 37.619806, 172.0);
+        let egll = solar_position(NOON, 51.470748, 172.0);
+        assert!(egll.elevation_rad < ksfo.elevation_rad);
+        assert_ne!(egll.direction_ned, ksfo.direction_ned);
+        assert!((ksfo.elevation_rad - 1.3233082364).abs() < 1e-9);
+        assert!(egll.daylight_factor == 1.0);
+        assert_eq!(egll, solar_position(NOON, 51.470748, 172.0));
+    }
+
+    #[test]
     fn solar_inputs_are_finite_guarded_and_repeatable() {
         let a = solar_position(f64::NAN, f64::INFINITY, f64::NEG_INFINITY);
         let b = solar_position(0.0, 0.0, 81.0);

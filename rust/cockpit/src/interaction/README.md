@@ -14,6 +14,8 @@ Owner: Team B / Role 2. Files owned here plus `rust/cockpit/src/layout.rs`.
   `CockpitAction` → owner-setter map. Each row is `Wired`, `Presentation` or a
   `Gap` with a written explanation. `forward_controls(&CockpitControls)` emits
   the control-derived `SetterCall`s that the app orchestrator performs.
+  `setters::setter_table_markdown()` renders the same table as Markdown so the
+  documentation cannot drift from the code.
 - `sequence::COLD_START_ACTIONS` — a cold-and-dark start consisting **only** of
   cockpit actions, plus `cold_start_clicks()` which performs the same start
   through declared hotspot coordinates.

@@ -14,7 +14,7 @@ global state, no RNG and no wall-clock reads.
 |---|---|
 | `Vertex` (`repr(C)`, 12 floats = 48 bytes: pos3 / normal3 / uv2 / colour4) | Texture images, mipmaps, material shaders |
 | `Mesh` with `u32` triangle indices, `vertex_floats()`, `index_data()` | GPU buffer objects |
-| Primitives: oriented quads/triangles, boxes, cylinders/cones, UV spheres, ground ribbons, rotated boxes | Mesh import (glTF/OBJ), animation/skinning |
+| Primitives: oriented quads/triangles, boxes, cylinders/cones, UV spheres, ground ribbons, rotated boxes, `panel_into` / `panel_mesh` with an explicit `[u0,v0,u1,v1]` UV rectangle | Mesh import (glTF/OBJ), animation/skinning |
 | `Transform` (row-major 3x3 + translation), `model_matrix()` (column-major 4x4) | Scene graph / hierarchy |
 | `validate_mesh`: finite positions/normals/UV/colour, unit normals, index range, non-degenerate triangles | GPU-side validation |
 
@@ -32,5 +32,7 @@ global state, no RNG and no wall-clock reads.
 
 `cargo test -p rendering` covers vertex stride/layout, yaw transform semantics,
 index re-basing on merge, box/cylinder/cone/sphere/ribbon validity and
-determinism, and rejection of NaN vertices, zero normals, out-of-range indices
-and degenerate triangles.
+determinism, `panel_into` UV rectangles and winding flips, and rejection of NaN
+vertices, zero normals, out-of-range indices and degenerate triangles. The
+panel primitive is used by the cockpit screen quads and label atlases in
+`scene::cockpit`.

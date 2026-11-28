@@ -4,6 +4,9 @@
 //! MSAA + depth swap-chain targets, the camera uniform buffer, a depth-tested
 //! clear-scene pipeline, a winit `ApplicationHandler` event loop and a scene
 //! hook for role 2 (`rust/rendering/src/scene/**`) to add draw calls.
+//! [`scene_hook`] routes A2's scene parts by camera mode (cockpit interior
+//! shell vs aircraft/scenery outside), and the optional [`timer`] module
+//! (`gpu-timer-query` feature) exposes render-pass GPU timings.
 //!
 //! Fidelity: the built-in scene renders **only** a flat ground quad and a
 //! simple aircraft marker (see [`geometry`]). It is an honest first pass;
@@ -23,11 +26,17 @@ pub mod device;
 pub mod event_loop;
 #[cfg(feature = "gpu")]
 pub mod renderer_impl;
+#[cfg(feature = "gpu")]
+pub mod scene_hook;
+#[cfg(feature = "gpu-timer-query")]
+pub mod timer;
 
 #[cfg(feature = "gpu")]
 pub use device::GpuContext;
 #[cfg(feature = "gpu")]
 pub use renderer_impl::{SceneContext, SceneHook, WgpuRenderer};
+#[cfg(feature = "gpu")]
+pub use scene_hook::{layer_for_mode, ModeSceneHook, SceneDrawHook, SceneLayer, SceneParts};
 
 /// Alias emphasising that this is the real GPU renderer. The legacy
 /// `crate::gpu_backend::GpuRenderer` stub is kept for the dependency-free
@@ -73,6 +82,13 @@ impl RendererSetup {
     }
 }
 
+/// Difference of two GPU timestamp counters in nanoseconds, saturating at zero
+/// for out-of-order/identical values. Feature-independent and headless-testable;
+/// the optional [`timer`] module uses it when reading query results.
+pub fn timestamp_delta_ns(start_ns: u64, end_ns: u64) -> u64 {
+    end_ns.saturating_sub(start_ns)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,5 +104,12 @@ mod tests {
         assert_eq!(setup.depth_format, "Depth24Plus");
         assert!((setup.aspect() - 16.0 / 9.0).abs() < 1e-12);
         assert_eq!(RendererSetup::new(0, 0), RendererSetup::new(1, 1));
+    }
+
+    #[test]
+    fn timestamp_delta_is_headless_and_saturating() {
+        assert_eq!(timestamp_delta_ns(100, 250), 150);
+        assert_eq!(timestamp_delta_ns(250, 100), 0);
+        assert_eq!(timestamp_delta_ns(7, 7), 0);
     }
 }

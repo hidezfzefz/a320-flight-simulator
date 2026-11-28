@@ -26,10 +26,49 @@ pub use model::{
 
 use crate::json;
 
-/// The visual dataset shipped with the simulator (KSFO), embedded so the
+/// The first visual dataset shipped with the simulator (KSFO), embedded so the
 /// parser is self-contained in tests and in release binaries.
 pub fn default_visual_json() -> &'static str {
     include_str!("../../../../data/airports/ksfo_visual.json")
+}
+
+/// The second embedded visual dataset (EGLL / London Heathrow).
+pub fn egll_visual_json() -> &'static str {
+    include_str!("../../../../data/airports/egll_visual.json")
+}
+
+/// Load `<icao>_visual.json` from `data/airports/`, then fall back to the two
+/// embedded datasets. `A320_WORLD_DATA_DIR` may override the directory.
+/// This is a read-only data lookup; no `AircraftState` field is touched.
+pub fn visual_json_for_icao(icao: &str) -> Result<String, String> {
+    let icao = icao.trim();
+    if icao.is_empty() {
+        return Err("empty airport ICAO identifier".to_owned());
+    }
+    let file = format!("{}_visual.json", icao.to_ascii_lowercase());
+    if let Ok(dir) = std::env::var("A320_WORLD_DATA_DIR") {
+        if let Ok(text) = std::fs::read_to_string(std::path::PathBuf::from(dir).join(&file)) {
+            return Ok(text);
+        }
+    }
+    for base in [
+        "data/airports",
+        "../data/airports",
+        "../../data/airports",
+        "../../../data/airports",
+        "../../../../data/airports",
+    ] {
+        if let Ok(text) = std::fs::read_to_string(std::path::PathBuf::from(base).join(&file)) {
+            return Ok(text);
+        }
+    }
+    if icao.eq_ignore_ascii_case("KSFO") {
+        return Ok(default_visual_json().to_owned());
+    }
+    if icao.eq_ignore_ascii_case("EGLL") {
+        return Ok(egll_visual_json().to_owned());
+    }
+    Err(format!("visual dataset for '{}' not found", icao))
 }
 
 impl AirportVisual {
@@ -44,6 +83,55 @@ impl AirportVisual {
     /// Parse the shipped KSFO visual dataset.
     pub fn ksfo() -> Result<Self, String> {
         Self::from_json(default_visual_json())
+    }
+
+    /// Parse the shipped EGLL visual dataset (second licensed airport).
+    pub fn egll() -> Result<Self, String> {
+        Self::from_json(egll_visual_json())
+    }
+
+    /// Parse the visual dataset for an ICAO identifier, from disk or from the
+    /// two embedded datasets. Returns an error for an unknown airport.
+    pub fn for_icao(icao: &str) -> Result<Self, String> {
+        Self::from_json(&visual_json_for_icao(icao)?)
+    }
+
+    /// Minimum visual terrain detail level to draw at a visibility radius.
+    /// Coarse (level 1) tiles are only useful at long range; finer (2/3) tiles
+    /// are kept for close views. Deterministic, no camera-facing state.
+    pub fn min_visual_detail_for_radius(radius_m: f64) -> u8 {
+        if radius_m.is_finite() && radius_m > 2_000.0 { 1 } else { 2 }
+    }
+
+    /// Select visual terrain tiles near a camera at local `[east_m, north_m]`.
+    /// Tiles are retained when their bounding square intersects the visibility
+    /// sphere and their detail level is enabled at this radius. Data only.
+    pub fn visible_terrain_patches(
+        &self,
+        position_ned: &[f64; 2],
+        radius_m: f64,
+    ) -> Vec<VisualTerrainPatch> {
+        if !radius_m.is_finite() || radius_m <= 0.0 {
+            return Vec::new();
+        }
+        let min_detail = Self::min_visual_detail_for_radius(radius_m);
+        let mut out: Vec<VisualTerrainPatch> = self
+            .terrain_patches
+            .iter()
+            .filter(|p| p.detail_level >= min_detail)
+            .filter(|p| {
+                let distance = (p.center_ned[0] - position_ned[0])
+                    .hypot(p.center_ned[1] - position_ned[1]);
+                let half_diag = p.half_size_m * std::f64::consts::SQRT_2;
+                distance - half_diag <= radius_m
+            })
+            .cloned()
+            .collect();
+        out.sort_by(|a, b| {
+            a.detail_level.cmp(&b.detail_level)
+                .then(a.id.cmp(&b.id))
+        });
+        out
     }
 
     /// Runway geometry and markings (contract entry point).

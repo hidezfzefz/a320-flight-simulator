@@ -33,6 +33,15 @@ a stable id, formatted text, numeric value (where applicable), the names of
 its source state fields and a `Truth` label (`Real` or `Fallback { reason }`).
 Fallback reasons are copied verbatim from the instruments notes.
 
+## Texture backend
+
+`PfdView::new().render(&InstrumentData) -> DisplayList` is the stable handle
+required by `PHASE4_INTERFACES.md`; the free `render_pfd` / `render_pfd_data`
+functions remain unchanged. `cockpit::raster::Rasterizer::render_pfd` maps the
+same list to an RGBA8 texture, and `render_pfd_texture(state, w, h)` is the
+one-shot equivalent. The rasteriser is a schematic 2D renderer with a bundled
+5x7 font and a presentation colour palette; see `src/raster/README.md`.
+
 ## Tests
 
 `cargo test -p cockpit` runs the PFD suite in `tests.rs`: completeness of the

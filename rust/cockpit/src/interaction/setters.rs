@@ -418,6 +418,41 @@ pub fn documented_gaps() -> impl Iterator<Item = &'static SetterDoc> {
         .filter(|doc| doc.status == BindingStatus::Gap)
 }
 
+/// Render [`SETTER_TABLE`] as a Markdown table.
+///
+/// This is the human-readable form of the documented action → setter map: it is
+/// generated from the same constant the tests check, so documentation cannot
+/// drift from the wiring. A GUI/tooling layer can print it verbatim; no
+/// `AircraftState` is read or written.
+pub fn setter_table_markdown() -> String {
+    fn cell(text: &str) -> String {
+        if text.is_empty() {
+            "—".to_string()
+        } else {
+            text.replace('|', "\\|")
+        }
+    }
+    let mut out = String::new();
+    out.push_str("| CockpitAction | Owner setter / consumer | AircraftState field(s) | Status | Notes |\n");
+    out.push_str("|---|---|---|---|---|\n");
+    for doc in SETTER_TABLE {
+        let status = match doc.status {
+            BindingStatus::Wired => "wired",
+            BindingStatus::Presentation => "presentation",
+            BindingStatus::Gap => "gap",
+        };
+        out.push_str(&format!(
+            "| `{}` | {} | `{}` | {} | {} |\n",
+            cell(doc.action),
+            cell(doc.target),
+            cell(doc.fields),
+            status,
+            cell(doc.reason),
+        ));
+    }
+    out
+}
+
 /// A setter invocation produced by forwarding the control channel. These are
 /// data, not executed calls: the orchestrator performs the real calls.
 #[derive(Clone, Debug, PartialEq)]

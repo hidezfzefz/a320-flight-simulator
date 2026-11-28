@@ -478,3 +478,31 @@ pub fn render_pfd_data_ascii(data: &InstrumentData) -> String {
 pub fn render_pfd_ascii(state: &AircraftState) -> String {
     render_pfd(state).ascii()
 }
+
+/// Stable view handle for the Phase 4 integration contract.
+///
+/// It is a zero-sized, read-only adapter around [`render_pfd_data`]; callers
+/// may use either the free functions or this handle. Rasterising the returned
+/// list is the job of [`crate::raster::Rasterizer`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PfdView;
+
+impl PfdView {
+    pub fn new() -> Self {
+        Self
+    }
+
+    /// Produce the PFD display list from an existing instruments snapshot.
+    pub fn render(&self, data: &InstrumentData) -> DisplayList {
+        render_pfd_data(data)
+    }
+
+    /// Convenience: compute the snapshot from a state, then render.
+    pub fn render_state(&self, state: &AircraftState) -> DisplayList {
+        render_pfd(state)
+    }
+
+    pub fn ascii(&self, data: &InstrumentData) -> String {
+        render_pfd_data_ascii(data)
+    }
+}

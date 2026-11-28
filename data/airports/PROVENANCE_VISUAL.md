@@ -1,11 +1,14 @@
-# Visual dataset provenance — KSFO (`ksfo_visual.json`)
+# Visual dataset provenance — KSFO and EGLL
 
-**Compiled:** 2026-11-22 · **Owner:** TEAM D / ROLE 2 (D2) ·
-**Schema version:** 1 · **Consumer:** `rust/world/src/visual/` (data-only parser).
+**Compiled:** 2026-11-22 (KSFO), 2026-11-28 (EGLL) · **Owner:** TEAM D / ROLE 2
+(D2) · **Schema version:** 1 · **Consumer:** `rust/world/src/visual/`
+(data-only parser).
 
 This document is the licence and classification companion to
-`data/airports/ksfo_visual.json`. It follows the vocabulary of
-`docs/architecture/INTERFACES.md` §7 and `data/airports/PROVENANCE.md`.
+`data/airports/ksfo_visual.json` and `data/airports/egll_visual.json`. It follows
+the vocabulary of `docs/architecture/INTERFACES.md` §7 and
+`data/airports/PROVENANCE.md`. Sections 1–4 describe KSFO; section 5 describes
+the second airport, EGLL.
 
 ## 1. Licence
 
@@ -80,3 +83,65 @@ and `left = (−u_north, u_east)`:
   navigation, gate assignment, performance or any safety-critical purpose.
 - All coordinates are valid only near KSFO (the flat-earth approximation
   degrades with range; see `rust/world/src/geo.rs`).
+
+## 5. Second airport — EGLL (`egll_visual.json`)
+
+Generated from `data/airports/egll.json` by the deterministic, stdlib-only
+script `data/airports/generate_egll_visual.py` (no RNG, no clock, no network).
+Re-running the script reproduces the JSON byte for byte. The same licence terms
+as section 1 apply: OurAirports source rows are **Unlicense / public domain**;
+all generated additions are **CC0-1.0 public-domain dedication** by the project
+authors (also usable under the repository MIT licence). Provided AS IS.
+
+### Classification summary — verified vs estimated vs procedural
+
+| Group | Classification | Count | Source / method |
+|---|---|---|---|
+| Runway centreline endpoints + threshold positions | **verified_source_derived** | 2 runways, 4 ends | Exact flat-earth conversion of published OurAirports threshold lat/lon from `egll.json`, relative to 51.470748, −0.459909. Verified as transcribed, *not* survey-grade. |
+| Runway width, surface, heading, displaced threshold per end | **verified_source_derived** | 2 runways, 4 ends | Verified fields copied from `egll.json` (whole-foot values converted exactly; e.g. 1007 ft → 306.9336 m). |
+| Runway markings (edge, centreline, threshold, aiming point, touchdown zone, designator) | **procedural** | 10 sets | Deterministic rules in the generator, applied to the verified centreline/width. Illustrative dimensions, **not** certified AIP/ICAO geometry. |
+| Taxiway centrelines | **estimated** | 5 | Hand-approximated in `egll.json`; OurAirports publishes no taxiway geometry. Not survey-grade. |
+| Taxiway centreline marking | **procedural** | 5 | Yellow styling of the estimated centreline. |
+| Apron polygons | **estimated** | 2 | Hand-authored illustrative footprints near the terminal/cargo area. Not an official airport diagram. |
+| Buildings (terminals, cargo, tower, fire station) | **estimated** | 6 | Illustrative footprints/heights; no real building data were consulted. Colour hints are render-only. |
+| Runway edge / threshold / end / approach light runs | **procedural** | 16 | Deterministic spacing from verified runway geometry. Real EGLL lighting configuration was **not** consulted. |
+| Taxiway centreline light runs | **procedural** | 7 | Deterministic spacing along the estimated taxiway centrelines. |
+| Point lights (beacon, obstruction) | **procedural** | 2 | Placed at illustrative building positions. |
+| Terrain patches | **procedural** | 20 | 4×4 near grid on the flat platform + 4 far samples of the same documented procedural hill function used by `rust/world/src/terrain.rs`. **No real elevation data.** |
+| `placeholder` | unused | 0 | Reserved in the legend for future render-only stand-ins. |
+
+**Bottom line:** only runway centrelines/thresholds and their published
+attributes are *verified*. Taxiways, aprons and buildings are *estimated*.
+Markings, all lighting and terrain are *procedural*. No textures, 3D models or
+proprietary/licensed scenery are included.
+
+### Deterministic rules (EGLL)
+
+Coordinates are local NED east/north metres relative to the EGLL reference
+point (51.470748, −0.459909, 25.2984 m); `up_m` is metres above that reference,
+positive up. Conversion uses `R = 6 371 008.8 m` and the same flat-earth
+tangent plane as KSFO (§3), rounded to millimetres.
+
+For each runway with A/B the converted thresholds, `u = (B−A)/|B−A|` and
+`left = (−u_north, u_east)`:
+
+- centreline `[A, B]`; width, surface and ends copied from the source;
+- edge stripes at `±(width/2 − 2)`; centreline dashes 30 m every 90 m, starting
+  at 90 m and ending 60 m before B;
+- per end: 8 threshold bars (30 m along × 3 m across, from +3 m inward), two
+  30 m × 6 m aiming-point blocks at `max(displaced+60, 0.15·separation)`, three
+  pairs of 20 m × 4 m touchdown-zone bars at 120/240/360 m, a designator anchor
+  at 45–65 m;
+- lighting: white edge runs at `±(width/2 + 2)` with 150 m end inset and ~60 m
+  pitch; green 8-light threshold wing bars; red 8-light far-end bars; 8-light
+  white approach runs at 60 m pitch extending 60–480 m outward; blue taxiway
+  centreline lights at ~30 m pitch.
+
+All lighting positions are illustrative; they are not EGLL's real installation.
+
+### Accuracy limits / do NOT use for
+
+Same limits as KSFO (§4): not survey-grade, no AIP/chart/DEM/imagery used,
+flat-platform elevation absorbs the published threshold-elevation differences,
+and the flat-earth approximation is only valid near the airport. Do not use for
+navigation, gate assignment, performance or any safety-critical purpose.

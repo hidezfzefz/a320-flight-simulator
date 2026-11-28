@@ -6,8 +6,11 @@
 //! **Scope:** this crate defines the action vocabulary, the raw pilot-input
 //! channel ([`CockpitControls`]), normalised panel layout data ([`PANELS`])
 //! and hit testing ([`hit_test`]). It contains **no 3D mesh assets and no
-//! wgpu/renderer code**, and therefore does not provide a rendered 3D
-//! cockpit. A rendering agent consumes this data.
+//! wgpu code**, and therefore does not provide a rendered 3D cockpit. A
+//! rendering agent consumes this data. For the electronic screens it also
+//! provides a dependency-free software rasteriser ([`raster`]) that maps the
+//! PFD/ND/ECAM [`DisplayList`](pfd::display_list::DisplayList) values onto
+//! opaque RGBA8 textures.
 //!
 //! [`apply_action`](Cockpit::apply_action) deliberately never writes
 //! [`AircraftState`]. All effects flow through [`CockpitControls`], which the
@@ -25,6 +28,7 @@ mod layout;
 pub mod ecam;
 pub mod nd;
 pub mod pfd;
+pub mod raster;
 
 #[cfg(test)]
 mod tests;
@@ -43,6 +47,9 @@ pub use layout::{
     hit_test, panel_by_id, switch, Panel, Switch, SwitchKind, ECAM_PANEL, FCU_PANEL, MCDU_PANEL,
     ND_PANEL, OVERHEAD_PANEL, PANELS, PEDESTAL_PANEL, PFD_PANEL,
 };
+/// Public cockpit interaction model (action -> setter documentation, click
+/// dispatcher and launch flow mirror). Exposed per TEAM B / ROLE 2 request.
+pub use layout::interaction;
 
 use sim_types::{AircraftState, Environment, SimError, Subsystem};
 

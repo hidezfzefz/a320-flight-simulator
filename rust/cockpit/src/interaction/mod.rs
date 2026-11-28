@@ -37,6 +37,6 @@ pub use sequence::{
 };
 #[allow(unused_imports)]
 pub use setters::{
-    forward_controls, is_wired, setter_for, documented_gaps, BindingStatus, SetterCall, SetterDoc,
-    SETTER_TABLE,
+    forward_controls, is_wired, setter_for, setter_table_markdown, documented_gaps, BindingStatus,
+    SetterCall, SetterDoc, SETTER_TABLE,
 };

@@ -33,8 +33,17 @@ impl GpuContext {
             .await
             .map_err(|e| SimError::InvalidConfiguration(format!("no wgpu adapter: {e}")))?;
 
+        #[allow(unused_mut)] // mutated only in the `gpu-timer-query` build
+        let mut descriptor = wgpu::DeviceDescriptor::default();
+        // Only the optional `gpu-timer-query` build asks for timestamp queries,
+        // and only when the adapter actually advertises them. Plain `gpu` and
+        // default builds keep the minimal device descriptor.
+        #[cfg(feature = "gpu-timer-query")]
+        if adapter.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+            descriptor.required_features |= wgpu::Features::TIMESTAMP_QUERY;
+        }
         let (device, queue) = adapter
-            .request_device(&wgpu::DeviceDescriptor::default())
+            .request_device(&descriptor)
             .await
             .map_err(|e| SimError::InvalidConfiguration(format!("wgpu device request failed: {e}")))?;
 

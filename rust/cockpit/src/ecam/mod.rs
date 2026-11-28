@@ -324,3 +324,27 @@ pub fn render_ecam_data_ascii(data: &InstrumentData) -> String {
 pub fn render_ecam_ascii(state: &AircraftState) -> String {
     render_ecam(state).ascii()
 }
+
+/// Stable view handle for the Phase 4 integration contract.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EcamView;
+
+impl EcamView {
+    pub fn new() -> Self {
+        Self
+    }
+
+    /// Produce the ECAM display list from an existing instruments snapshot.
+    pub fn render(&self, data: &InstrumentData) -> DisplayList {
+        render_ecam_data(data)
+    }
+
+    /// Convenience: compute the snapshot from a state, then render.
+    pub fn render_state(&self, state: &AircraftState) -> DisplayList {
+        render_ecam(state)
+    }
+
+    pub fn ascii(&self, data: &InstrumentData) -> String {
+        render_ecam_data_ascii(data)
+    }
+}

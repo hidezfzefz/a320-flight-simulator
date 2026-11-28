@@ -1,10 +1,12 @@
-//! Sound-event architecture with a recording null backend.
+//! Sound-event architecture with a recording null backend and an optional
+//! real cpal playback backend.
 //!
-//! **No audio playback is implemented in this crate.** There are no audio
-//! assets, no OS audio device access, and no decoder. `NullAudio` only records
-//! events so that higher layers and tests can verify the event flow. A real
-//! backend (e.g. `rodio` or `cpal`) can be added later behind a Cargo feature
-//! without changing the [`AudioMixer`] trait or the event types.
+//! The default build has **no audio assets, decoder, or OS device access**;
+//! `NullAudio` only records events so higher layers and tests can verify the
+//! event flow. Enable the `audio` feature to compile `CpalMixer`, a real cpal
+//! 0.16 output stream fed by the deterministic [`Synth`](crate::synth::Synth).
+//! Neither backend
+//! changes the [`AudioMixer`] trait or the [`SoundEvent`] types.
 
 use crate::input::ControlState;
 use sim_types::{AircraftState, Environment, SimError};
@@ -181,6 +183,19 @@ impl AudioSystem {
             last_warnings: 0,
             last_failure: false,
         }
+    }
+
+    /// Open a real cpal output stream and return the audio system plus a
+    /// cloneable control handle. The caller must keep calling
+    /// `CpalHandle::update_from_state` once per frame to drive per-engine N1
+    /// and wind intensity. Available only
+    /// with the `audio` feature; default builds stay dependency-free.
+    #[cfg(feature = "audio")]
+    pub fn with_cpal(
+    ) -> Result<(Self, crate::cpal_audio::CpalHandle), crate::cpal_audio::AudioInitError> {
+        let mixer = crate::cpal_audio::CpalMixer::new()?;
+        let handle = mixer.handle();
+        Ok((Self::new(Box::new(mixer)), handle))
     }
 
     pub fn mixer(&self) -> &dyn AudioMixer {

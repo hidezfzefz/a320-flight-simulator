@@ -12,6 +12,11 @@
 
 #![forbid(unsafe_code)]
 
+// Diagnostic-only audit of the APPR/LOC/G-S FMA path and its FBW hand-off.
+// Its `#[cfg(test)]` checks are discovered through the bridge in
+// `rust/fbw/tests/diagnostics_tests.rs`.
+mod approach_audit;
+
 use std::f64::consts::PI;
 
 /// Degrees to radians.

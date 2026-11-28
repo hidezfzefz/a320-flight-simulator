@@ -264,3 +264,175 @@ fn world_convenience_wrapper_matches_direct_parse() {
     let from_world = w.default_visual().expect("wrapper");
     assert_eq!(from_world, visual());
 }
+
+fn egll_visual() -> AirportVisual {
+    AirportVisual::egll().expect("embedded EGLL visual dataset must validate")
+}
+
+#[test]
+fn embedded_egll_visual_json_is_valid_and_complete() {
+    let v = egll_visual();
+    assert_eq!(v.id, "egll_visual_v1");
+    assert_eq!(v.airport_icao, "EGLL");
+    assert_eq!(v.source_dataset, "data/airports/egll.json");
+    assert_eq!(v.reference.latitude_deg, 51.470748);
+    assert_eq!(v.reference.longitude_deg, -0.459909);
+    assert_eq!(v.reference.elevation_m, 25.2984);
+    assert_eq!(v.runway_patches().len(), 2);
+    assert_eq!(v.taxiway_patches().len(), 5);
+    assert_eq!(v.apron_patches().len(), 2);
+    assert_eq!(v.building_patches().len(), 6);
+    assert_eq!(v.light_runs().len(), 23);
+    assert_eq!(v.point_lights().len(), 2);
+    assert_eq!(v.terrain_patches().len(), 20);
+    assert_eq!(v.markings().len(), 25);
+    assert!(v.licence.contains("Unlicense"));
+    assert!(v.licence.contains("CC0-1.0"));
+    let legend: Vec<&str> = v
+        .provenance_legend()
+        .iter()
+        .map(|e| e.label.as_str())
+        .collect();
+    assert_eq!(
+        legend,
+        vec![
+            "verified_source_derived",
+            "estimated",
+            "procedural",
+            "placeholder",
+        ]
+    );
+    for r in &v.runways {
+        assert_eq!(r.provenance, Provenance::VerifiedSourceDerived);
+        assert!(r.ends.iter().all(|e| e.provenance == Provenance::VerifiedSourceDerived));
+        assert!(r.markings.iter().all(|m| m.provenance == Provenance::Procedural));
+        for end in &r.ends {
+            assert!(v.light_runs().iter().any(|l| {
+                l.id.starts_with(&format!("{}-{}", r.id, end.id)) && l.kind == LightKind::Threshold
+            }));
+            assert!(v.light_runs().iter().any(|l| {
+                l.id.starts_with(&format!("{}-{}", r.id, end.id)) && l.kind == LightKind::Approach
+            }));
+        }
+    }
+    assert!(v.taxiways.iter().all(|t| t.provenance == Provenance::Estimated));
+    assert!(v.aprons.iter().all(|a| a.provenance == Provenance::Estimated));
+    assert!(v.buildings.iter().all(|b| b.provenance == Provenance::Estimated));
+    assert!(v.light_runs.iter().all(|l| l.provenance == Provenance::Procedural));
+    assert!(v.point_lights.iter().all(|l| l.provenance == Provenance::Procedural));
+    assert!(v.terrain_patches.iter().all(|p| p.provenance == Provenance::Procedural));
+}
+
+#[test]
+fn egll_runway_geometry_matches_verified_threshold_data() {
+    let v = egll_visual();
+    let world = World::new();
+    let egll = World::load_airport("EGLL").expect("EGLL base dataset");
+    let origin = GeoOrigin {
+        latitude_deg: v.reference.latitude_deg,
+        longitude_deg: v.reference.longitude_deg,
+        elevation_m: v.reference.elevation_m,
+    };
+    assert_eq!(world.airport().icao, "KSFO"); // loading another airport does not mutate the default
+    for visual_runway in &v.runways {
+        let source = egll.runway(&visual_runway.id).expect("visual runway exists in source");
+        assert_eq!(visual_runway.width_m, source.width_m);
+        assert_eq!(visual_runway.surface, source.surface);
+        for (i, end) in source.ends().iter().enumerate() {
+            let expected = geodetic_to_ned(
+                end.threshold.latitude_deg,
+                end.threshold.longitude_deg,
+                end.elevation_m,
+                &origin,
+            );
+            let actual = visual_runway.ends[i].threshold_ned;
+            assert!((actual[0] - expected[0]).abs() <= 0.001 + f64::EPSILON);
+            assert!((actual[1] - expected[1]).abs() <= 0.001 + f64::EPSILON);
+            assert_eq!(visual_runway.centerline_ned[i], actual);
+            assert_eq!(visual_runway.ends[i].id, end.id);
+            assert_eq!(visual_runway.ends[i].heading_true_deg, end.heading_true_deg);
+            assert_eq!(visual_runway.ends[i].elevation_m, end.elevation_m);
+            assert_eq!(visual_runway.ends[i].displaced_threshold_m, end.displaced_threshold_m);
+        }
+    }
+    // Every estimated taxiway centreline must be the exact conversion of the
+    // base dataset's hand-authored points.
+    for taxiway in &v.taxiways {
+        let source = egll.taxiways.iter().find(|t| t.id == taxiway.id).expect("taxiway");
+        for (actual, point) in taxiway.centerline_ned.iter().zip(source.centreline.iter()) {
+            let expected = geodetic_to_ned(
+                point.latitude_deg,
+                point.longitude_deg,
+                v.reference.elevation_m,
+                &origin,
+            );
+            assert!((actual[0] - expected[0]).abs() <= 0.001 + f64::EPSILON);
+            assert!((actual[1] - expected[1]).abs() <= 0.001 + f64::EPSILON);
+        }
+    }
+}
+
+#[test]
+fn egll_marking_light_and_terrain_geometry_is_well_formed() {
+    let v = egll_visual();
+    for m in v.markings() {
+        assert!(m.width_m > 0.0 && m.width_m.is_finite());
+        assert!(m.lines.iter().all(|line| line.len() >= 2));
+        assert!(m.areas.iter().all(|area| area.len() >= 3));
+        assert!(m.lines.iter().flatten().chain(m.areas.iter().flatten())
+            .all(|p| p[0].is_finite() && p[1].is_finite()));
+    }
+    let designators: Vec<&str> = v.markings().iter()
+        .filter(|m| m.kind == MarkingKind::Designator)
+        .filter_map(|m| m.label.as_deref())
+        .collect();
+    assert_eq!(designators, vec!["09L", "27R", "09R", "27L"]);
+    let expected_lights: usize = v.light_runs().iter().map(|r| r.count).sum::<usize>()
+        + v.point_lights().len();
+    let lights = v.light_positions();
+    assert_eq!(lights.len(), expected_lights);
+    assert_eq!(lights, v.light_positions());
+    assert!(lights.iter().all(|l| l.position_ned.iter().all(|x| x.is_finite())));
+    for p in v.terrain_patches() {
+        assert!(p.half_size_m > 0.0 && p.half_size_m.is_finite());
+        assert!(p.mean_elevation_m.is_finite());
+        if p.detail_level == 2 {
+            assert!((p.mean_elevation_m - v.reference.elevation_m).abs() < 1e-9);
+        }
+    }
+}
+
+#[test]
+fn egll_fingerprint_is_stable() {
+    let a = egll_visual();
+    let b = AirportVisual::from_json(egll_visual_json()).expect("parse");
+    assert_eq!(a, b);
+    assert_eq!(a.canonical_fingerprint(), b.canonical_fingerprint());
+    // Pinned digest of the shipped EGLL v1 dataset; any silent data drift
+    // breaks this test. Recompute deliberately by editing the constant.
+    assert_eq!(a.canonical_fingerprint(), "8e072c05dbd43a75");
+}
+
+#[test]
+fn visual_loader_resolves_both_airports_and_rejects_unknowns() {
+    assert_eq!(AirportVisual::for_icao("ksfo").unwrap(), visual());
+    assert_eq!(AirportVisual::for_icao("EGLL").unwrap(), egll_visual());
+    assert!(visual_json_for_icao("ZZZZ").is_err());
+    assert!(visual_json_for_icao("").is_err());
+    let mut w = World::new();
+    assert!(w.set_airport("EGLL").is_ok());
+    assert_eq!(w.visual().unwrap().airport_icao, "EGLL");
+}
+
+#[test]
+fn visual_terrain_lod_bands_are_deterministic() {
+    let v = egll_visual();
+    assert!(v.visible_terrain_patches(&[0.0, 0.0], 0.0).is_empty());
+    let near = v.visible_terrain_patches(&[0.0, 0.0], 1000.0);
+    assert!(!near.is_empty());
+    assert!(near.iter().all(|p| p.detail_level == 2));
+    let far = v.visible_terrain_patches(&[0.0, 0.0], 20_000.0);
+    assert!(far.len() > near.len());
+    assert!(far.iter().any(|p| p.detail_level == 1));
+    assert_eq!(near, v.visible_terrain_patches(&[0.0, 0.0], 1000.0));
+}

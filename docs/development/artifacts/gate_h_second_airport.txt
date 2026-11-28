@@ -1,0 +1,5 @@
+# Gate H: shipped second airport dataset(s) parsed, catalogued and visual-checked
+STATUS: PASS
+airports=["EGLL"]
+visual_EGLL=2runways/6buildings
+airport_EGLL=2runways/25.3m_elev

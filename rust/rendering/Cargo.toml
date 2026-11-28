@@ -26,3 +26,6 @@ default = []
 # implementation in src/backend/** and the application runner in src/app.rs.
 # It is never required by `cargo build --workspace`.
 gpu = ["dep:wgpu", "dep:winit", "dep:pollster"]
+# Optional render-pass GPU timestamp queries (last frame GPU time in ns).
+# Implies `gpu`; the default build stays dependency-free and unchanged.
+gpu-timer-query = ["gpu"]

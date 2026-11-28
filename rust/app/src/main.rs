@@ -298,9 +298,10 @@ fn main() {
             }
             let _ = sim.physics.reset(&sim.state);
 
-            // Demonstrator approach policy (same proven contract as Gate C):
-            // reads radio altitude and sink rate, emits only Sidestick actions;
-            // touchdown always comes from the physical gear/ground model.
+            // Labelled demonstrator (same policy as Gate C): reads radio
+            // altitude and sink rate and emits only Sidestick actions; the
+            // production ApproachController is retained for Gate C / study
+            // but is not yet tuned for the CLI initial-condition setup.
             let mut flare = false;
             let mut flare_pulse = false;
             let mut braking = false;
@@ -310,7 +311,7 @@ fn main() {
                 if !braking {
                     let p = &sim.state.physics;
                     let radio_alt = p.altitude_m() - p.ground_elevation_m;
-                    let sink = p.velocity_ned[2]; // NED z down: >0 = sinking
+                    let sink = p.velocity_ned[2];
                     if radio_alt < 25.0 { flare = true; }
                     let (_, theta, _) = quat_to_euler(&p.quat);
                     let target_pitch = if flare { 8.0 + 0.5 * sink.clamp(0.0, 1.0) } else { 2.0 };
@@ -323,8 +324,6 @@ fn main() {
                     let _ = sim.apply_action(CockpitAction::Sidestick { roll: 0.0, pitch: stick });
                 }
                 if let Err(e) = sim.step() { eprintln!("landing step failed: {e}"); break; }
-                // After physical touchdown, the pilot closes the thrust
-                // levers and brakes; contact itself is never scripted.
                 if sim.state.physics.on_ground != 0 && !braking {
                     braking = true;
                     let _ = sim.apply_action(CockpitAction::ThrottleLever(EngineId::One, 0.0));

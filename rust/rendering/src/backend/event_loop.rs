@@ -20,6 +20,7 @@ use winit::platform::x11::EventLoopBuilderExtX11;
 
 use crate::app::{FrameSource, GuiConfig, WindowTestConfig, WindowTestReport};
 use crate::backend::renderer_impl::{WgpuRenderer, DEFAULT_SAMPLE_COUNT};
+use crate::backend::scene_hook::SceneParts;
 use crate::backend::GpuContext;
 use crate::camera::CameraRig;
 use crate::renderer::Renderer;
@@ -41,6 +42,9 @@ struct WindowApp {
     config: GuiConfig,
     source: Box<dyn FrameSource>,
     scene: Option<Arc<dyn crate::backend::SceneHook>>,
+    /// A2's CPU-side scene parts; converted into a mode-aware GPU hook once
+    /// the device exists (callers cannot build wgpu pipelines before `resumed`).
+    scene_parts: Option<SceneParts>,
     input: Option<Box<dyn WindowEventSink>>,
     live: Option<Live>,
     rig: CameraRig,
@@ -62,6 +66,7 @@ impl WindowApp {
     fn new(config: GuiConfig, source: Box<dyn FrameSource>,
            scene: Option<Arc<dyn crate::backend::SceneHook>>,
            input: Option<Box<dyn WindowEventSink>>,
+           scene_parts: Option<SceneParts>,
            frame_limit: Option<u32>, deadline: Option<Instant>) -> Self {
         let interval = Duration::from_secs_f64(1.0 / config.effective_fps());
         let now = Instant::now();
@@ -71,6 +76,7 @@ impl WindowApp {
             config,
             source,
             scene,
+            scene_parts,
             input,
             live: None,
             rig,
@@ -140,9 +146,26 @@ impl WindowApp {
         self.adapter_summary = adapter_summary;
         self.backend_name = renderer.backend_name().to_string();
 
+        // A pre-built hook wins; otherwise build A2's mode-aware hook now that
+        // a device/layout/format are available. Scenes themselves need no GPU
+        // and can be prepared by A2 before the event loop starts.
+        let parts_hook = if self.scene.is_none() {
+            self.scene_parts.as_ref().and_then(|parts| {
+                parts.build_hook(
+                    renderer.device(),
+                    renderer.camera_bind_group_layout(),
+                    renderer.surface_format(),
+                    renderer.sample_count(),
+                )
+            })
+        } else {
+            None
+        };
         let mut live = Live { window, renderer };
         if let Some(scene) = &self.scene {
             live.renderer.set_scene_hook(Some(Arc::clone(scene)));
+        } else if let Some(hook) = parts_hook {
+            live.renderer.set_scene_hook(Some(Arc::new(hook)));
         }
         self.live = Some(live);
         self.next_redraw = Instant::now();
@@ -291,16 +314,7 @@ pub fn run_window(
     source: Box<dyn FrameSource>,
     scene: Option<Arc<dyn crate::backend::SceneHook>>,
 ) -> Result<(), SimError> {
-    let event_loop = EventLoop::new()
-        .map_err(|e| SimError::InvalidConfiguration(format!("winit event loop: {e}")))?;
-    let mut app = WindowApp::new(config, source, scene, None, None, None);
-    event_loop
-        .run_app(&mut app)
-        .map_err(|e| SimError::InvalidConfiguration(format!("winit run: {e}")))?;
-    match app.error {
-        Some(e) => Err(SimError::InvalidConfiguration(e)),
-        None => Ok(()),
-    }
+    run_window_with_parts(config, source, scene, None, None)
 }
 
 /// Same as [`run_window`], but forwards raw winit events to `input` so the
@@ -311,9 +325,21 @@ pub fn run_window_with_input(
     scene: Option<Arc<dyn crate::backend::SceneHook>>,
     input: Option<Box<dyn WindowEventSink>>,
 ) -> Result<(), SimError> {
+    run_window_with_parts(config, source, scene, input, None)
+}
+
+/// Run the interactive GUI with A2's CPU-side scene parts and an optional
+/// input sink. `scene` (a pre-built hook) takes precedence over `parts`.
+pub fn run_window_with_parts(
+    config: GuiConfig,
+    source: Box<dyn FrameSource>,
+    scene: Option<Arc<dyn crate::backend::SceneHook>>,
+    input: Option<Box<dyn WindowEventSink>>,
+    parts: Option<SceneParts>,
+) -> Result<(), SimError> {
     let event_loop = EventLoop::new()
         .map_err(|e| SimError::InvalidConfiguration(format!("winit event loop: {e}")))?;
-    let mut app = WindowApp::new(config, source, scene, input, None, None);
+    let mut app = WindowApp::new(config, source, scene, input, parts, None, None);
     event_loop
         .run_app(&mut app)
         .map_err(|e| SimError::InvalidConfiguration(format!("winit run: {e}")))?;
@@ -363,6 +389,17 @@ pub fn run_bounded_window(
     config: WindowTestConfig,
     source: Box<dyn FrameSource>,
 ) -> Result<WindowTestReport, SimError> {
+    run_bounded_window_with_parts(config, source, None)
+}
+
+/// Same as [`run_bounded_window`], but installs A2's mode-aware scene parts in
+/// the renderer before drawing, so a bounded window test can prove the
+/// cockpit/exterior scene path as well as the placeholder path.
+pub fn run_bounded_window_with_parts(
+    config: WindowTestConfig,
+    source: Box<dyn FrameSource>,
+    parts: Option<SceneParts>,
+) -> Result<WindowTestReport, SimError> {
     let frames = config.effective_frames();
     let timeout = config.effective_timeout();
     let event_loop = bounded_event_loop()?;
@@ -373,7 +410,7 @@ pub fn run_bounded_window(
         .with_target_fps(config.target_fps)
         .with_camera_mode(config.camera_mode);
     let deadline = Instant::now() + timeout;
-    let mut app = WindowApp::new(gui, source, None, None, Some(frames), Some(deadline));
+    let mut app = WindowApp::new(gui, source, None, None, parts, Some(frames), Some(deadline));
     event_loop
         .run_app(&mut app)
         .map_err(|e| SimError::InvalidConfiguration(format!("winit run: {e}")))?;

@@ -1,0 +1,9 @@
+# Gate H: AppFlow validated launch -> real simulator (no silent autopilot)
+STATUS: PASS
+airport=KSFO
+runway=28R
+start_mode=in_flight
+weather=rain
+time=night
+simulator_steps=30
+screen_after_restart=Simulation

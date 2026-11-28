@@ -85,6 +85,12 @@ daylight factor. It is **not** stored in `AircraftState` (which is frozen).
 - `daylight_factor`: smoothstep over elevation ±6° (renderer hint only).
 - Defaults (latitude 0°, day 81 = equinox) give the sanity points sunrise
   06:00, zenith 12:00, sunset 18:00. Use `set_sun_location` for a real site.
+- **Multi-airport integration:** when the selected airport changes (KSFO
+  37.619806° N or EGLL 51.470748° N), the app should forward that airport's
+  `reference.latitude_deg` and the desired day of year via
+  `set_sun_location(lat_deg, day_of_year)`. `sun_is_site_specific_for_both_shipped_airports`
+  verifies that the same time of day produces different sun directions at the
+  two shipped airports. No world dependency is introduced in this crate.
 
 ## Limitations / approximations
 

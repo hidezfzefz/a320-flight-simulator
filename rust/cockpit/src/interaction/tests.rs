@@ -257,3 +257,25 @@ fn click_for_switch_resolves_every_sequence_hotspot() {
         Some(CockpitAction::Sidestick { roll: 0.0, pitch: 1.0 })
     );
 }
+
+#[test]
+fn documented_setter_table_renders_without_drifting() {
+    let markdown = setter_table_markdown();
+    assert!(markdown.starts_with("| CockpitAction | Owner setter / consumer |"));
+    assert_eq!(markdown.lines().count(), SETTER_TABLE.len() + 2);
+    for doc in SETTER_TABLE {
+        // Markdown cells escape pipes; action names such as
+        // `FuelPump(MainLeft|MainRight)` contain them.
+        let escaped = doc.action.replace('|', "\\|");
+        assert!(
+            markdown.contains(&format!("| `{}` |", escaped)),
+            "action {} missing from generated table",
+            doc.action
+        );
+    }
+    assert!(markdown.contains("| wired |"));
+    assert!(markdown.contains("| presentation |"));
+    assert!(markdown.contains("| gap |"));
+    // Reasons are visible in the generated table, not hidden behind a status.
+    assert!(markdown.contains("battery-master setter"));
+}

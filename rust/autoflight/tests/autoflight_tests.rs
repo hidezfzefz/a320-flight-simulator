@@ -311,6 +311,39 @@ fn fma_strings_reflect_active_modes_and_arming() {
 }
 
 #[test]
+fn approach_button_arming_is_idempotent_cancellable_and_loc_only_is_separate() {
+    let mut af = Autoflight::new();
+    af.engage();
+    let mut s = flight_state();
+
+    // APPR arms both axes while un-captured; repeated level calls are safe.
+    af.select_approach();
+    af.select_approach();
+    assert_eq!(af.armed_lateral_mode(), LateralMode::Apr);
+    assert_eq!(af.armed_vertical_mode(), VerticalMode::Glide);
+    assert_eq!(af.active_lateral_mode(), LateralMode::None);
+
+    // Pushing the button off cancels only the arms, not active modes.
+    af.cancel_approach();
+    assert_eq!(af.armed_lateral_mode(), LateralMode::None);
+    assert_eq!(af.armed_vertical_mode(), VerticalMode::None);
+
+    // LOC button arms lateral only; G/S stays unarmed.
+    af.select_loc();
+    assert_eq!(af.armed_lateral_mode(), LateralMode::Apr);
+    assert_eq!(af.armed_vertical_mode(), VerticalMode::None);
+    af.update(&mut s, &env()).unwrap();
+    assert_eq!(af.active_lateral_mode(), LateralMode::Loc);
+    assert_eq!(af.active_vertical_mode(), VerticalMode::None);
+
+    // A held APPR latch must not re-arm a captured mode on later steps.
+    af.select_approach();
+    af.update(&mut s, &env()).unwrap();
+    assert_eq!(af.armed_lateral_mode(), LateralMode::None);
+    assert_eq!(af.active_lateral_mode(), LateralMode::Loc);
+}
+
+#[test]
 fn nav_tracks_active_waypoint_bearing() {
     let mut af = Autoflight::new();
     af.engage();

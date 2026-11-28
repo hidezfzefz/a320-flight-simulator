@@ -83,6 +83,20 @@ pub fn run(setup: ui::FlightSetup) -> Result<(), SimError> {
 
     let mut sim = Simulator::new()?;
     sim.configure(setup)?;
+    // A2's procedural scene layers: cockpit interior for the cockpit camera,
+    // aircraft + KSFO scenery for external views. Built from the same shared
+    // state snapshot the renderer receives (read-only).
+    #[cfg(feature = "gpu")]
+    let parts: rendering::ScenePartsHandle = Some({
+        const KSFO: &str = include_str!("../../../data/airports/ksfo.json");
+        let cockpit = rendering::scene::Scene::from_cockpit(&sim.state);
+        let exterior = rendering::scene::Scene::from_airport_json(KSFO, &sim.state)
+            .unwrap_or_else(|_| rendering::scene::Scene::from_cockpit(&sim.state));
+        rendering::SceneParts::new().with_cockpit(cockpit).with_exterior(exterior)
+    });
+    #[cfg(not(feature = "gpu"))]
+    let parts: rendering::ScenePartsHandle = None;
+
     let hub = Rc::new(RefCell::new(input_audio::InputHub::new()));
     let config = GuiConfig::default()
         .with_title("Airbus A320-200 — Engineering Simulator")
@@ -97,10 +111,10 @@ pub fn run(setup: ui::FlightSetup) -> Result<(), SimError> {
 
     #[cfg(feature = "gpu")]
     {
-        rendering::run_gui_with_input(
+        rendering::run_gui_with_parts_and_input(
             config,
             Box::new(source),
-            None,
+            parts,
             Some(Box::new(WinitInputSink { hub })),
         )
     }

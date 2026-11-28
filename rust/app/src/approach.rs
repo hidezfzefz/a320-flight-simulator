@@ -68,7 +68,7 @@ impl ApproachController {
         self.pre_step_sink_m_s = state.physics.velocity_ned[2];
         match self.primary {
             PrimaryAction::Pitch => CockpitAction::Sidestick {
-                roll: 0.0,
+                roll: roll_stick(&cmd),
                 pitch: pitch_stick(&cmd, state),
             },
             PrimaryAction::Brake => CockpitAction::BrakePedals {
@@ -82,9 +82,10 @@ impl ApproachController {
 
     /// Complete bounded cockpit command set for one control cycle.
     ///
-    /// Nosewheel steering has no `CockpitAction` variant in the frozen control
-    /// vocabulary: the orchestrator must forward `steering_command_rad()` to
-    /// `Hydraulics::set_steering` (see integration needs in the README).
+    /// Sidestick roll carries the guidance's wings-level aileron demand and
+    /// pitch carries the flare. Nosewheel steering has no `CockpitAction`
+    /// variant in the frozen control vocabulary: the orchestrator must forward
+    /// `steering_command_rad()` to `Hydraulics::set_steering`.
     pub fn commands(&mut self, state: &AircraftState) -> Vec<CockpitAction> {
         let cmd = self.guidance.command(&state.physics);
         self.pre_step_sink_m_s = state.physics.velocity_ned[2];
@@ -95,7 +96,10 @@ impl ApproachController {
                 GearLeverPosition::Up
             }),
             CockpitAction::FlapHandle(FlapDetent::Full),
-            CockpitAction::Sidestick { roll: 0.0, pitch: pitch_stick(&cmd, state) },
+            CockpitAction::Sidestick {
+                roll: roll_stick(&cmd),
+                pitch: pitch_stick(&cmd, state),
+            },
             CockpitAction::RudderPedal((cmd.rudder_rad / 0.30).clamp(-1.0, 1.0)),
             CockpitAction::BrakePedals { left: cmd.brake, right: cmd.brake },
             CockpitAction::ThrottleLever(EngineId::One, cmd.throttle),
@@ -116,6 +120,15 @@ impl ApproachController {
     }
 }
 
+/// Convert the guidance roll demand into a normalised sidestick axis.
+/// Adapter gain only: the control law stays in `LandingGuidance`.
+fn roll_stick(cmd: &LandingCommand) -> f64 {
+    (cmd.aileron_rad / AIR_AILERON_ADAPTER_LIMIT_RAD).clamp(-1.0, 1.0)
+}
+
+/// Adapter scale matching the guidance aileron limit (~17 deg).
+const AIR_AILERON_ADAPTER_LIMIT_RAD: f64 = 0.30;
+
 /// Convert the guidance pitch-attitude demand into a normalised sidestick
 /// input for the FBW rate path. This is an adapter gain, not a new control law.
 fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
@@ -127,7 +140,10 @@ fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hydraulics::landing::GEAR_HEIGHT_M;
     use sim_types::state::A320PhysicsState;
+
+    const DT_S: f64 = 1.0 / 120.0;
 
     #[test]
     fn command_is_a_cockpit_action_and_never_writes_physics() {
@@ -139,6 +155,25 @@ mod tests {
         assert!(matches!(action, CockpitAction::Sidestick { .. }));
         assert_eq!(state.physics, before, "adapter must not write physics state");
         assert!(c.commands(&state).len() >= 8);
+    }
+
+    #[test]
+    fn observe_records_flare_telemetry_with_command_fields() {
+        let mut c = ApproachController::new();
+        let mut state = AircraftState::default();
+        state.physics = A320PhysicsState::default();
+        state.physics.quat[0] = 1.0;
+        state.physics.position_ned = [-160.0, 0.0, -(9.0 + GEAR_HEIGHT_M)];
+        state.physics.velocity_ned = [78.0, 0.0, 3.0];
+        state.physics.eas_m_s = 78.0;
+        state.physics.gear_position = 1.0;
+        let _ = c.command(&state); // captures pre-step sink, emits cockpit action
+        c.observe(&state, DT_S);
+        let t = c.telemetry().last().expect("one telemetry sample");
+        assert!(t.radio_altitude_m > 0.0);
+        assert!(t.elevator_rad.is_finite() && t.rudder_rad.is_finite());
+        assert!(t.throttle.is_finite() && t.alpha_rad.is_finite());
+        assert_eq!(t.phase, LandingPhase::Flare);
     }
 
     #[test]

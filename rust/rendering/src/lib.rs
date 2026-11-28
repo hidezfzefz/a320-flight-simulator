@@ -41,9 +41,11 @@ pub mod renderer;
 pub mod software;
 
 pub use app::{
-    gui_available, run_gui, run_gui_with, run_gui_with_input, DemoFrameSource, FrameSource,
-    GuiConfig, InputHandle, OwnedFrame,
+    gui_available, run_gui, run_gui_with, run_gui_with_input, run_gui_with_parts_and_input,
+    DemoFrameSource, FrameSource, GuiConfig, InputHandle, OwnedFrame, ScenePartsHandle,
 };
+#[cfg(feature = "gpu")]
+pub use app::SceneParts;
 #[cfg(feature = "gpu")]
 pub use backend::{GpuContext, SceneContext, SceneHook, WgpuRenderer};
 pub use camera::{

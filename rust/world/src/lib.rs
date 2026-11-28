@@ -27,12 +27,32 @@ use geo::{ned_to_geodetic, GeoOrigin};
 use model::{airport_from_json, Airport, TerrainPatch};
 use terrain::TerrainProvider;
 
+pub use lod::{AirportLodIndex, LodSelection};
+
 /// Stable subsystem name.
 pub fn module_name() -> &'static str { "world" }
 
-/// Default airport dataset, embedded so the crate is self-contained in tests.
+/// Default airport dataset (KSFO), embedded so the crate is self-contained in tests.
 pub fn default_dataset_json() -> &'static str {
     include_str!("../../../data/airports/ksfo.json")
+}
+
+/// Second shipped airport dataset (EGLL / London Heathrow), embedded for the
+/// same reason. Provenance: `data/airports/PROVENANCE.md`.
+pub fn egll_dataset_json() -> &'static str {
+    include_str!("../../../data/airports/egll.json")
+}
+
+/// Embedded schema_version 1 airport document for one of the two built-in
+/// airports. Case-insensitive on ICAO; unknown identifiers are an error.
+pub fn embedded_airport_json(icao: &str) -> Result<&'static str, String> {
+    if icao.eq_ignore_ascii_case("KSFO") {
+        Ok(default_dataset_json())
+    } else if icao.eq_ignore_ascii_case("EGLL") {
+        Ok(egll_dataset_json())
+    } else {
+        Err(format!("no embedded airport dataset for '{}'", icao))
+    }
 }
 
 /// Reference origin and heading used to seed navigation / physics.
@@ -100,6 +120,9 @@ impl World {
         }
         if file == "ksfo.json" {
             return parse_airport_document(default_dataset_json());
+        }
+        if file == "egll.json" {
+            return parse_airport_document(egll_dataset_json());
         }
         Err(SimError::Io(format!("airport dataset '{}' not found", file)))
     }
@@ -189,15 +212,23 @@ impl World {
         lod::visible_patches(&self.terrain, position, radius_m)
     }
 
-    /// Parse the visual dataset for this airport from `data/airports/`.
-    ///
-    /// Only KSFO ships a visual dataset in v1; other airports return an
-    /// error. This is a read-only data load and never touches `AircraftState`.
+    /// Parse the visual dataset for this airport from `data/airports/` (or
+    /// from the embedded KSFO/EGLL copies). Read-only: never touches
+    /// `AircraftState`. Both shipped airports are supported.
+    pub fn visual(&self) -> Result<visual::AirportVisual, String> {
+        visual::AirportVisual::for_icao(&self.airport.icao)
+    }
+
+    /// Backwards-compatible name for [`Self::visual`]. Historically KSFO-only;
+    /// it now resolves whichever airport is selected.
     pub fn default_visual(&self) -> Result<visual::AirportVisual, String> {
-        if !self.airport.icao.eq_ignore_ascii_case("KSFO") {
-            return Err(format!("no visual dataset for '{}'", self.airport.icao));
-        }
-        visual::AirportVisual::ksfo()
+        self.visual()
+    }
+
+    /// Load the visual dataset for an ICAO identifier without changing the
+    /// selected airport. Read-only data lookup.
+    pub fn load_visual(icao: &str) -> Result<visual::AirportVisual, String> {
+        visual::AirportVisual::for_icao(icao)
     }
 
     /// Geodetic position of the aircraft, preferring navigation data and
@@ -360,5 +391,86 @@ mod tests {
         assert!(w.update(&mut state, &env).is_ok());
         assert!((state.physics.ground_elevation_m - w.elevation_at(37.628742, -122.393410)).abs() < 1e-12);
         assert!((state.physics.ground_elevation_m - w.airport().elevation_m).abs() < 1e-9);
+    }
+
+    #[test]
+    fn embedded_egll_dataset_parses() {
+        let airport = parse_airport_document(egll_dataset_json()).expect("EGLL must parse");
+        assert_eq!(airport.icao, "EGLL");
+        assert_eq!(airport.iata.as_deref(), Some("LHR"));
+        assert_eq!(airport.name, "London Heathrow Airport");
+        assert_eq!(airport.runways.len(), 2);
+        assert_eq!(airport.taxiways.len(), 5);
+        assert!((airport.elevation_m - 83.0 * 0.3048).abs() < 1e-12);
+        let r = airport.runway("09L/27R").expect("09L/27R");
+        assert!((r.length_m - 12799.0 * 0.3048).abs() < 1e-9);
+        assert!((r.width_m - 164.0 * 0.3048).abs() < 1e-9);
+        assert!((r.end("09L").unwrap().displaced_threshold_m - 1007.0 * 0.3048).abs() < 1e-9);
+        assert!(parse_airport_document("{}").is_err());
+        assert!(embedded_airport_json("ZZZZ").is_err());
+        assert_eq!(embedded_airport_json("egll").unwrap(), egll_dataset_json());
+    }
+
+    #[test]
+    fn set_airport_switches_between_both_licensed_airports() {
+        let mut w = world();
+        assert_eq!(w.airport().icao, "KSFO");
+        assert!(w.set_airport("egll").is_ok());
+        assert_eq!(w.airport().icao, "EGLL");
+        assert!(w.select_runway("27R").is_ok());
+        let a = w.runway_alignment().expect("alignment");
+        assert_eq!(a.runway_id, "09L/27R");
+        assert_eq!(a.end_id, "27R");
+        assert!((a.heading_true_deg - 270.0).abs() < 1e-9);
+        assert!((a.origin_elevation_m - 78.0 * 0.3048).abs() < 1e-9);
+        let visual = w.visual().expect("EGLL visual dataset");
+        assert_eq!(visual.airport_icao, "EGLL");
+        assert_eq!(visual.runway_patches().len(), 2);
+        assert_eq!(w.default_visual().unwrap(), visual);
+        assert!(World::load_visual("KSFO").is_ok());
+        assert!(World::load_visual("ZZZZ").is_err());
+        assert!(w.set_airport("KSFO").is_ok());
+        assert_eq!(w.airport().runways.len(), 4);
+    }
+
+    #[test]
+    fn multi_airport_lod_is_local_prefixed_and_deterministic() {
+        let index = AirportLodIndex::from_builtin().expect("builtin LOD index");
+        assert_eq!(index.icaos(), vec!["KSFO", "EGLL"]);
+        let ksfo = index.origin("KSFO").expect("KSFO origin");
+        let egll = index.origin("egll").expect("EGLL origin");
+        assert_eq!(ksfo.latitude_deg, 37.619806);
+        assert_eq!(egll.latitude_deg, 51.470748);
+
+        let near_ksfo = index.select(ksfo.latitude_deg, ksfo.longitude_deg, 3000.0);
+        assert_eq!(near_ksfo, index.select(ksfo.latitude_deg, ksfo.longitude_deg, 3000.0));
+        assert_eq!(near_ksfo.len(), 1);
+        assert_eq!(near_ksfo[0].icao, "KSFO");
+        assert!(!near_ksfo[0].terrain_patches.is_empty());
+        assert!(near_ksfo[0]
+            .terrain_patches
+            .iter()
+            .all(|p| p.id.starts_with("KSFO/")));
+        assert!(near_ksfo[0]
+            .visual_terrain_patches
+            .iter()
+            .all(|p| p.id.starts_with("KSFO/")));
+
+        let near_egll = index.select(egll.latitude_deg, egll.longitude_deg, 3000.0);
+        assert_eq!(near_egll.len(), 1);
+        assert_eq!(near_egll[0].icao, "EGLL");
+        assert!(near_egll[0]
+            .terrain_patches
+            .iter()
+            .all(|p| p.id.starts_with("EGLL/")));
+        assert!(near_egll[0]
+            .visual_terrain_patches
+            .iter()
+            .all(|p| p.id.starts_with("EGLL/")));
+
+        // The tangent plane is not valid half-way around the world.
+        assert!(index.select(0.0, 0.0, 10_000.0).is_empty());
+        assert!(index.select(ksfo.latitude_deg, ksfo.longitude_deg, 0.0).is_empty());
+        assert!(index.select(f64::NAN, 0.0, 1000.0).is_empty());
     }
 }

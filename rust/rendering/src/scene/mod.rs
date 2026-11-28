@@ -20,7 +20,12 @@
 //! `[E, N, U] = [ned[1], ned[0], -ned[2]]`. The aircraft mesh is authored in
 //! body axes `[forward, right, down]` and its draw command carries the
 //! body-to-scene rotation from `state.physics.quat`.
+//!
+//! The cockpit interior is a separate, opt-in set of body-axis parts
+//! ([`cockpit`]) that can be attached to the aircraft via
+//! `SceneBuilder::set_cockpit(true)` or built alone with [`Scene::from_cockpit`].
 
+pub mod cockpit;
 pub mod geometry;
 pub mod json;
 pub mod layout;
@@ -228,6 +233,17 @@ impl Scene {
         SceneBuilder::new().with_airport(airport.clone()).build(state)
             .expect("typed AirportData always builds")
     }
+
+    /// Cockpit-interior-only scene for a cockpit camera.
+    ///
+    /// The interior is authored in body axes and attached to the aircraft with
+    /// the same read-only state transform as the exterior. The result is a
+    /// normal [`Scene`]: A1's `SceneRenderHook` consumes it through
+    /// `upload::upload_scene` with no special case. Texture slots are
+    /// documented placeholders (`cockpit::texture_data_stubs`).
+    pub fn from_cockpit(state: &sim_types::AircraftState) -> Self {
+        cockpit::CockpitScene::new(state).into_scene(state)
+    }
 }
 
 /// Build a [`Scene`] from world data. Deterministic: no RNG, no wall clock.
@@ -244,6 +260,9 @@ pub struct SceneBuilder {
     /// origin is not the airport reference point (default: zero).
     aircraft_position_offset: [f64; 3],
     aircraft: bool,
+    /// Off by default so existing airport scenes are unchanged. Enable for a
+    /// walkthrough/cockpit camera; shares `aircraft_position_offset`.
+    cockpit: bool,
     buildings: bool,
     lights: bool,
     terrain: bool,
@@ -266,6 +285,7 @@ impl SceneBuilder {
             terrain_step_m: 300.0,
             aircraft_position_offset: [0.0; 3],
             aircraft: true,
+            cockpit: false,
             buildings: true,
             lights: true,
             terrain: true,
@@ -349,6 +369,9 @@ impl SceneBuilder {
         self
     }
     pub fn set_aircraft(&mut self, on: bool) -> &mut Self { self.aircraft = on; self }
+    /// Include the procedural cockpit interior (uses the same body transform
+    /// and position offset as the exterior). Independent of `set_aircraft`.
+    pub fn set_cockpit(&mut self, on: bool) -> &mut Self { self.cockpit = on; self }
     pub fn set_buildings(&mut self, on: bool) -> &mut Self { self.buildings = on; self }
     pub fn set_lights(&mut self, on: bool) -> &mut Self { self.lights = on; self }
     pub fn set_terrain(&mut self, on: bool) -> &mut Self { self.terrain = on; self }
@@ -407,6 +430,9 @@ impl SceneBuilder {
         }
         if self.aircraft {
             parts.extend(geometry::aircraft(state, self.aircraft_position_offset));
+        }
+        if self.cockpit {
+            parts.extend(cockpit::cockpit_parts(state, self.aircraft_position_offset));
         }
         if self.lights {
             let visual_lights = self.visual.as_ref().map(|v| v.lights.as_slice()).unwrap_or(&[]);
@@ -489,6 +515,23 @@ mod tests {
         assert!(sky_only.draw_commands().len() < full.draw_commands().len());
         let coarse = SceneBuilder::new().with_terrain_grid(1500.0, 500.0).build(&state).unwrap();
         assert!(coarse.stats().vertices < full.stats().vertices);
+    }
+
+    #[test]
+    fn cockpit_can_be_enabled_and_is_a_separate_hook_ready_scene() {
+        let state = AircraftState::default();
+        let plain = SceneBuilder::new().build(&state).unwrap();
+        let with_cockpit = SceneBuilder::new().set_cockpit(true).build(&state).unwrap();
+        assert!(with_cockpit.draw_commands().len() > plain.draw_commands().len());
+        assert!(with_cockpit.draw_commands().iter().any(|c| c.name == "cockpit/screen/pfd/quad"));
+
+        let only = Scene::from_cockpit(&state);
+        assert_eq!(only.stats().draw_calls, only.meshes().len());
+        assert!(only.stats().vertices > 1_000);
+        assert!(only.validate().iter().all(|r| r.is_valid()));
+        assert!(only.draw_commands().iter().filter(|c| !c.casts_shadow).count() >= 5);
+        // Default builder output must be unchanged by the new option.
+        assert_eq!(plain.draw_commands().len(), SceneBuilder::new().build(&state).unwrap().draw_commands().len());
     }
 
     #[test]

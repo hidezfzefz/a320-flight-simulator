@@ -17,16 +17,22 @@
 
 #![forbid(unsafe_code)]
 
+mod approach;
 mod fms;
 mod guidance;
 mod modes;
 
+pub use approach::{
+    ApproachSurrogate, GlideSurrogate, GLIDE_CAPTURE_FT, GS_CAPTURE_ANGLE_DEG,
+    GS_MAX_BEARING_ERROR_DEG, GS_MAX_RANGE_NM, GS_MIN_RANGE_NM, LOC_CAPTURE_DEG,
+};
 pub use fms::{active_waypoint, bearing_to_active, distance_nm, initial_bearing_deg, Waypoint};
 pub use guidance::{
-    agl_ft, altitude_ft, attitude_from_quat, clamp, heading_deg, horizontal_speed_m_s, speed_kt,
-    vertical_speed_fpm, wrap_deg, wrap_rad, K_ALT_CAPTURE_VS, K_ALT_VS, K_BANK_HDG, K_BANK_LOC,
-    K_BANK_NAV, K_PITCH_VS, K_ROLL_DAMP, K_THRUST_PER_KT, MAX_BANK_LOC_RAD, MAX_BANK_RAD,
-    MAX_PITCH_FLARE_RAD, MAX_PITCH_RAD, MAX_VS_CAPTURE_FPM, MAX_VS_FPM, THRUST_IDLE, THRUST_TRIM,
+    agl_ft, altitude_ft, attitude_from_quat, attitude_to_fbw_stick, clamp, heading_deg,
+    horizontal_speed_m_s, speed_kt, vertical_speed_fpm, wrap_deg, wrap_rad, GLIDE_PATH_DEG,
+    K_ALT_CAPTURE_VS, K_ALT_VS, K_BANK_HDG, K_BANK_LOC, K_BANK_NAV, K_PITCH_VS, K_ROLL_DAMP,
+    K_THRUST_PER_KT, MAX_BANK_LOC_RAD, MAX_BANK_RAD, MAX_PITCH_FLARE_RAD, MAX_PITCH_RAD,
+    MAX_VS_CAPTURE_FPM, MAX_VS_FPM, THRUST_IDLE, THRUST_TRIM,
 };
 pub use modes::{
     lateral_mode_name, vertical_mode_name, LateralMode, VerticalMode, LAT_APPR, LAT_HDG, LAT_LOC,
@@ -39,10 +45,8 @@ use sim_types::units::DEG_TO_RAD;
 use sim_types::Environment;
 
 // --- mode-arming thresholds (documented, simulator-specific) ----------------
-/// Heading/course error at or below which LOC is considered captured (deg).
-const LOC_CAPTURE_DEG: f64 = 15.0;
-/// Altitude error at or below which an armed G/S can capture (ft).
-const GLIDE_CAPTURE_FT: f64 = 1500.0;
+// LOC_CAPTURE_DEG and GLIDE_CAPTURE_FT live in `approach.rs` together with the
+// documented NavState-based capture surrogate, and are re-exported above.
 /// Radio altitude at which FLARE arms (ft AGL).
 const FLARE_ARM_FT: f64 = 50.0;
 /// Radio altitude at which FLARE becomes active (ft AGL).
@@ -276,11 +280,45 @@ impl Autoflight {
     }
 
     /// Arm APPR: arms LOC laterally and G/S vertically. Each captures
-    /// separately on a later step when its (approximated) capture criteria
-    /// are met.
+    /// separately on a later step when its documented surrogate criteria are
+    /// met (see `approach.rs`). This is the owning setter for the cockpit
+    /// `FcuButton::Approach` action.
     pub fn select_approach(&mut self) {
-        self.armed_lateral = LateralMode::Apr;
-        self.armed_vertical = VerticalMode::Glide;
+        // FCU buttons are latches in `CockpitControls`, so this setter is
+        // called every step while the button is on. Do not re-arm a mode that
+        // has already captured: a level latch must not undo capture.
+        if self.active_lateral != LateralMode::Loc {
+            self.armed_lateral = LateralMode::Apr;
+        }
+        if self.active_vertical != VerticalMode::Glide
+            && self.active_vertical != VerticalMode::Flare
+        {
+            self.armed_vertical = VerticalMode::Glide;
+        }
+    }
+
+    /// Arm LOC only (cockpit `FcuButton::Loc`). The lateral APPR arm is set;
+    /// G/S is **not** armed by this action. If a previous APPR selection had
+    /// armed G/S it is left untouched, so the approach path remains available
+    /// and no mode is silently changed.
+    pub fn select_loc(&mut self) {
+        if self.active_lateral != LateralMode::Loc {
+            self.armed_lateral = LateralMode::Apr;
+        }
+    }
+
+    /// Cancel an approach arm (cockpit pushbutton toggled off). Active modes
+    /// are deliberately kept: on the real aircraft deselecting APPR/LOC does
+    /// not disconnect an already captured mode; a different FCU mode must be
+    /// selected to leave it. The orchestrator must call this on the button's
+    /// falling edge (it cannot be inferred from a level latch).
+    pub fn cancel_approach(&mut self) {
+        if self.armed_lateral == LateralMode::Apr {
+            self.armed_lateral = LateralMode::None;
+        }
+        if self.armed_vertical == VerticalMode::Glide {
+            self.armed_vertical = VerticalMode::None;
+        }
     }
 
     /// Select ALT hold (active vertical mode).
@@ -316,6 +354,12 @@ impl Autoflight {
     }
     pub fn armed_vertical_mode(&self) -> VerticalMode {
         self.armed_vertical
+    }
+    /// Read-only snapshot of the APPR/LOC/G-S surrogate for this step.
+    /// Useful for telemetry and for closed-loop capture tests; it never
+    /// mutates the subsystem or the aircraft state.
+    pub fn approach_surrogate(&self, state: &AircraftState) -> ApproachSurrogate {
+        ApproachSurrogate::evaluate(state, &self.route, self.sel_hdg_deg, self.sel_alt_ft)
     }
     pub fn selected_heading_deg(&self) -> f64 {
         self.sel_hdg_deg
@@ -392,13 +436,25 @@ impl Autoflight {
             },
             // LOC/APPR approximation: no ILS deviation exists in `AircraftState`,
             // so the FCU heading acts as the approach course surrogate.
-            LateralMode::Loc => self.sel_hdg_deg,
-            LateralMode::Apr => self.sel_hdg_deg,
+            LateralMode::Loc | LateralMode::Apr => self.sel_hdg_deg,
             LateralMode::None => return 0.0,
         };
-        let heading = match heading_deg(&state.physics.quat) {
-            Some(h) => h,
-            None => return 0.0,
+        // LOC guidance observes the NavState track/heading surrogate; HDG and
+        // NAV deliberately keep using the raw physics attitude.
+        let loc_mode = matches!(mode, LateralMode::Loc | LateralMode::Apr);
+        let heading = if loc_mode
+            && state.nav.ground_speed_kt.is_finite()
+            && state.nav.ground_speed_kt > approach::MIN_TRACK_KT
+            && state.nav.track_deg.is_finite()
+        {
+            state.nav.track_deg
+        } else if loc_mode && state.nav.heading_true_deg.is_finite() {
+            state.nav.heading_true_deg
+        } else {
+            match heading_deg(&state.physics.quat) {
+                Some(h) => h,
+                None => return 0.0,
+            }
         };
         let err_rad = wrap_deg(course_deg - heading) * DEG_TO_RAD;
         let (gain, max_bank) = match mode {
@@ -498,6 +554,9 @@ impl Autoflight {
         let alt_err_ft = self.sel_alt_ft - altitude_ft(state);
         let vs_fpm = vertical_speed_fpm(state);
         let agl = agl_ft(state);
+        // Explicit APPR/LOC/G-S surrogate evaluation. Arming is set only by
+        // FCU setters; capture is decided here from NavState-derived geometry.
+        let approach = self.approach_surrogate(state);
 
         // --- lateral armed -> active ---
         if self.armed_lateral == LateralMode::Nav {
@@ -505,22 +564,19 @@ impl Autoflight {
                 self.active_lateral = LateralMode::Nav;
                 self.armed_lateral = LateralMode::None;
             }
-        } else if matches!(self.armed_lateral, LateralMode::Apr | LateralMode::Loc) {
-            // Approximation: no real localizer deviation is available, so
-            // capture is based on alignment with the selected course.
-            let hdg = heading_deg(&state.physics.quat).unwrap_or(self.sel_hdg_deg);
-            if wrap_deg(self.sel_hdg_deg - hdg).abs() <= LOC_CAPTURE_DEG {
-                self.active_lateral = LateralMode::Loc;
-                self.armed_lateral = LateralMode::None;
-            }
+        } else if matches!(self.armed_lateral, LateralMode::Apr | LateralMode::Loc)
+            && approach.loc_capturable()
+        {
+            // LOC capture uses the documented course surrogate, not an ILS
+            // deviation (none exists in the frozen state contract).
+            self.active_lateral = LateralMode::Loc;
+            self.armed_lateral = LateralMode::None;
         }
 
         // --- vertical armed -> active ---
-        if self.armed_vertical == VerticalMode::Glide && vs_fpm < 0.0 {
-            if alt_err_ft.abs() <= GLIDE_CAPTURE_FT {
-                self.active_vertical = VerticalMode::Glide;
-                self.armed_vertical = VerticalMode::None;
-            }
+        if self.armed_vertical == VerticalMode::Glide && approach.glide_capturable(vs_fpm) {
+            self.active_vertical = VerticalMode::Glide;
+            self.armed_vertical = VerticalMode::None;
         }
 
         // FLARE arms at 50 ft AGL on G/S and activates at 20 ft AGL.

@@ -14,6 +14,17 @@
 //!
 //! Every constant is an ENGINEERING ESTIMATE chosen for numerical stability
 //! and plausible transport-category behaviour. None is verified A320 data.
+//!
+//! Flare/touchdown quality notes (D1 landing-quality refinement):
+//! - the flare is entered from radio altitude with a sink-error pitch
+//!   feed-forward; a modest early entry plus a bounded pitch-rate inner loop
+//!   was measured to give the lowest touchdown sink across 72/78/84 m/s
+//!   approaches with -10/0/+10 kt crosswinds;
+//! - thrust uses a higher trim and a floor so the slow (3 s) engine spool
+//!   cannot collapse when the approach starts slightly fast;
+//! - lateral guidance uses a wind-crab feed-forward, a bounded track loop and
+//!   wings-level aileron hold. The old sideslip term had the wrong sign and
+//!   cancelled the natural weathervane, producing large cross-track drift.
 
 use sim_types::state::A320PhysicsState;
 
@@ -34,24 +45,24 @@ const GLIDE_TAN: f64 = 0.0524077793; // tan(3 deg)
 const GLIDE_KH: f64 = 0.12;          // sink correction per metre of path error, 1/s
 const V_APP_M_S: f64 = 78.0;         // ~152 kt approach speed (~1.25 x Vs in this model)
 
-/* Flare entry at ~45 ft RA, with an increased pitch rate (below) to overcome
- * this model's slow elevator->pitch response without floating down the runway. */
-const FLARE_HEIGHT_M: f64 = 14.0;
-const TD_SINK_TARGET_M_S: f64 = 1.3; // target sink rate at touchdown
-/* Keep a little thrust through most of the flare to preserve airspeed (and
- * therefore lift authority); idle only in the last ~20 ft. */
-const IDLE_RA_M: f64 = 6.0;
+/* Flare entry at ~49 ft RA (slightly earlier than the old 45 ft) combined with
+ * a stronger sink-error pitch feed-forward. This is the combination measured
+ * to soften the touchdown across the approach-speed / crosswind matrix. */
+const FLARE_HEIGHT_M: f64 = 15.0;
+const TD_SINK_TARGET_M_S: f64 = 1.0; // target sink rate at touchdown
+/* Keep thrust through most of the flare to preserve airspeed (and therefore
+ * lift authority); idle only in the last few metres. */
+const IDLE_RA_M: f64 = 5.0;
 
 const APPROACH_PITCH_RAD: f64 = 0.0698132; // 4 deg nose up on the glide path
 const TOUCHDOWN_PITCH_RAD: f64 = 0.0087266; // 0.5 deg, nose gear lowering
-const MAX_PITCH_CMD_RAD: f64 = 0.16;        // ~9 deg
-const PITCH_SINK_GAIN: f64 = 0.035;         // rad per (m/s) of sink excess
-const FLARE_PITCH_GAIN: f64 = 0.040;        // rad of nose-up feed-forward
-const FLARE_MIN_PITCH_RAD: f64 = 0.10;      // ~5.7 deg floor through the flare
+const MAX_PITCH_CMD_RAD: f64 = 0.16;        // ~9.2 deg
+const PITCH_SINK_GAIN: f64 = 0.040;         // rad per (m/s) of sink excess
+const FLARE_PITCH_GAIN: f64 = 0.045;        // rad of nose-up feed-forward
+const FLARE_MIN_PITCH_RAD: f64 = 0.11;      // ~6.3 deg floor through the flare
 
-/* Cascaded pitch-rate loop. The airframe's elevator->pitch response is slow
- * (~2 s to 10 deg), so an outer position loop with integral action oscillates.
- * A bounded pitch-rate demand with a fast inner rate loop is well damped. */
+/* Cascaded pitch-rate loop. The airframe's elevator->pitch response is slow,
+ * so a bounded pitch-rate demand with a fast inner rate loop is well damped. */
 const PITCH_RATE_KP: f64 = 1.0;
 const PITCH_RATE_MAX_RAD_S: f64 = 0.25;
 const ELEVATOR_KQ: f64 = 1.2;
@@ -60,13 +71,15 @@ const ELEVATOR_KQ: f64 = 1.2;
 const ELEVATOR_FLAP_TRIM_RAD: f64 = 0.10;
 const ELEVATOR_LIMIT_RAD: f64 = 0.30;
 
-const THROTTLE_TRIM: f64 = 0.42;
+const THROTTLE_TRIM: f64 = 0.60;
 /* Full flap + gear drag is large in this model: the speed-hold loop needs
  * enough authority to keep Vapp, otherwise the aircraft sinks below the
- * glide path and cannot flare. */
-const THROTTLE_KP: f64 = 0.018;
-const THROTTLE_KI: f64 = 0.005;
+ * glide path and cannot flare. The floor prevents the slow (3 s) engine
+ * spool from collapsing when the approach starts slightly fast. */
+const THROTTLE_KP: f64 = 0.025;
+const THROTTLE_KI: f64 = 0.012;
 const THROTTLE_I_LIMIT: f64 = 0.50;
+const THROTTLE_FLOOR: f64 = 0.35;
 const THROTTLE_MAX: f64 = 1.00;
 
 const BRAKE_TARGET: f64 = 0.92;
@@ -78,26 +91,36 @@ const WHEELBASE_M: f64 = 12.64;
 const NWS_MAX_RAD: f64 = 0.20;       // ~11.5 deg, landing steering limit
 const NWS_YAW_RATE_MAX: f64 = 0.30;  // enough authority against crosswind weathervane
 
-/* Air lateral control: a bounded heading command with explicit wind
- * feed-forward (crab angle), a gently limited yaw-rate demand and sideslip
- * damping. An earlier pure track loop needed a large steady cross-track error
- * to generate any heading; the feed-forward removes that bias. */
-const AIR_KY: f64 = 0.0008;          // heading correction per m of cross-track
-const AIR_PSI_CMD_MAX_RAD: f64 = 0.09;
-const AIR_K_PSI: f64 = 0.50;         // yaw-rate demand per rad heading error
-const AIR_YAW_RATE_MAX: f64 = 0.06;
-const AIR_K_R: f64 = 0.60;           // rudder per rad/s of yaw-rate error
-const AIR_K_BETA: f64 = 0.50;        // sideslip damping
-const AIR_SURFACE_LIMIT_RAD: f64 = 0.15;
+/* Air lateral control: a wind feed-forward crab angle plus a bounded
+ * heading/track loop. The previous sideslip term had the wrong sign: it
+ * cancelled the natural weathervane and let a 10 kt crosswind push the
+ * aircraft more than a runway width off centre before the flare. */
+const AIR_K_TRACK: f64 = 0.003;      // desired ground track per m of cross-track
+const AIR_TRACK_MAX_RAD: f64 = 0.08;
+const AIR_PSI_CMD_MAX_RAD: f64 = 0.12;
+const AIR_K_PSI: f64 = 1.6;          // yaw-rate demand per rad heading error
+const AIR_K_GAMMA: f64 = 0.8;        // yaw-rate demand per rad track error
+const AIR_YAW_RATE_MAX: f64 = 0.12;
+const AIR_K_R: f64 = 1.2;            // rudder per rad/s of yaw-rate error
+/* Sideslip damping: beta is measured in body axes, so a positive beta needs a
+ * positive rudder to turn the nose back into the relative wind. */
+const AIR_K_BETA: f64 = 0.30;
+const AIR_SURFACE_LIMIT_RAD: f64 = 0.25;
+/* Wings-level hold (ailerons). Large beta otherwise rolls the aircraft via
+ * CL_beta, dumping lift and turning a lateral excursion into a hard landing. */
+const AIR_K_PHI: f64 = 1.5;
+const AIR_K_P: f64 = 0.8;
+const AIR_BETA_ROLL_FEEDFORWARD: f64 = 1.25; // ~ -CL_beta / CL_aileron
+const AIR_AILERON_LIMIT_RAD: f64 = 0.30;
 
-const NWS_K_TRACK: f64 = 0.006;      // desired track angle per m of cross-track
-const NWS_TRACK_MAX_RAD: f64 = 0.10;
-const NWS_K_YAW: f64 = 3.0;          // yaw-rate demand per rad of track error
-const NWS_K_PSI: f64 = 1.0;          // heading restoring term
-/* A steady crosswind otherwise leaves a constant cross-track offset: integral
- * action on the error removes that bias. */
-const NWS_KI: f64 = 0.0006;
-const NWS_I_LIMIT: f64 = 400.0;
+const NWS_K_TRACK: f64 = 0.008;      // desired track angle per m of cross-track
+const NWS_TRACK_MAX_RAD: f64 = 0.12;
+const NWS_K_YAW: f64 = 4.0;          // yaw-rate demand per rad of track error
+const NWS_K_PSI: f64 = 1.5;          // heading restoring term
+/* A steady crosswind otherwise leaves a constant cross-track offset: bounded
+ * integral action on the error removes that bias without windup. */
+const NWS_KI: f64 = 0.0015;
+const NWS_I_LIMIT: f64 = 25.0;
 
 const STOP_SPEED_M_S: f64 = 0.4;     // considered stopped below this speed
 const DT_DEFAULT_S: f64 = 1.0 / 120.0;
@@ -179,6 +202,9 @@ pub struct LandingTelemetry {
     pub target_sink_m_s: f64,
     pub eas_m_s: f64,
     pub pitch_deg: f64,
+    pub alpha_rad: f64,
+    pub beta_rad: f64,
+    pub thrust_n: f64,
     pub target_pitch_deg: f64,
     pub x_m: f64,
     pub cross_track_m: f64,
@@ -186,6 +212,10 @@ pub struct LandingTelemetry {
     pub ground_speed_m_s: f64,
     pub contact: i32,
     pub on_ground: bool,
+    /// Commanded elevator / rudder / throttle (telemetry for flare quality).
+    pub elevator_rad: f64,
+    pub rudder_rad: f64,
+    pub throttle: f64,
     pub brake: f64,
     pub steering_rad: f64,
     pub g_load: f64,
@@ -336,6 +366,7 @@ impl LandingGuidance {
         let theta = theta_deg.to_radians();
         let psi = psi_deg.to_radians();
 
+        let (roll_deg, _, _) = euler_deg(&s.quat);
         let (pitch_cmd, target_sink, flare_fraction) = if on_ground {
             (TOUCHDOWN_PITCH_RAD, 0.0, 1.0)
         } else {
@@ -376,14 +407,14 @@ impl LandingGuidance {
             0.0
         } else {
             clamp(THROTTLE_TRIM + THROTTLE_KP * speed_error
-                  + self.throttle_integral, 0.0, THROTTLE_MAX)
+                  + self.throttle_integral, THROTTLE_FLOOR, THROTTLE_MAX)
         };
 
-        // Lateral guidance. In the air, a gentle rudder-only heading command
-        // nulls cross-track error and wind drift. On the ground, nosewheel
-        // steering (routed through hydraulics) holds the centreline. Steering
-        // is derived from a bounded desired YAW RATE, not a large angle, so a
-        // high-speed rollout cannot be over-steered into a sharp turn.
+        // Lateral guidance. In the air, a crab/track loop with rudder plus a
+        // wings-level aileron hold nulls cross-track error and wind drift.
+        // On the ground, nosewheel steering (routed through hydraulics) holds
+        // the centreline. Steering is derived from a bounded desired YAW RATE,
+        // not a large angle, so a high-speed rollout cannot be over-steered.
         let (rudder, steering) = if on_ground {
             // Ground track phi = atan2(v_north_east, v_north): wind is already
             // included, so nulling track error also holds the centreline.
@@ -400,20 +431,39 @@ impl LandingGuidance {
                 -NWS_MAX_RAD, NWS_MAX_RAD);
             (0.0, steer)
         } else {
-            // Crab into the wind: V*sin(psi) + W_east ~= desired lateral speed.
-            let psi_cmd = clamp(-AIR_KY * s.position_ned[1]
-                    - s.wind_ned[1] / vx,
+            // Desired ground track from cross-track error, then the crab angle
+            // that cancels wind drift: psi = track_des - asin(W_e / V).
+            let track = s.velocity_ned[1].atan2(vx);
+            let track_des = clamp(-AIR_K_TRACK * s.position_ned[1],
+                -AIR_TRACK_MAX_RAD, AIR_TRACK_MAX_RAD);
+            let wind_crab = (s.wind_ned[1] / speed.max(20.0))
+                .clamp(-0.4, 0.4).asin();
+            let psi_cmd = clamp(track_des - wind_crab,
                 -AIR_PSI_CMD_MAX_RAD, AIR_PSI_CMD_MAX_RAD);
             let psi_err = wrap_pi(psi_cmd - psi);
             let r_cmd = clamp(
-                AIR_K_PSI * psi_err - 0.30 * s.pqr[2],
+                AIR_K_PSI * psi_err + AIR_K_GAMMA * wrap_pi(track_des - track)
+                    - 0.30 * s.pqr[2],
                 -AIR_YAW_RATE_MAX, AIR_YAW_RATE_MAX);
+            /* beta is the air-relative sideslip. A negative beta means the
+             * nose is right of the relative wind, so a negative rudder turns
+             * it INTO the wind. The old code used the opposite sign, opposing
+             * the natural weathervane and causing large downwind drift. */
             let rud = clamp(
-                AIR_K_R * (r_cmd - s.pqr[2]) - AIR_K_BETA * s.beta_rad,
+                AIR_K_R * (r_cmd - s.pqr[2]) + AIR_K_BETA * s.beta_rad,
                 -AIR_SURFACE_LIMIT_RAD, AIR_SURFACE_LIMIT_RAD);
             (rud, 0.0)
         };
-        let aileron = 0.0; // bank control is not used in this demonstrator
+        /* Keep the wings level in the air: a sideslip excursion creates a
+         * CL_beta rolling moment which, if unchecked, loses lift and converts
+         * a lateral correction into a sink-rate spike before touchdown. */
+        let aileron = if on_ground {
+            0.0
+        } else {
+            clamp(AIR_K_PHI * roll_deg.to_radians() + AIR_K_P * s.pqr[0]
+                    - AIR_BETA_ROLL_FEEDFORWARD * s.beta_rad,
+                -AIR_AILERON_LIMIT_RAD, AIR_AILERON_LIMIT_RAD)
+        };
 
         // Brake ramp after touchdown; hydraulics applies anti-skid modulation.
         let brake = if on_ground {
@@ -555,6 +605,9 @@ impl LandingGuidance {
             target_sink_m_s: cmd.target_sink_m_s,
             eas_m_s: s.eas_m_s,
             pitch_deg,
+            alpha_rad: s.alpha_rad,
+            beta_rad: s.beta_rad,
+            thrust_n: s.thrust_n[0] + s.thrust_n[1],
             target_pitch_deg: cmd.target_pitch_rad.to_degrees(),
             x_m: s.position_ned[0],
             cross_track_m: cross_track,
@@ -562,6 +615,9 @@ impl LandingGuidance {
             ground_speed_m_s: speed,
             contact: s.contact,
             on_ground,
+            elevator_rad: cmd.elevator_rad,
+            rudder_rad: cmd.rudder_rad,
+            throttle: cmd.throttle,
             brake: cmd.brake,
             steering_rad: cmd.steering_rad,
             g_load: s.g_load,

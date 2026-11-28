@@ -26,6 +26,14 @@ id, so an alert has the same traceability as a numeric reading. No ECAM
 reading currently needs a fallback: the instruments layer records caveats
 about warning-bit conventions as notes, not as substituted values.
 
+## Texture backend
+
+`EcamView::new().render(&InstrumentData) -> DisplayList` is the stable handle
+required by `PHASE4_INTERFACES.md`; the free `render_ecam` / `render_ecam_data`
+functions remain unchanged. `cockpit::raster::Rasterizer::render_ecam` maps the
+same list to an RGBA8 texture, and `render_ecam_texture(state, w, h)` is the
+one-shot equivalent. See `src/raster/README.md` for fidelity limits.
+
 ## Tests
 
 `cargo test -p cockpit` runs the ECAM suite: all fixed readings present and

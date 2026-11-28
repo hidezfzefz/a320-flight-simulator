@@ -6,9 +6,12 @@
 //! the device layer in [`keyboard`], [`mouse`], [`joystick`] and [`device_input`].
 //! It maps caller-supplied (or real winit/gilrs) raw axes, buttons and keys into
 //! an abstract [`ControlState`], and turns state/control transitions into
-//! [`SoundEvent`]s that a mixer consumes. The only mixer implementation here is
+//! [`SoundEvent`]s that a mixer consumes. The always-available mixer is
 //! [`NullAudio`], which records events in memory for tests and headless runs.
-//! See `README.md` for the fidelity statement.
+//! With the `audio` feature enabled, `CpalMixer` renders synthesised engine,
+//! wind, alert and click sounds through a real cpal 0.16 output stream, driven
+//! by the deterministic, asset-free [`synth::Synth`]. See `README.md` for the
+//! fidelity statement and for what has actually been verified on hardware.
 //!
 //! Real user input always exits through `cockpit::CockpitAction`:
 //!
@@ -26,13 +29,21 @@
 
 pub mod audio;
 pub mod config;
+#[cfg(feature = "audio")]
+pub mod cpal_audio;
 pub mod input;
 pub mod joystick;
 pub mod keyboard;
 pub mod mouse;
+pub mod synth;
 mod json;
 
 pub use audio::{AudioEventQueue, AudioMixer, AudioSystem, NullAudio, SoundEvent};
+#[cfg(feature = "audio")]
+pub use cpal_audio::{
+    list_output_devices, AudioInitError, CpalHandle, CpalMixer,
+};
+pub use synth::{Cue, Synth, SynthSnapshot};
 pub use device_input::InputHub;
 pub use input::{
     calibrate_axis, calibrate_throttle, deadzone, exponential, Action, AxisCalibration,

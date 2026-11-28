@@ -29,6 +29,7 @@ ui = { path = "../ui" }
 [features]
 default = []
 gpu = ["rendering/gpu", "dep:winit"]
+audio = ["input-audio/audio"]
 
 [dependencies.winit]
 version = "0.30"

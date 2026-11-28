@@ -11,6 +11,11 @@ Owner: AGENT 20. See `docs/architecture/INTERFACES.md` for the frozen contract.
   the full launch flow — main menu → **A320-only** aircraft selection →
   airport/runway selection → weather/time/start-mode → cockpit → pause/debrief.
   `launch_default()` runs the whole flow with conservative defaults.
+- `AppFlow` (`ui::AppFlow`, also re-exported at the crate root): the stable B2
+  entry point required by `docs/architecture/PHASE4_INTERFACES.md`. It owns a
+  `UiState`, exposes `navigate(Screen)` and `setup() -> &FlightSetup`, and adds
+  `validated_setup()` / `into_setup()` which return an owned, catalogue-checked
+  `FlightSetup` — the result the principal hands to `Simulator::configure`.
 - `aircraft`: a one-entry catalogue with an explicit "Airbus A320 (CFM56-5B)"
   label. Every other aircraft name is rejected; no other airframe is
   selectable.
@@ -74,6 +79,35 @@ The guided flow adds stricter, opt-in checks without changing `navigate()`:
 
 Every rejected step leaves `UiState` byte-for-byte unchanged.
 
+## Hand-off to `Simulator::configure` (integration)
+
+The GUI owns no copy of the setup: it drives `AppFlow` and takes the validated
+result at the end. This crate cannot depend on `a320-sim`, so the principal
+wires the last line in `rust/app/src/main.rs` / `rust/app/src/gui.rs`:
+
+```rust
+let mut flow = ui::AppFlow::new();
+flow.navigate(ui::Screen::AircraftSelection)?;
+flow.select_a320()?;
+flow.navigate(ui::Screen::FlightSetup)?;
+flow.select_airport("KSFO")?;
+flow.select_runway("28R")?;
+flow.configure_weather(ui::WeatherPreset::Clear)?;
+flow.configure_time(ui::TimeOfDay::Day)?;
+flow.configure_start_mode(ui::StartMode::ColdAndDark)?;
+flow.enter_cockpit()?;                 // screen == Simulation
+
+let setup = flow.validated_setup()?;   // owned ui::FlightSetup, fully validated
+sim.configure(setup)?;                 // or: gui::run(setup)?
+```
+
+`validated_setup()` re-checks the A320 selection, every `FlightSetup` field and
+the airport/runway catalogue membership, so a half-built form can never reach
+the simulator. `setup()` remains available for read-only previews. Pause and
+debrief are ordinary flow states (`pause()`, `resume()`, `debrief()`,
+`exit_to_menu()`, `restart_flight()`); the simulator is paused/resumed by the
+principal when those transitions occur — this crate only reports the state.
+
 ## Explicit approximations and limitations
 
 - `FlightSetup` ICAO and runway validation checks **format only** (four ASCII
@@ -103,11 +137,12 @@ Every rejected step leaves `UiState` byte-for-byte unchanged.
 
 ## Tests
 
-`cargo test -p ui` — 40 tests: the full transition matrix, history, validation
+`cargo test -p ui` — 47 tests: the full transition matrix, history, validation
 (bad ICAO/runway/speed), defaults, JSON round trips, menu labels and
-determinism, the read-only `Subsystem::update`, plus the new A320-only
-selection, airport/runway catalogue validation, guided-flow gates,
-condition recording and pause/debrief/restart coverage.
+determinism, the read-only `Subsystem::update`, A320-only selection,
+airport/runway catalogue validation, guided-flow gates, condition recording,
+pause/debrief/restart coverage, and the public-API `AppFlow` menu-to-flight /
+configure hand-off tests (`rust/ui/tests/app_flow.rs`).
 
 ## Ownership
 

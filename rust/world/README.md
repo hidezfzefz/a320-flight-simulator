@@ -17,11 +17,15 @@ and has no dependencies beyond `sim-types`.
   plus smooth procedural low hills outside a configurable radius
   (`src/terrain.rs`). This is **not real terrain data**.
 - Produces data-only LOD patch lists for a camera (`src/lod.rs`); no rendering.
-- Parses the render-ready KSFO visual dataset (`src/visual/`, D2): runway
-  geometry/markings, taxiway centrelines, aprons, buildings, lighting and
+- Parses the render-ready KSFO and EGLL visual datasets (`src/visual/`, D2):
+  runway geometry/markings, taxiway centrelines, aprons, buildings, lighting and
   terrain patches, every entity carrying an explicit provenance label. This
   is data only; the renderer consumes it. See `src/visual/README.md` and
   `data/airports/PROVENANCE_VISUAL.md`.
+- Selects LOD patches for **multiple airports** (`src/lod.rs`,
+  `AirportLodIndex`): each airport keeps its own geodetic origin, only airports
+  within `MAX_LOCAL_LOD_RANGE_M` of the camera are considered, and patch ids
+  are ICAO-prefixed so results can be merged without collisions.
 - Implements `sim_types::Subsystem`; `update()` writes exactly one state field:
   `state.physics.ground_elevation_m`.
 - Controls: `set_airport(icao)`, `select_runway(id)`.
@@ -40,6 +44,16 @@ let a: Option<RunwayAlignment> = world.runway_alignment();
 let elev = world.elevation_at(37.62, -122.38);
 let patches: Vec<TerrainPatch> = world.world_for_camera(&[0.0, 0.0, 0.0], 3000.0);
 world.update(&mut state, &env)?;           // writes state.physics.ground_elevation_m
+
+// Second licensed airport (EGLL) and its visual dataset:
+world.set_airport("EGLL")?;
+let visual = world.visual()?;              // world::visual::AirportVisual
+assert_eq!(visual.airport_icao, "EGLL");
+
+// Multi-airport LOD: geodetic camera, ICAO-prefixed patch ids.
+let index = world::AirportLodIndex::from_builtin()?;
+let selections = index.select(51.470748, -0.459909, 3000.0); // EGLL only
+// selections[0].origin is the NED reference for selections[0].terrain_patches
 ```
 
 `RunwayAlignment::origin_*` and `heading_true_deg` are the recommended seed for
@@ -90,8 +104,21 @@ may ignore it.
 
 `../data/airports/ksfo.json` — San Francisco International Airport, four
 runways (10L/28R, 10R/28L, 1L/19R, 1R/19L) and a small four-taxiway network.
-Source, licence (Unlicense / public domain) and classification are in
-`../data/airports/PROVENANCE.md`.
+
+`../data/airports/egll.json` — London Heathrow Airport, two runways
+(09L/27R, 09R/27L) and a five-taxiway network. Both datasets transcribe the
+public-domain OurAirports rows exactly (unit-converted); taxiways are estimated
+and terrain is procedural. Source, licence (Unlicense / public domain) and
+field-by-field classification are in `../data/airports/PROVENANCE.md`.
+`../data/airports/generate_egll_visual.py` deterministically rebuilds the EGLL
+visual dataset from `egll.json` (Python stdlib, no RNG/clock/network).
+
+Visual datasets: `ksfo_visual.json` and `egll_visual.json`. Their licences and
+the exact verified / estimated / procedural split are in
+`../data/airports/PROVENANCE_VISUAL.md`; only published runway thresholds,
+widths, headings and displacements are *verified* (not survey-grade).
+Taxiways, aprons and buildings are *estimated*; markings, lighting and terrain
+patches are *procedural*.
 
 `../assets/airports/` — reserved for future binary assets; v1 is entirely
 procedural, so no binary assets are required.
@@ -107,7 +134,9 @@ or any field owned by another subsystem.
 ## Tests
 
 `cargo test -p world` covers: embedded dataset parsing + schema_version
-validation, runway headings in [0, 360), threshold elevation vs published
-within tolerance, terrain continuity at the platform boundary, LOD patch
-expectations, deterministic repeats (including `update()`), control methods,
-and ground-elevation write-through.
+validation (both airports), runway headings in [0, 360), threshold elevation
+vs published within tolerance, terrain continuity at the platform boundary,
+LOD patch expectations, deterministic repeats (including `update()`), control
+methods, ground-elevation write-through, switching between KSFO and EGLL,
+multi-airport LOD locality/prefixing, visual dataset validity, geometry
+cross-checks against the verified thresholds and pinned fingerprints.

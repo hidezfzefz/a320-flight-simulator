@@ -23,6 +23,8 @@ fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
 
 fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
 
+fn add(a: [f32; 3], b: [f32; 3]) -> [f32; 3] { [a[0] + b[0], a[1] + b[1], a[2] + b[2]] }
+
 fn dot(a: [f32; 3], b: [f32; 3]) -> f32 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
 
 fn unit(v: [f32; 3]) -> [f32; 3] {
@@ -51,6 +53,59 @@ pub fn quad_oriented(
     let i2 = mesh.vertex(Vertex::colored(p2, face_normal, uvs[2], color));
     let i3 = mesh.vertex(Vertex::colored(p3, face_normal, uvs[3], color));
     mesh.quad(i0, i1, i2, i3);
+}
+
+/// Append a flat panel with an explicit UV rectangle.
+///
+/// `center` is the panel centre; `half_right` / `half_up` are the in-plane
+/// half-extent vectors (not necessarily unit length). `uv_rect` is
+/// `[u0, v0, u1, v1]` in texture space, so a panel can address a sub-rectangle
+/// of an atlas or a whole screen texture. Winding is flipped when needed so
+/// the emitted face normal agrees with `expected`.
+///
+/// This is the primitive used for cockpit screen quads, panel labels and
+/// windshield panes; it produces 4 vertices / 2 non-degenerate triangles.
+pub fn panel_into(
+    mesh: &mut Mesh,
+    center: [f32; 3],
+    half_right: [f32; 3],
+    half_up: [f32; 3],
+    expected: [f32; 3],
+    uv_rect: [f32; 4],
+    color: [f32; 4],
+) {
+    let p0 = sub(sub(center, half_right), half_up);
+    let p1 = sub(add(center, half_right), half_up);
+    let p2 = add(add(center, half_right), half_up);
+    let p3 = add(sub(center, half_right), half_up);
+    let [u0, v0, u1, v1] = uv_rect;
+    let n = cross(sub(p1, p0), sub(p2, p0));
+    let (a, b, c, d, uvs) = if dot(n, expected) >= 0.0 {
+        (p0, p1, p2, p3, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]])
+    } else {
+        (p3, p2, p1, p0, [[u0, v1], [u1, v1], [u1, v0], [u0, v0]])
+    };
+    let face_normal = unit(cross(sub(b, a), sub(c, a)));
+    let i0 = mesh.vertex(Vertex::colored(a, face_normal, uvs[0], color));
+    let i1 = mesh.vertex(Vertex::colored(b, face_normal, uvs[1], color));
+    let i2 = mesh.vertex(Vertex::colored(c, face_normal, uvs[2], color));
+    let i3 = mesh.vertex(Vertex::colored(d, face_normal, uvs[3], color));
+    mesh.quad(i0, i1, i2, i3);
+}
+
+/// Standalone one-panel mesh (see [`panel_into`]).
+pub fn panel_mesh(
+    name: impl Into<String>,
+    center: [f32; 3],
+    half_right: [f32; 3],
+    half_up: [f32; 3],
+    expected: [f32; 3],
+    uv_rect: [f32; 4],
+    color: [f32; 4],
+) -> Mesh {
+    let mut m = Mesh::new(name);
+    panel_into(&mut m, center, half_right, half_up, expected, uv_rect, color);
+    m
 }
 
 /// Push a triangle whose winding is flipped if needed to face `expected`.
@@ -331,6 +386,32 @@ mod tests {
             let report = validate_mesh(&m, 1e-4);
             assert!(report.issues.is_empty(), "r0={r0} r1={r1}: {:?}", report.issues);
         }
+    }
+
+    #[test]
+    fn panel_into_honours_face_direction_uv_rect_and_winding() {
+        // Panel facing -X (toward a pilot sitting at smaller x).
+        let m = panel_mesh("screen", [1.0, 0.0, 0.0], [0.0, 0.25, 0.0],
+            [0.0, 0.0, -0.2], [-1.0, 0.0, 0.0], [0.25, 0.5, 0.75, 1.0], [1.0; 4]);
+        let report = validate_mesh(&m, 1e-4);
+        assert!(report.is_valid(), "{:?}", report.issues);
+        assert_eq!((report.vertices, report.triangles), (4, 2));
+        assert!(m.vertices.iter().all(|v| v.normal[0] <= -0.999));
+        let u_min = m.vertices.iter().map(|v| v.uv[0]).fold(f32::INFINITY, f32::min);
+        let u_max = m.vertices.iter().map(|v| v.uv[0]).fold(f32::NEG_INFINITY, f32::max);
+        let v_min = m.vertices.iter().map(|v| v.uv[1]).fold(f32::INFINITY, f32::min);
+        let v_max = m.vertices.iter().map(|v| v.uv[1]).fold(f32::NEG_INFINITY, f32::max);
+        assert!((u_min - 0.25).abs() < 1e-6 && (u_max - 0.75).abs() < 1e-6);
+        assert!((v_min - 0.5).abs() < 1e-6 && (v_max - 1.0).abs() < 1e-6);
+        // Requesting the opposite facing direction must flip the winding, not
+        // change the geometry or the UV rectangle.
+        let flipped = panel_mesh("screen", [1.0, 0.0, 0.0], [0.0, 0.25, 0.0],
+            [0.0, 0.0, -0.2], [1.0, 0.0, 0.0], [0.25, 0.5, 0.75, 1.0], [1.0; 4]);
+        assert!(flipped.vertices.iter().all(|v| v.normal[0] >= 0.999));
+        assert!(validate_mesh(&flipped, 1e-4).is_valid());
+        assert_eq!(flipped.indices, vec![0, 1, 2, 0, 2, 3]);
+        assert_eq!(flipped.vertices[0].position, m.vertices[3].position);
+        assert_eq!(flipped.vertices[0].uv, [0.25, 1.0]);
     }
 
     #[test]

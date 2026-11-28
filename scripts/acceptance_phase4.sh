@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Phase 4 acceptance gates A-E and G -- TEAM E / ROLE 1.
+# Phase 4 acceptance gates A-E, G and H -- TEAM E / ROLE 1.
 #
 # Runs the real thing and reports REAL results. It does not turn a skipped
 # test into a pass: Gate D's GPU window proof is only executed when an
@@ -174,6 +174,40 @@ fi
 run_recorded gate_e "cockpit / systems / renderer agree on shared state" \
     cargo test -p a320-sim --test gates_e_state_agreement -- --nocapture
 
+# Gate H (new wave): the Rust test binary always runs; its telemetry artifacts
+# decide which areas are real passes and which have not landed yet. An IGNORED
+# area is never reported as a pass.
+run_recorded gate_h_tests "Gate H new-wave tests (audio events, UI flow, cockpit raster probe, second airport)" \
+    cargo test -p a320-sim --test gates_h_new_wave -- --nocapture
+
+log ""
+log "=== Gate H: new-wave decision (artifact-based) ==="
+H_DECISION="IGNORED"
+H_REASONS=""
+if grep -q '^RESULT gate_h_tests: FAIL' "$SUMMARY"; then
+    H_DECISION="FAILED"
+else
+    for area in audio_events ui_flow cockpit_raster second_airport; do
+        artifact="$ARTIFACTS/gate_h_$area.txt"
+        if [[ ! -f "$artifact" ]]; then
+            H_REASONS="$H_REASONS $area:no-artifact"
+        elif grep -q '^STATUS: IGNORED' "$artifact"; then
+            reason=$(grep '^REASON:' "$artifact" | head -1 | sed 's/^REASON: //')
+            H_REASONS="$H_REASONS $area:$reason"
+        elif ! grep -q '^STATUS: PASS' "$artifact"; then
+            H_REASONS="$H_REASONS $area:unrecognised-status"
+        fi
+    done
+    if [[ -n "$H_REASONS" ]]; then
+        H_DECISION="IGNORED"
+        log "RESULT gate_h: IGNORED -- reasons:$H_REASONS"
+    else
+        H_DECISION="PASSED"
+        log "RESULT gate_h: PASSED (audio events, UI flow, cockpit raster, second airport all verified)"
+    fi
+fi
+log "Gate H: $H_DECISION"
+
 # ---------------------------------------------------------------------------
 log ""
 log "=== Ignored tests (with reasons from source) ==="
@@ -184,6 +218,7 @@ log "=== Totals ==="
 log "Rust/CTest test outcomes counted across all recorded runs: $PASS_TOTAL passed / $FAIL_TOTAL failed / $IGNORED_TOTAL ignored (ignored counted here only where a harness reported them)."
 log "Gate command failures: $GATE_FAILURES"
 log "Gate D window: $WINDOW_DECISION"
+log "Gate H new wave: $H_DECISION"
 if [[ $GATE_FAILURES -eq 0 && $FAIL_TOTAL -eq 0 ]]; then
     log "PHASE 4 ACCEPTANCE: PASS"
 else

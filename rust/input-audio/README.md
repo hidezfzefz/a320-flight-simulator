@@ -13,11 +13,14 @@ This crate has **two distinct halves**:
    OS events into `cockpit::CockpitAction` values. **No winit window is created
    by this crate** — the application owns the event loop and forwards
    `WindowEvent`s to `InputHub::handle_winit_event`.
-2. **Deterministic mapping + audio architecture (existing).** `InputMapper`
-   maps raw axes/buttons/keys to `ControlState`. Audio has **no playback**:
-   there are no sound files, samples, decoder or OS audio device. `NullAudio`
-   records `SoundEvent`s in memory; that is all. Any claim of audible sound
-   from this crate would be false.
+2. **Deterministic mapping + audio (existing core, new optional backend).**
+   `InputMapper` maps raw axes/buttons/keys to `ControlState`. By default audio
+   has **no playback**: no sound files, samples or decoder, and `NullAudio`
+   records `SoundEvent`s in memory. With the `audio` feature, `CpalMixer` opens
+   a real cpal 0.16 output stream and `synth::Synth` synthesises engine tone,
+   wind, warning/caution and click cues analytically — still no samples,
+   decoder or rodio. These are recognisable cockpit-style cues, **not**
+   recorded or certified A320 sounds.
 
 `InputHub` never writes `AircraftState` or physics state. Its only output is
 `Vec<CockpitAction>`, plus read-only input-side latches (flap detent,
@@ -60,6 +63,19 @@ verifies that `Cockpit::apply_action` updates `CockpitControls` and leaves
   Also re-exported as `input_audio::InputHub`.
 - Existing `InputMapper`, `ControlState`, audio pipeline and `InputAudio`
   facade are unchanged and still pass their original tests.
+- `synth::Synth`: deterministic, asset-free mono synthesis (std only, always
+  compiled). `play`/`stop` implement engine/wind continuous voices and
+  engine-start, warning, caution, gear, click, stall and overspeed one-shots;
+  `update_from_state` reads engine N1/running and airborne wind speed.
+  `CpalHandle` is a cloneable read/write control side for the live stream.
+- `cpal_audio` (feature `audio`): `CpalMixer` opens cpal's default (or named)
+  output device, matches the device's sample format, and copies `Synth` frames
+  into the callback. `AudioSystem::with_cpal()` returns `(AudioSystem, handle)`.
+  The callback uses `try_lock`: a busy control thread yields silence, never a
+  device stall. `NullAudio` stays the default and is unchanged.
+- `tests/calibration_regression.rs` guards save/load of deadzone, asymmetric
+  min/center/max, reversal, curve and unipolar throttle calibration: the saved
+  JSON must replay to identical `CockpitAction`s.
 
 ## Default layout
 
@@ -124,8 +140,10 @@ on the negative side so their signed contributions add instead of cancelling.
 ## Dependencies added
 
 `cockpit` (path), `serde` + `serde_json` (saved config), `winit 0.30.13`
-(keyboard/mouse) and `gilrs 0.11.2` (gamepad discovery/polling). All versions
-were already present in the local Cargo cache.
+(keyboard/mouse) and `gilrs 0.11.2` (gamepad discovery/polling) are always
+present. `cpal 0.16.0` is **optional**, enabled only by `--features audio`;
+default builds neither compile nor link it. All versions were already present
+in the local Cargo cache; no rodio and no audio samples are used.
 
 ## Hardware verification
 
@@ -137,10 +155,28 @@ were already present in the local Cargo cache.
   --nocapture`); **0 gamepads were found**, so no physical joystick, keyboard
   or mouse was exercised. No winit window was opened by this crate. Integration
   with a real window/event loop remains with the principal.
+- **Audio hardware (this host):** the ignored probe
+  `cargo test -p input-audio --features audio --test cpal_audio -- --ignored
+  --nocapture` discovered cpal outputs `["default", "pulse"]`, opened `default`
+  at 44 100 Hz / 2 channels; its callback rendered from ~5.5e5 to ~6.0e5
+  samples in two runs and the engine/wind voices reached full level. That
+  verifies a real cpal stream and callback ran here; it does **not** prove
+  physical speakers produced audible sound (the device is a software/Pulse
+  target, and ALSA logged enumeration warnings plus underrun recoveries).
+  Other hosts must re-run the probe; the default build never opens a device.
 
 ## Tests
 
-`cargo test -p input-audio` — 31 unit tests + 16 public-API tests (1 ignored
-hardware probe). Covers deterministic mapping, deadzone/reversal/calibration,
-JSON round trip and file I/O, simulated key/mouse/joystick sequences, and the
-`CockpitAction` → `CockpitControls` hand-off.
+- `cargo test -p input-audio` — default, dependency-free build: synthesis unit
+  tests, calibration save/load regressions, public-API tests (1 ignored
+  gamepad probe).
+- `cargo test -p input-audio --features audio` — additionally compiles the
+  cpal backend; the only extra test is an ignored hardware probe.
+- `cargo build --workspace` / `cargo test --workspace` stay green with default
+  features; `cargo build --workspace --features input-audio/audio` checks the
+  real backend across the workspace.
+
+Covers deterministic mapping, deadzone/reversal/calibration save-load replay,
+JSON round trip and file I/O, simulated key/mouse/joystick sequences, the
+`CockpitAction` → `CockpitControls` hand-off, and sample-level synthesis for
+every `SoundEvent`.

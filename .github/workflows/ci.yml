@@ -13,10 +13,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Build workspace
+      - name: Install GPU feature build dependencies
+        run: sudo apt-get update && sudo apt-get install -y libwayland-dev libxkbcommon-dev
+      - name: Build workspace (default features)
         run: cargo build --workspace
-      - name: Test workspace
+      - name: Test workspace (default features)
         run: cargo test --workspace
+      - name: Build GPU feature
+        run: cargo build --workspace --features gpu
+      # CI runners are headless: the bounded window self-test is exercised by
+      # scripts/acceptance_phase4.sh on a real display, not here. The integrated
+      # GPU profile needs a second winit event loop in the same process, which
+      # winit/X11 forbids on Linux. Both skips are explicit, never silent passes.
+      - name: Test workspace (gpu feature, headless-safe)
+        run: cargo test --workspace --features gpu -- --skip gate_d_gpu_bounded_window_presents_frames --skip integrated_gpu_simulation_full_profile
+      - name: Gate H new-wave tests
+        run: cargo test -p a320-sim --test gates_h_new_wave -- --nocapture
 
   cpp:
     name: C++ native tests (CTest)

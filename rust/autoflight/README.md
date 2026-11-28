@@ -36,7 +36,13 @@ decode them for instruments. `Autoflight::fma()` returns e.g. `NAV ALT*`.
 
 Explicit armed → active transitions implemented:
 
-- `APPR` selection arms `LOC` + `G/S`; each captures separately.
+- `FcuButton::Approach` → `select_approach()` arms `APPR` (LOC) laterally and
+  `G/S` vertically. Captures are **independent**: each mode moves from armed
+  to active in `update_modes` on a later step. Selectors are idempotent while
+  the cockpit latch is on, so a captured mode is not silently re-armed.
+- `FcuButton::Loc` → `select_loc()` arms LOC **only** (no G/S). The setter is
+  exposed here; the app's FCU forwarding does not yet include the LOC button
+  (see integration needs in the final report).
 - `NAV` arms on selection and activates once a valid active waypoint exists.
 - `V/S` climbing/descending toward the FCU altitude triggers `ALT*` when the
   aircraft will cross the target within a 6 s look-ahead (min 30 ft), then
@@ -44,6 +50,29 @@ Explicit armed → active transitions implemented:
 - `FLARE` arms at 50 ft AGL on `G/S` and activates at 20 ft AGL.
 
 `HDG` and `ALT` select directly to active (no arming delay), as on the FCU.
+`ApproachSurrogate::evaluate()` (see `src/approach.rs`) is a read-only helper
+that exposes the exact capture inputs for telemetry and tests; it never writes
+state.
+
+## APPR / LOC / G-S capture surrogate (no ILS state exists)
+
+`sim_types::NavState` has no localizer/glideslope deviation, and
+`AircraftState` has no ILS receiver or radio altimeter. The capture path uses
+these explicitly documented, simulator-only surrogates:
+
+| Quantity | Surrogate | Constants |
+|---|---|---|
+| LOC course | FCU selected heading; error measured against `nav.track_deg` when moving (>30 kt), else `nav.heading_true_deg`, else quaternion heading | capture ≤ 15° |
+| G/S geometry (preferred) | Active FMS waypoint = threshold surrogate. `nav.latitude_deg/longitude_deg` give range; altitude minus `physics.ground_elevation_m` gives AGL height; path angle = `atan(height / (range × 6076.1155 ft/NM))` compared with 3° | range 0.5–15 NM, bearing within 45°, path within ±2° of 3°, descending |
+| G/S fallback (no route leg) | Descending within 1500 ft of the FCU selected altitude | ≤ 1500 ft |
+
+This is **not** an ILS approach: there is no deviation needle, no intercept
+geometry, no localizer width, no glideslope capture from below/above logic and
+no autoland. When G/S is active, vertical guidance keeps the documented
+3° ground-speed feed-forward; the geometry surrogate is used for
+arming/capture and telemetry, not as a deviation correction. LOC guidance uses
+the same course surrogate with the existing `K_BANK_LOC` gain and 20° bank
+limit.
 
 ## Guidance and gains
 
@@ -75,11 +104,17 @@ offsets, no approach procedures.
 1. **No proprietary Airbus guidance laws.** Gains and capture logic are
    hand-tuned for this simulator and are not FMA-certified behaviour.
 2. **No ILS receiver state** in `AircraftState`: LOC captures on course
-   alignment with the FCU heading surrogate; `G/S` uses a fixed 3° path with a
-   ground-speed feed-forward. No real deviation, no glideslope intercept
-   geometry and no autoland/roll-out.
+   alignment with the FCU heading/NavState track surrogate; `G/S` captures on
+   the documented route-geometry surrogate (or FCU-altitude fallback when no
+   route is loaded) and uses a fixed 3° path with a ground-speed feed-forward.
+   No real deviation, no glideslope intercept geometry and no autoland/roll-out.
 3. **No radio altimeter** field: flare uses altitude minus
-   `physics.ground_elevation_m` as AGL.
+   `physics.ground_elevation_m` as AGL. The threshold elevation is therefore
+   also a surrogate, not an ILS/radio-altimeter datum.
+3a. The route surrogate needs an active waypoint supplied through
+   `set_route()` *and* `NavState::active_waypoint/route_len` from navigation.
+   The current integrated app does not load one, so in-app APPR uses the FCU
+   altitude fallback. The closed-loop tests load the route explicitly.
 4. **Thrust model is linear** in speed error; no N1 limiting, thrust
    derating/FLEX/TOGA scheduling, wind shear or gust protection.
 5. **Elevator->vertical-speed plant** is not modelled here; the FBW/control
@@ -95,4 +130,20 @@ offsets, no approach procedures.
 then ALT hold with monotone altitude, HDG roll sign/magnitude/clamping,
 overshoot-free closed-loop heading and altitude convergence, A/THR response and
 limits, setter validation, FMA string/mode-code agreement, NAV bearing tracking
-and bit-for-bit deterministic repeatability.
+and bit-for-bit deterministic repeatability. New coverage:
+
+- `src/approach.rs` unit tests: geometric 3° path capture, rejection when far
+  from the path or pointing away from the threshold, and the FCU-altitude
+  fallback when no route leg is active.
+- `tests/approach_fbw_loop.rs`: **closed-loop** arm→capture tests through the
+  real `fbw::FlyByWire` command path and the C++ `sim_core::PhysicsDriver`.
+  Inputs enter as `CockpitAction` → `CockpitControls` → autoflight setters; the
+  AP's target attitudes are converted to FBW rate-demand sticks by the
+  disclosed `attitude_to_fbw_stick` adapter (same constants as the app). There
+  are **no direct physics writes in the loop** — only FBW surface writes and
+  the physics integrator. Tests assert arming, LOC/G/S capture order through
+  FLARE, finite/bounded flight, LOC-only arm never capturing G/S, and the
+  no-route fallback.
+
+The AP is still **experimental**: these tests demonstrate capture and bounded
+flight in this simulator, not a certified approach or a successful landing.

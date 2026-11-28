@@ -27,7 +27,10 @@
 //!
 //! `run_gui` uses the built-in demonstrator source. To render a live simulation,
 //! implement [`FrameSource`] over an owned snapshot adapter and call
-//! [`run_gui_with`] with an optional role-2 scene hook.
+//! [`run_gui_with`] with an optional role-2 scene hook, or
+//! [`run_gui_with_parts`] with A2's CPU-side [`SceneParts`] (cockpit interior
+//! shell vs aircraft/scenery). The backend builds the GPU hook once its device
+//! exists, so callers never need a wgpu device of their own.
 
 use std::time::Duration;
 
@@ -328,13 +331,36 @@ pub fn run_window_test_with_source(
     config: WindowTestConfig,
     source: Box<dyn FrameSource>,
 ) -> Result<WindowTestReport, SimError> {
+    run_window_test_with_parts(config, source, None)
+}
+
+/// A2's scene parts, grouped by camera mode. With `gpu` this is a collection of
+/// CPU-side `Scene` snapshots; without it the same call site still compiles.
+#[cfg(feature = "gpu")]
+pub type ScenePartsHandle = Option<crate::backend::SceneParts>;
+#[cfg(not(feature = "gpu"))]
+pub type ScenePartsHandle = Option<()>;
+
+#[cfg(feature = "gpu")]
+pub use crate::backend::SceneParts;
+
+/// Bounded window self-test that also installs A2's mode-aware scene layers.
+///
+/// A cockpit source exercises the interior-shell path; external/chase sources
+/// exercise the aircraft + scenery path. The same bounds and honesty rules as
+/// [`run_window_test`] apply (no stub, no ASCII fallback, no false pass).
+pub fn run_window_test_with_parts(
+    config: WindowTestConfig,
+    source: Box<dyn FrameSource>,
+    parts: ScenePartsHandle,
+) -> Result<WindowTestReport, SimError> {
     #[cfg(feature = "gpu")]
     {
-        crate::backend::event_loop::run_bounded_window(config, source)
+        crate::backend::event_loop::run_bounded_window_with_parts(config, source, parts)
     }
     #[cfg(not(feature = "gpu"))]
     {
-        let _ = (config, source);
+        let _ = (config, source, parts);
         Err(SimError::NotImplemented(
             "bounded GPU window self-test requires the `gpu` feature: cargo test -p a320-sim --features gpu --test gates_d_renderer",
         ))
@@ -406,6 +432,37 @@ pub fn run_gui_with(
     }
 }
 
+/// Run the GUI with A2's scene parts: a cockpit interior shell for cockpit
+/// mode and an aircraft + scenery scene for external/chase/free modes.
+pub fn run_gui_with_parts(
+    config: GuiConfig,
+    source: Box<dyn FrameSource>,
+    parts: ScenePartsHandle,
+) -> Result<(), SimError> {
+    run_gui_with_parts_and_input(config, source, parts, None)
+}
+
+/// Same as [`run_gui_with_parts`], with a raw window-event sink for the app's
+/// input subsystem.
+pub fn run_gui_with_parts_and_input(
+    config: GuiConfig,
+    source: Box<dyn FrameSource>,
+    parts: ScenePartsHandle,
+    input: InputHandle,
+) -> Result<(), SimError> {
+    #[cfg(feature = "gpu")]
+    {
+        crate::backend::event_loop::run_window_with_parts(config, source, None, input, parts)
+    }
+    #[cfg(not(feature = "gpu"))]
+    {
+        let _ = (config, source, parts, input);
+        Err(SimError::NotImplemented(
+            "interactive GUI requires the `gpu` feature: cargo run -p a320-sim --features rendering/gpu -- --gui",
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -460,4 +517,60 @@ mod tests {
         let result = run_gui(GuiConfig::default());
         assert!(matches!(result, Err(SimError::NotImplemented(_))), "{result:?}");
     }
+
+    #[cfg(not(feature = "gpu"))]
+    #[test]
+    fn headless_scene_parts_entry_points_report_feature_requirement() {
+        let result = run_window_test_with_parts(
+            WindowTestConfig::default().with_frames(1),
+            Box::new(DemoFrameSource::new()),
+            None,
+        );
+        assert!(matches!(result, Err(SimError::NotImplemented(_))), "{result:?}");
+        assert!(matches!(
+            run_gui_with_parts(GuiConfig::default(), Box::new(DemoFrameSource::new()), None),
+            Err(SimError::NotImplemented(_))
+        ));
+    }
+
+    // Real-window proof of the A2 cockpit interior wiring. Ignored by default
+    // because it needs an interactive display; run explicitly with
+    // `cargo test -p rendering --features gpu --lib -- --ignored`. Only one
+    // event loop may exist per process, so this is the sole window test here;
+    // exterior/external mode routing is covered headlessly by `scene_hook` and
+    // the active gate D bounded window test.
+    #[cfg(feature = "gpu")]
+    fn a2_scene_parts() -> SceneParts {
+        use sim_types::state::A320PhysicsState;
+
+        let mut state = sim_types::state::AircraftState::default();
+        state.physics = A320PhysicsState::parked();
+        SceneParts::new()
+            .with_cockpit(crate::scene::Scene::from_cockpit(&state))
+            .with_exterior(
+                crate::scene::SceneBuilder::new()
+                    .build(&state)
+                    .expect("A2 exterior scene"),
+            )
+    }
+
+    #[cfg(feature = "gpu")]
+    fn parts_window_config() -> WindowTestConfig {
+        WindowTestConfig::default()
+            .with_frames(3)
+            .with_size(320, 240)
+            .with_timeout(std::time::Duration::from_secs(30))
+    }
+
+    #[cfg(feature = "gpu")]
+    #[test]
+    #[ignore = "requires an interactive display; use the active gate D bounded window test in normal runs"]
+    fn cockpit_scene_part_renders_real_frames() {
+        let mut source = DemoFrameSource::new();
+        source.set_camera_mode(CameraMode::Cockpit);
+        let report = run_window_test_with_parts(parts_window_config(), Box::new(source), Some(a2_scene_parts()))
+            .expect("cockpit interior scene must present real frames");
+        assert!(report.satisfied(), "{report:?}");
+    }
+
 }

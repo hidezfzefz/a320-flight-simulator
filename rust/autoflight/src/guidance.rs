@@ -175,6 +175,62 @@ pub fn speed_kt(state: &sim_types::AircraftState) -> f64 {
     0.0
 }
 
+// --- AP -> FBW attitude adapter (disclosed, not Airbus flight-director law) --
+//
+// These constants mirror the conversion in `rust/app/src/simulation.rs::step`,
+// where the AP's target *attitudes* are turned into FBW *rate-demand* stick
+// inputs. The conversion is an integration adapter, not a control law: the
+// FBW normal law expects a stick demand, not an attitude. Exposing it here
+// lets owned tests exercise exactly the same closed loop as the app.
+/// Proportional gain on pitch-attitude error (stick per rad).
+pub const AP_PITCH_STICK_GAIN: f64 = 1.2;
+/// Proportional gain on roll-attitude error (stick per rad).
+pub const AP_ROLL_STICK_GAIN: f64 = 1.0;
+/// Maximum attitude error fed to the pitch adapter (rad, ~11.5 deg).
+pub const AP_PITCH_ERR_CLAMP_RAD: f64 = 0.2;
+/// Maximum attitude error fed to the roll adapter (rad, ~17.2 deg).
+pub const AP_ROLL_ERR_CLAMP_RAD: f64 = 0.3;
+/// Body-rate damping applied by the adapter (stick per rad/s).
+pub const AP_PITCH_RATE_DAMP: f64 = 0.9;
+pub const AP_ROLL_RATE_DAMP: f64 = 0.9;
+/// Final stick limit; deliberately below full deflection.
+pub const AP_STICK_LIMIT: f64 = 0.7;
+
+/// Convert AP target roll/pitch attitudes into normalised FBW stick inputs.
+///
+/// Returns `(pitch_stick, roll_stick)` with the same sign convention as
+/// `FlyByWire::set_sidestick` (+pitch = nose up, +roll = right wing down).
+/// Non-finite inputs map to a centred stick; the output is bounded.
+pub fn attitude_to_fbw_stick(
+    state: &sim_types::AircraftState,
+    target_roll_rad: f64,
+    target_pitch_rad: f64,
+) -> (f64, f64) {
+    let Some((phi, theta, _)) = attitude_from_quat(&state.physics.quat) else {
+        return (0.0, 0.0);
+    };
+    if !target_roll_rad.is_finite() || !target_pitch_rad.is_finite() {
+        return (0.0, 0.0);
+    }
+    let q = finite_or_zero(state.physics.pqr[1]);
+    let p = finite_or_zero(state.physics.pqr[0]);
+    let pitch = ((target_pitch_rad - theta).clamp(
+        -AP_PITCH_ERR_CLAMP_RAD,
+        AP_PITCH_ERR_CLAMP_RAD,
+    ) * AP_PITCH_STICK_GAIN - AP_PITCH_RATE_DAMP * q)
+        .clamp(-AP_STICK_LIMIT, AP_STICK_LIMIT);
+    let roll = ((target_roll_rad - phi).clamp(
+        -AP_ROLL_ERR_CLAMP_RAD,
+        AP_ROLL_ERR_CLAMP_RAD,
+    ) * AP_ROLL_STICK_GAIN - AP_ROLL_RATE_DAMP * p)
+        .clamp(-AP_STICK_LIMIT, AP_STICK_LIMIT);
+    (pitch, roll)
+}
+
+fn finite_or_zero(v: f64) -> f64 {
+    if v.is_finite() { v } else { 0.0 }
+}
+
 /// Horizontal ground speed in m/s (for glide-path feed-forward).
 pub fn horizontal_speed_m_s(state: &sim_types::AircraftState) -> f64 {
     let vx = state.physics.velocity_ned[0];

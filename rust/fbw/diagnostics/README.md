@@ -38,6 +38,23 @@ of the lateral-directional model pieces that the integrated loop couples togethe
 replaced by `pub mod diagnostics;` in `rust/fbw/src/lib.rs` and a unit-test target;
 no other change is needed.
 
+## APPR / LOC / G-S audit (added for the C2 approach path)
+
+`approach_audit.rs` (included from `mod.rs`) is a second **diagnostic-only**
+section:
+
+| Item | Purpose |
+|---|---|
+| `FmaSnapshot`, `audit_approach_sequence` | Validates recorded `ApState` mode codes against the explicit `APPR armed → LOC active → G/S active` path; later FLARE is allowed. It reads telemetry only and never drives modes. |
+| `ap_course_correction_stick` | Mirrored autoflight LOC gain + disclosed AP→FBW stick adapter, to check that a course correction is signed, bounded and finite. |
+| `ap_course_stick_reaches_the_surfaces_with_the_documented_sign` | Test-only probe through the real `fbw::FlyByWire` setter/update path: a right-turn demand yields negative aileron, which produces a positive right-wing-down roll moment in the shipped aero derivative model. FBW writes only the three surfaces it owns; no physics state is written by the test. |
+
+The mode codes are simulator-defined copies of `autoflight`'s stable `u8`
+codes (no new dependency between the crates). The approach capture surrogate
+itself lives in `rust/autoflight/src/approach.rs`; this module only audits its
+annunciations and FBW hand-off. It is **not** an approach control law and makes
+no claim about ILS or certified FMA behaviour.
+
 ## Finding (evidence, not a guess)
 
 The shipped FBW yaw allocation is

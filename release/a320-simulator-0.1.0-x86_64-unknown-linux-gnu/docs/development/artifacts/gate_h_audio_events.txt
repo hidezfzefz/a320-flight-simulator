@@ -1,0 +1,5 @@
+# Gate H: real input/state -> audio-event pipeline (recording mixer, no audio device)
+STATUS: PASS
+events=[Gear, Click, Click, EngineStart, Stall, Warning]
+read_only_state=true
+deterministic=true

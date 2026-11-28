@@ -11,7 +11,9 @@
 //! touchdown sink rate, touchdown distance and stopping distance.
 
 use a320_ffi::FlightModel;
-use hydraulics::landing::{LandingGuidance, LandingPhase, LandingReport, GEAR_HEIGHT_M};
+use hydraulics::landing::{
+    LandingGuidance, LandingPhase, LandingReport, GEAR_HEIGHT_M, RUNWAY_LENGTH_M,
+};
 use hydraulics::Hydraulics;
 use sim_types::state::{A320PhysicsState, AircraftState, Environment};
 use sim_types::traits::Subsystem;
@@ -22,10 +24,9 @@ const GLIDE_TAN: f64 = 0.0524077793; // tan(3 deg)
 const START_RA_M: f64 = 100.0;
 const START_SPEED_M_S: f64 = 78.0;
 const CENTRELINE_TOL_M: f64 = 10.0;
-/* With a steady crosswind, the simplified yaw/weathervane model leaves a
- * larger transient excursion that steering slowly nulls; the tolerance for
- * that scenario is deliberately separate and reported, not hidden. */
-const CROSSWIND_CENTRELINE_TOL_M: f64 = 30.0;
+/* Crosswind tolerance after the lateral fix (wind-crab feed-forward plus
+ * wings-level aileron hold). It is reported separately from the calm case. */
+const CROSSWIND_CENTRELINE_TOL_M: f64 = 12.0;
 
 fn env() -> Environment {
     Environment {
@@ -38,16 +39,16 @@ fn env() -> Environment {
 
 /// Seed a stable 3 deg approach, gear down, full flaps, engines already
 /// running at a cruise-like spool so thrust is available immediately.
-fn approach_seed(crosswind_m_s: f64, offset_m: f64) -> A320PhysicsState {
+fn approach_seed(crosswind_m_s: f64, offset_m: f64, speed_m_s: f64) -> A320PhysicsState {
     let mut s = A320PhysicsState::default();
     let theta = 3.5_f64.to_radians();
     s.quat = [(theta * 0.5).cos(), 0.0, (theta * 0.5).sin(), 0.0];
     s.position_ned = [-START_RA_M / GLIDE_TAN, offset_m, -(START_RA_M + GEAR_HEIGHT_M)];
     // NED z is positive DOWN: a 3 deg descent has positive vertical speed.
     s.velocity_ned = [
-        START_SPEED_M_S,
+        speed_m_s,
         0.0,
-        START_SPEED_M_S * GLIDE_TAN,
+        speed_m_s * GLIDE_TAN,
     ];
     s.mass_kg = 64_000.0;
     s.inertia = [1.4e6, 3.1e6, 4.1e6];
@@ -67,9 +68,11 @@ fn approach_seed(crosswind_m_s: f64, offset_m: f64) -> A320PhysicsState {
     s
 }
 
-fn run_landing(crosswind_m_s: f64, offset_m: f64) -> (LandingReport, LandingGuidance) {
+fn run_landing(crosswind_m_s: f64, offset_m: f64, speed_m_s: f64)
+    -> (LandingReport, LandingGuidance)
+{
     let mut model = FlightModel::new().expect("create C++ flight model");
-    let mut p = approach_seed(crosswind_m_s, offset_m);
+    let mut p = approach_seed(crosswind_m_s, offset_m, speed_m_s);
     model.reset(&p).expect("reset C++ flight model");
     for e in 0..2 {
         model.set_engine_control(e, true, false, false).expect("fuel on");
@@ -157,7 +160,7 @@ fn print_report(label: &str, r: &LandingReport) {
 
 #[test]
 fn full_landing_sequence_is_physical_and_repeatable() {
-    let (r, g) = run_landing(0.0, 0.0);
+    let (r, g) = run_landing(0.0, 0.0, START_SPEED_M_S);
     print_report("calm approach", &r);
 
     // 1. Stable descent before the flare.
@@ -212,7 +215,7 @@ fn full_landing_sequence_is_physical_and_repeatable() {
 
 #[test]
 fn crosswind_landing_holds_centreline() {
-    let (r, g) = run_landing(2.0 * KT_TO_M_S, 0.0);
+    let (r, g) = run_landing(2.0 * KT_TO_M_S, 0.0, START_SPEED_M_S);
     print_report("2 kt crosswind, centred start", &r);
 
     assert!(r.touchdown_on_runway, "crosswind touchdown off runway");
@@ -223,13 +226,80 @@ fn crosswind_landing_holds_centreline() {
     assert!(r.max_cross_track_m <= CROSSWIND_CENTRELINE_TOL_M,
         "crosswind centreline deviation {:.2} m exceeds {} m",
         r.max_cross_track_m, CROSSWIND_CENTRELINE_TOL_M);
-    assert!(r.touchdown_sink_rate_m_s < 2.5,
+    assert!(r.touchdown_sink_rate_m_s < 2.3,
         "crosswind touchdown too hard: {:.3} m/s", r.touchdown_sink_rate_m_s);
 }
 
 #[test]
 fn landing_is_repeatable() {
-    let (a, _) = run_landing(0.0, 0.0);
-    let (b, _) = run_landing(0.0, 0.0);
+    let (a, _) = run_landing(0.0, 0.0, START_SPEED_M_S);
+    let (b, _) = run_landing(0.0, 0.0, START_SPEED_M_S);
     assert_eq!(a, b, "landing sequence is not deterministic");
+}
+
+/// Acceptance matrix: three approach speeds x three steady crosswinds.
+///
+/// All nine runs use the same physical guidance and the real C++/hydraulics
+/// stack. The limits are deliberately strict enough to catch a hard touchdown
+/// or a lateral divergence, but are derived from this model's measured output
+/// (engineering estimates, not flight-test data).
+#[test]
+fn landing_matrix_holds_sink_rate_and_centreline() {
+    const MAX_TOUCHDOWN_SINK_M_S: f64 = 2.2;
+    const MAX_CROSS_TRACK_M: f64 = 10.0;
+
+    println!("\n speed   wind   sink(m/s)  td_x(m)  td_y(m)  max|y|(m)  stop(m)  phase");
+    for speed in [72.0, 78.0, 84.0] {
+        for wind_kt in [-10.0, 0.0, 10.0] {
+            let (r, g) = run_landing(wind_kt * KT_TO_M_S, 0.0, speed);
+            println!("{:6.0} {:+5.0}kt {:10.3} {:8.1} {:8.2} {:10.2} {:8.1}  {}",
+                speed, wind_kt, r.touchdown_sink_rate_m_s, r.touchdown_distance_m,
+                r.touchdown_y_m, r.max_cross_track_m, r.stopping_distance_m,
+                g.phase().as_str());
+
+            let label = format!("Vapp={:.0} m/s, wind={:+.0} kt", speed, wind_kt);
+            assert!(r.touchdown_sink_rate_m_s <= MAX_TOUCHDOWN_SINK_M_S,
+                "{}: touchdown sink {:.3} > {:.1} m/s",
+                label, r.touchdown_sink_rate_m_s, MAX_TOUCHDOWN_SINK_M_S);
+            assert!(r.min_flare_sink_m_s < r.max_approach_sink_m_s,
+                "{}: flare did not reduce sink", label);
+            assert!(r.touchdown_on_runway && r.stopped_on_runway,
+                "{}: landing left the modelled runway", label);
+            assert_ne!(r.touchdown_contact & 6, 0,
+                "{}: no main gear in contact at touchdown", label);
+            assert!(r.touchdown_distance_m >= 0.0
+                && r.touchdown_distance_m <= RUNWAY_LENGTH_M,
+                "{}: touchdown distance {:.1} m out of range",
+                label, r.touchdown_distance_m);
+            assert!(r.max_cross_track_m <= MAX_CROSS_TRACK_M,
+                "{}: centreline deviation {:.2} > {:.1} m",
+                label, r.max_cross_track_m, MAX_CROSS_TRACK_M);
+            assert_eq!(g.phase(), LandingPhase::Stopped,
+                "{}: aircraft did not stop", label);
+            assert!(r.stopping_distance_m > 0.0 && r.stopping_distance_m < 1200.0,
+                "{}: stopping distance {:.1} m out of range",
+                label, r.stopping_distance_m);
+            assert!(g.telemetry().iter().all(|t| t.elevator_rad.is_finite()
+                && t.rudder_rad.is_finite() && t.throttle.is_finite()
+                && t.alpha_rad.is_finite() && t.beta_rad.is_finite()),
+                "{}: non-finite telemetry", label);
+        }
+    }
+}
+
+/// The new telemetry fields must actually be populated, not left at zero.
+#[test]
+fn landing_telemetry_records_flare_and_controls() {
+    let (_, g) = run_landing(0.0, 0.0, START_SPEED_M_S);
+    let flare: Vec<_> = g.telemetry().iter()
+        .filter(|t| t.phase == LandingPhase::Flare).collect();
+    assert!(flare.len() > 50, "flare telemetry too short: {}", flare.len());
+    assert!(flare.iter().any(|t| t.elevator_rad > 0.0),
+        "flare must command nose-up elevator");
+    assert!(flare.iter().any(|t| t.throttle > 0.0),
+        "thrust must be available during the flare");
+    assert!(flare.iter().any(|t| t.radio_altitude_m < 5.0 && t.throttle == 0.0),
+        "throttle must go idle just before touchdown");
+    assert!(g.telemetry().iter().any(|t| t.thrust_n > 0.0),
+        "engine thrust not recorded in telemetry");
 }

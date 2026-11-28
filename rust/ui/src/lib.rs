@@ -6,10 +6,14 @@
 //!
 //! **There is no GUI toolkit in this crate.** It does not open a window, draw
 //! pixels, play audio or read a mouse/keyboard. The model is toolkit-agnostic:
-//! a future `wgpu`/`egui` backend can consume `UiState`, `FlightSetup` and
-//! `Settings`, while the current CLI integration prints
-//! [`render_menu`](menu::render_menu) as plain text. See `rust/ui/README.md`
-//! for the supported scope and explicit approximations.
+//! a future `wgpu`/`egui` backend can consume [`AppFlow`]/[`UiState`],
+//! [`FlightSetup`] and [`Settings`], while the current CLI integration prints
+//! [`render_menu`](menu::render_menu) as plain text. [`AppFlow`] is the stable
+//! B2 entry point: it drives the menu → aircraft → airport/runway → conditions
+//! → cockpit → pause/debrief state machine and returns a validated
+//! `FlightSetup` through [`AppFlow::validated_setup`], ready for
+//! `Simulator::configure`. See `rust/ui/README.md` for the supported scope and
+//! explicit approximations.
 //!
 //! Design rules followed here: fixed defaults (no wall-clock reads), bounded
 //! navigation history, no global mutable state, no `unsafe`, and no writes to
@@ -20,7 +24,7 @@
 mod aircraft;
 mod airport;
 mod flight_setup;
-mod flow;
+pub mod flow;
 mod json;
 mod menu;
 mod screen;
@@ -37,6 +41,7 @@ pub use airport::{
 pub use flight_setup::{
     FlightSetup, StartMode, TimeOfDay, WeatherPreset, SIM_SPEED_MAX, SIM_SPEED_MIN,
 };
+pub use flow::AppFlow;
 pub use menu::render_menu;
 pub use screen::{allowed_transitions, can_transition, Screen, UiState, MAX_HISTORY};
 pub use settings::{

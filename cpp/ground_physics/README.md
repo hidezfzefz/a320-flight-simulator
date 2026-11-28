@@ -93,6 +93,19 @@ Every constant is an **engineering estimate**, not verified A320 data:
 - `accel_body` and `g_load` written here are approximate and are overwritten
   by the integrator later in the same step.
 
+## Landing-quality verification (D1 refinement)
+
+The D1 flare refinement did **not** change this module: touchdown remains a
+physical result of the rotated gear attachment points crossing the runway
+plane, and rollout remains a result of rolling/braking friction applied to the
+horizontal NED velocity. No touchdown position, vertical velocity or attitude
+is prescribed in C++. The coupled 3x3 approach-speed/crosswind matrix in
+`rust/hydraulics/tests/landing_sequence.rs` exercises this module through the
+frozen FFI; all nine cases produced a physical main-gear contact, a stop on
+the runway, and centreline deviation below 10 m. Anti-skid continues to be
+computed in Rust from the wheel speeds written here; only the commanded
+pedal arrives in `brake[2]`.
+
 ## Tests
 
 Verification is through the workspace build (`cargo build --workspace`,

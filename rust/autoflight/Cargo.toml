@@ -6,3 +6,11 @@ license.workspace = true
 
 [dependencies]
 sim-types.workspace = true
+
+[dev-dependencies]
+# Only for closed-loop AP -> FBW -> C++ physics capture tests. These crates
+# are not runtime dependencies of the autoflight subsystem.
+fbw = { path = "../fbw" }
+sim-core = { path = "../sim-core" }
+cockpit = { path = "../cockpit" }
+navigation = { path = "../navigation" }

@@ -27,6 +27,14 @@ not invent them. This limitation is also emitted as a note in the
 `DisplayList`. Tick spacing, panel positions and arrow size are presentation
 geometry only.
 
+## Texture backend
+
+`NdView::new().render(&InstrumentData) -> DisplayList` is the stable handle
+required by `PHASE4_INTERFACES.md`; the free `render_nd` / `render_nd_data`
+functions remain unchanged. `cockpit::raster::Rasterizer::render_nd` maps the
+same list to an RGBA8 texture, and `render_nd_texture(state, w, h)` is the
+one-shot equivalent. See `src/raster/README.md` for fidelity limits.
+
 ## Tests
 
 `cargo test -p cockpit` runs the ND suite: all advertised readings present and

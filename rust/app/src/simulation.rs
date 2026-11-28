@@ -47,6 +47,12 @@ pub struct Simulator {
     engine_start_seconds: f64,
     engine_fuel_on: [bool; 2],
     demo_trim: f64,
+    // FCU mode buttons are edges. Re-applying them every step would override
+    // an armed/captured LOC or G/S mode, so remember the previous latch state.
+    prev_fcu_heading_mode: bool,
+    prev_fcu_alt_hold: bool,
+    prev_fcu_nav_mode: bool,
+    prev_fcu_approach_armed: bool,
 }
 
 impl Simulator {
@@ -77,6 +83,15 @@ impl Simulator {
             None => Navigation::new(),
         };
 
+        // Default stays headless/deterministic. The `audio` feature enables
+        // the real cpal backend when a device exists, with a NullAudio
+        // fallback so tests and CI never require hardware.
+        #[cfg(feature = "audio")]
+        let mut audio = match input_audio::cpal_audio::CpalMixer::new() {
+            Ok(mixer) => input_audio::AudioSystem::new(Box::new(mixer)),
+            Err(_) => input_audio::AudioSystem::new(Box::new(input_audio::NullAudio::new())),
+        };
+        #[cfg(not(feature = "audio"))]
         let mut audio = input_audio::AudioSystem::new(Box::new(input_audio::NullAudio::new()));
 
         // Required cross-subsystem wiring (see STATE_OWNERSHIP.md).
@@ -106,6 +121,10 @@ impl Simulator {
             engine_start_seconds: 0.0,
             engine_fuel_on: [false; 2],
             demo_trim: 1.2,
+            prev_fcu_heading_mode: false,
+            prev_fcu_alt_hold: false,
+            prev_fcu_nav_mode: false,
+            prev_fcu_approach_armed: false,
         })
     }
 
@@ -300,10 +319,22 @@ impl Simulator {
         let _ = self.autoflight.set_selected_speed_kt(c.fcu.selected_speed_kt);
         // FCU mode buttons are edges in the real aircraft; these selectors
         // are idempotent in the autoflight model and safe to call each step.
-        if c.fcu.heading_mode { self.autoflight.select_heading(); }
-        if c.fcu.altitude_hold { self.autoflight.select_alt_hold(); }
-        if c.fcu.nav_mode { self.autoflight.select_nav(); }
-        if c.fcu.approach_armed { self.autoflight.select_approach(); }
+        if c.fcu.heading_mode && !self.prev_fcu_heading_mode {
+            self.autoflight.select_heading();
+        }
+        if c.fcu.altitude_hold && !self.prev_fcu_alt_hold {
+            self.autoflight.select_alt_hold();
+        }
+        if c.fcu.nav_mode && !self.prev_fcu_nav_mode {
+            self.autoflight.select_nav();
+        }
+        if c.fcu.approach_armed && !self.prev_fcu_approach_armed {
+            self.autoflight.select_approach();
+        }
+        self.prev_fcu_heading_mode = c.fcu.heading_mode;
+        self.prev_fcu_alt_hold = c.fcu.altitude_hold;
+        self.prev_fcu_nav_mode = c.fcu.nav_mode;
+        self.prev_fcu_approach_armed = c.fcu.approach_armed;
 
         // Camera: cockpit panel positions map to the four rig modes.
         let mode = match c.active_camera {

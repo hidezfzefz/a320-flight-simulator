@@ -1,5 +1,5 @@
 A320 Phase 4 acceptance gates A-E and G
-Started (UTC): 2026-11-24T00:40:41Z
+Started (UTC): 2026-11-28T18:23:59Z
 Host: Linux 7.2.3-gentoo-dist-bin x86_64
 Artifacts: docs/development/artifacts/
 
@@ -7,7 +7,7 @@ Artifacts: docs/development/artifacts/
 
 === gate_g_baseline: full baseline acceptance (build, workspace tests, C++ CTest, scenarios) ===
 $ ./scripts/acceptance.sh
-RESULT gate_g_baseline: PASS (exit=0; rust tests 434 passed / 0 failed / 3 ignored)
+RESULT gate_g_baseline: PASS (exit=0; rust tests 436 passed / 0 failed / 2 ignored)
 RESULT gate_g_interfaces: PASS (frozen hashes + subsystem + unsafe policy)
 
 === gate_a: real user inputs change state through FBW ===
@@ -24,22 +24,22 @@ RESULT gate_c: PASS (exit=0; rust tests 2 passed / 0 failed / 0 ignored)
 
 === gate_d_software: renderer produces a state-derived scene (software backend; NOT a window) ===
 $ cargo test -p a320-sim --test gates_d_renderer -- --nocapture
-RESULT gate_d_software: PASS (exit=0; rust tests 2 passed / 0 failed / 1 ignored)
+RESULT gate_d_software: PASS (exit=0; rust tests 3 passed / 0 failed / 0 ignored)
 
 === Gate D: GPU window decision ===
-RESULT gate_d_window: IGNORED -- reason: no bounded --gui window self-test entry point; the event loop cannot be run to completion in a test
-  The #[ignore] reason in gates_d_renderer.rs states the same condition.
+Display, real backend, gpu feature and bounded self-test all present: executing the bounded window test.
+
+=== gate_d_window: bounded GPU window proof (N=3, 320x240, --features gpu; real wgpu frames) ===
+$ cargo test -p a320-sim --features gpu --test gates_d_renderer gate_d_gpu_bounded_window_presents_frames -- --exact --nocapture
+RESULT gate_d_window: PASS (exit=0; rust tests 1 passed / 0 failed / 0 ignored)
 
 === gate_e: cockpit / systems / renderer agree on shared state ===
 $ cargo test -p a320-sim --test gates_e_state_agreement -- --nocapture
 RESULT gate_e: PASS (exit=0; rust tests 3 passed / 0 failed / 0 ignored)
 
 === Ignored tests (with reasons from source) ===
-//! `#[ignore]`d with an explicit reason whenever an interactive display or a
-//! real window backend is not available. It is **never** reported as a pass
---
-#[ignore = "requires an interactive display AND a real, non-stub wgpu/winit window backend with a bounded self-test entry point; GpuRenderer is a documented NotImplemented stub and the gui event loop has no frame limit, so a stub pass would be false; run explicitly with --ignored only when those capabilities exist"]
-fn gate_d_gpu_backend_creates_real_window_and_presents_scene() {
+#[ignore = "requires an interactive display and a real GPU adapter; use the active bounded window test for Gate D"]
+fn gate_d_gpu_window_capability_probe_requires_interactive_display() {
 --
     // Keep the honesty rule machine-checkable: the only `#[ignore]` allowed in
     // the gate suite is the GPU window test, with an explicit reason string.
@@ -48,8 +48,8 @@ fn gate_d_gpu_backend_creates_real_window_and_presents_scene() {
             .count();
 
 === Totals ===
-Rust/CTest test outcomes counted across all recorded runs: 447 passed / 0 failed / 4 ignored (ignored counted here only where a harness reported them).
+Rust/CTest test outcomes counted across all recorded runs: 451 passed / 0 failed / 2 ignored (ignored counted here only where a harness reported them).
 Gate command failures: 0
-Gate D window: IGNORED
+Gate D window: PASSED
 PHASE 4 ACCEPTANCE: PASS
-Finished (UTC): 2026-11-24T00:41:00Z
+Finished (UTC): 2026-11-28T18:24:07Z

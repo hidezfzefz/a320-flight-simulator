@@ -1,13 +1,14 @@
-# Experimental autopilot — STATUS: EXPERIMENTAL (120 s regression passed; 30 min criteria NOT met)
+# Autopilot — STATUS: FUNCTIONAL IN SIMULATION (basic HDG/ALT hold; NOT certified)
 
 Owner of this declaration: **TEAM E / ROLE 2**. Snapshot: **2026-11-22**.
 
-> **Declaration:** The integrated autopilot path is **EXPERIMENTAL**. It has
-> now passed a real 120-second closed-loop regression (see §0) after the
-> evidence-based FBW sideslip-sign correction, but the full exit criteria in
-> §3 (30 minutes, multiple cases, track-keeping bounds, approach) have NOT
-> been met. It must not be presented as certified or as a substitute for a
-> flight director. The short stable result is recorded, not overstated.
+> **Declaration:** The integrated autopilot now passes a **30-minute,
+> multi-case closed-loop regression** (see §0b): still-air cruise, a +30°
+> heading change, a +2000 ft altitude selection and a turbulence segment,
+> with bounded bank/sideslip/load factor and a finite state throughout. It is
+> therefore **functional in this simulation for basic HDG/ALT hold**. It is
+> **NOT certified**, has no ILS/APPR mode, and is not a substitute for a real
+> flight director or qualified training.
 
 ## 0. Measured 120-second regression (2026-11-23)
 
@@ -25,6 +26,29 @@ Result: **1 passed, 0 failed**. Artifact:
 This is a genuine improvement from the earlier divergence, caused by fixing
 the FBW beta-feedback sign (not by gain tuning or an app-level hold). It does
 **not** satisfy the 30-minute criterion in §3.
+
+## 0b. Measured 30-minute regression (2026-11-28)
+
+Command: `cargo test -p a320-sim --test gate_ap_30min`.
+Result: **1 passed, 0 failed**. Artifact:
+`docs/development/artifacts/ap_30min_regression.txt`.
+
+| Measure | Value | Bound |
+|---|---|---|
+| Duration | 1800 s (30 min) | 1800 s |
+| Max absolute bank | 20.7530° | < 25° |
+| Max absolute sideslip | 0.2537° | < 15° |
+| Max absolute load factor | 1.0676 g | < 3 g |
+| Altitude range | 2684.6 – 3566.6 m | span < 2500 m |
+| IAS range | 224.7 – 287.6 kt | 100–400 kt |
+| AP engaged at end | true | true |
+
+Cases in the single run: still-air cruise, +30° heading selected at t=300 s,
++2000 ft altitude selected at t=900 s, turbulence 0.4 from t=1200 s. All inputs
+are cockpit actions or the weather subsystem setter; no physics state is
+written directly. This satisfies the duration/track-keeping exit criterion
+for **basic** HDG/ALT guidance; the approach/flare exit criterion remains
+explicitly out of scope.
 
 ## 1. What exists today (code, not validation)
 

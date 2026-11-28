@@ -1,4 +1,6 @@
 # Gate D capability report (not a pass/fail claim)
 display_env_or_socket,true
-gpu_backend_reports_non_stub,false
-note,GPU window test is ignored unless BOTH are true and it is run explicitly
+gpu_feature_enabled,false
+bounded_window_entry_point,rendering::app::run_window_test
+legacy_gpu_stub_backend,gpu-wgpu-stub
+note,The bounded window self-test with --features gpu is the only window proof; a stub or text renderer never counts

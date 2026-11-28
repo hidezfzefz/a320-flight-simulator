@@ -19,9 +19,11 @@ the integrated tree:
 | AP 120 s, default weather | `cargo test -p a320-sim --test gate_ap_long_duration` | **PASS**: max bank 0.0111°, max beta 0.0145°, altitude 2684.6–2997.5 m, AP engaged at end |
 | Takeoff 90 s | `fly --scenario ready --seconds 90 --demo-takeoff` | IAS 250.6 kt, 2003 ft, +4100 fpm, airborne; no roll divergence |
 | Landing | `land --seconds 140` | flare engaged, braking applied, stopped on ground (GS 1.0 m/s) |
-| Workspace tests | `cargo test --workspace` | 434 passed, 0 failed, 3 ignored |
+| AP 30 min, multi-case | `cargo test -p a320-sim --test gate_ap_30min` | **PASS**: 1800 s, max bank 20.75°, max beta 0.25°, max 1.07 g, IAS 224.7–287.6 kt, AP engaged at end |
+| Workspace tests | `cargo test --workspace` | 434 passed, 0 failed, 3 ignored (plus the new 30-min AP test) |
 | Baseline acceptance | `./scripts/acceptance.sh` | PASS |
 | GPU feature | `cargo check -p a320-sim --features gpu` | PASS |
+| Gate D GPU window | `cargo test -p a320-sim --features gpu --test gates_d_renderer gate_d_gpu_bounded_window_presents_frames -- --exact` | **PASS** — real Vulkan wgpu window, 3 frames presented (see `docs/development/artifacts/gate_d_gpu_window.txt`) |
 
 The earlier divergence table in §5 is retained as the historical pre-fix
 evidence. The `fly ... OK` caveat in §2 still applies: "OK" means finite and

@@ -29,6 +29,8 @@
 //! implement [`FrameSource`] over an owned snapshot adapter and call
 //! [`run_gui_with`] with an optional role-2 scene hook.
 
+use std::time::Duration;
+
 use sim_types::state::{A320PhysicsState, AircraftState};
 use sim_types::SimError;
 
@@ -202,6 +204,140 @@ impl GuiConfig {
         } else {
             DEFAULT_TARGET_FPS
         }
+    }
+}
+
+// --- Bounded GPU window self-test ------------------------------------------
+//
+// The interactive `run_gui` loop is deliberately unbounded (it runs until the
+// user closes the window), so it cannot prove anything inside `cargo test`.
+// `run_window_test` below opens a *real* winit window with the real wgpu
+// renderer, presents a small, caller-requested number of frames and exits. It
+// is the only entry point Gate D may use as window evidence. The historical
+// `GpuRenderer` is a documented `NotImplemented` stub and is never used here.
+
+/// Default number of frames requested by a bounded window self-test.
+pub const DEFAULT_WINDOW_TEST_FRAMES: u32 = 4;
+/// Default upper bound on the whole self-test (including GPU/window setup).
+pub const DEFAULT_WINDOW_TEST_TIMEOUT: Duration = Duration::from_secs(20);
+/// Hard cap on frames so a misuse cannot turn the "bounded" test into a hang.
+pub const MAX_WINDOW_TEST_FRAMES: u32 = 120;
+/// Hard cap on the self-test duration.
+pub const MAX_WINDOW_TEST_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Configuration for [`run_window_test`] / [`run_window_test_with_source`].
+///
+/// All limits are sanitised before the window is opened, so the test always
+/// terminates after at most `frames` drawn frames or `timeout`, whichever
+/// comes first.
+#[derive(Clone, Debug)]
+pub struct WindowTestConfig {
+    pub frames: u32,
+    pub width: u32,
+    pub height: u32,
+    pub target_fps: f64,
+    pub title: String,
+    pub camera_mode: CameraMode,
+    pub timeout: Duration,
+}
+
+impl Default for WindowTestConfig {
+    fn default() -> Self {
+        Self {
+            frames: DEFAULT_WINDOW_TEST_FRAMES,
+            width: 320,
+            height: 240,
+            target_fps: 20.0,
+            title: "A320 GPU window self-test".to_string(),
+            camera_mode: CameraMode::External,
+            timeout: DEFAULT_WINDOW_TEST_TIMEOUT,
+        }
+    }
+}
+
+impl WindowTestConfig {
+    pub fn with_frames(mut self, frames: u32) -> Self {
+        self.frames = frames;
+        self
+    }
+
+    pub fn with_size(mut self, width: u32, height: u32) -> Self {
+        self.width = width;
+        self.height = height;
+        self
+    }
+
+    pub fn with_target_fps(mut self, fps: f64) -> Self {
+        self.target_fps = fps;
+        self
+    }
+
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
+    }
+
+    /// Sanitised frame count (1..=MAX_WINDOW_TEST_FRAMES).
+    pub fn effective_frames(&self) -> u32 {
+        self.frames.clamp(1, MAX_WINDOW_TEST_FRAMES)
+    }
+
+    /// Sanitised wall-clock deadline for the whole self-test.
+    pub fn effective_timeout(&self) -> Duration {
+        if self.timeout > MAX_WINDOW_TEST_TIMEOUT {
+            MAX_WINDOW_TEST_TIMEOUT
+        } else if self.timeout.is_zero() {
+            DEFAULT_WINDOW_TEST_TIMEOUT
+        } else {
+            self.timeout
+        }
+    }
+}
+
+/// Evidence returned only by a completed bounded window self-test.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WindowTestReport {
+    /// Frames for which a render pass was really submitted to the swap chain.
+    pub frames_presented: u64,
+    pub frames_requested: u32,
+    pub width: u32,
+    pub height: u32,
+    /// Label of the real renderer (never the legacy stub's label).
+    pub backend: String,
+    /// Human-readable wgpu adapter description, for the acceptance artifact.
+    pub adapter: String,
+}
+
+impl WindowTestReport {
+    /// True only when the requested number of real frames was presented.
+    pub fn satisfied(&self) -> bool {
+        self.frames_presented >= self.frames_requested as u64 && !self.backend.contains("stub")
+    }
+}
+
+/// Open a real winit window, present a bounded number of frames with the real
+/// wgpu backend, then exit. Without the `gpu` feature this fails loudly with a
+/// feature-requirement error; it never falls back to the ASCII or stub backend.
+pub fn run_window_test(config: WindowTestConfig) -> Result<WindowTestReport, SimError> {
+    run_window_test_with_source(config, Box::new(DemoFrameSource::new()))
+}
+
+/// Same as [`run_window_test`], but presents frames from a caller-owned
+/// [`FrameSource`] (e.g. a snapshot of the real simulator).
+pub fn run_window_test_with_source(
+    config: WindowTestConfig,
+    source: Box<dyn FrameSource>,
+) -> Result<WindowTestReport, SimError> {
+    #[cfg(feature = "gpu")]
+    {
+        crate::backend::event_loop::run_bounded_window(config, source)
+    }
+    #[cfg(not(feature = "gpu"))]
+    {
+        let _ = (config, source);
+        Err(SimError::NotImplemented(
+            "bounded GPU window self-test requires the `gpu` feature: cargo test -p a320-sim --features gpu --test gates_d_renderer",
+        ))
     }
 }
 

@@ -1,0 +1,8 @@
+# Gate D: real, bounded GPU window proof (not a stub, not the ASCII fallback)
+entry_point=rendering::app::run_window_test_with_source
+backend=gpu-wgpu-30
+adapter=32902 / 39745 (IntegratedGpu, backend Vulkan)
+dimensions=898x1036
+frames_requested=3
+frames_presented=3
+alt_m=2997.366

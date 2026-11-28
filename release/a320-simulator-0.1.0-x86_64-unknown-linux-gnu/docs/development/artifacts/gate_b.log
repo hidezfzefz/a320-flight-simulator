@@ -48,6 +48,48 @@ warning: function `pitch_stick` is never used
 121 | fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
     |    ^^^^^^^^^^^
 
+warning: associated constant `ALL` is never used
+  --> rust/app/src/manual_flight.rs:46:15
+   |
+45 | impl ManualScenario {
+   | ------------------- associated constant in this implementation
+46 |     pub const ALL: [Self; 8] = [
+   |               ^^^
+
+warning: associated items `csv_header`, `csv_row`, and `is_finite` are never used
+   --> rust/app/src/manual_flight.rs:105:12
+    |
+104 | impl TelemetrySample {
+    | -------------------- associated items in this implementation
+105 |     pub fn csv_header() -> &'static str {
+    |            ^^^^^^^^^^
+...
+112 |     pub fn csv_row(&self) -> String {
+    |            ^^^^^^^
+...
+131 |     pub fn is_finite(&self) -> bool {
+    |            ^^^^^^^^^
+
+warning: methods `to_csv`, `write_csv`, and `all_finite` are never used
+   --> rust/app/src/manual_flight.rs:153:12
+    |
+152 | impl ScenarioReport {
+    | ------------------- methods in this implementation
+153 |     pub fn to_csv(&self) -> String {
+    |            ^^^^^^
+...
+168 |     pub fn write_csv(&self, path: &Path) -> io::Result<()> {
+    |            ^^^^^^^^^
+...
+172 |     pub fn all_finite(&self) -> bool {
+    |            ^^^^^^^^^^
+
+warning: function `run_experimental_ap` is never used
+   --> rust/app/src/manual_flight.rs:390:8
+    |
+390 | pub fn run_experimental_ap(
+    |        ^^^^^^^^^^^^^^^^^^^
+
 warning: variants `Climb`, `PitchChange`, `BankedTurn`, `HeadingChange`, and `LevelFlight` are never constructed
   --> rust/app/tests/../src/manual_flight.rs:32:5
    |
@@ -152,7 +194,7 @@ help: if you wish to disregard this recommendation, use `let _ = ...` to ignore 
 111 |     let _ = setup.set_weather(WeatherPreset::Clear);
     |     +++++++
 
-warning: `a320-sim` (bin "a320-sim") generated 4 warnings
+warning: `a320-sim` (bin "a320-sim") generated 8 warnings
 warning: `a320-sim` (test "gates_b_manual_flight") generated 8 warnings
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/gates_b_manual_flight.rs (target/debug/build/a320-sim/8562099ae51d86f2/out/gates_b_manual_flight-8562099ae51d86f2)
@@ -162,5 +204,5 @@ test gate_b_no_direct_physics_write_between_actions_and_step ... ok
 test gate_b_manual_climb_turn_descent ... ok
 test gate_b_manual_taxi_and_takeoff ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
 

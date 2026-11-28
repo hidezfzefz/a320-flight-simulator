@@ -71,7 +71,13 @@ pub struct WgpuRenderer {
     scene_hook: Option<Arc<dyn SceneHook>>,
     camera: Camera,
     simulation_time: f64,
+    /// Frames for which a swap-chain texture was acquired (may be skipped by
+    /// the compositor without any drawing taking place).
     frames_presented: u64,
+    /// Frames for which a render pass was actually recorded and submitted.
+    /// This is the counter used by the bounded window self-test: a compositor
+    /// timeout/occlusion must not be reported as a presented window frame.
+    frames_drawn: u64,
     width: u32,
     height: u32,
 }
@@ -246,6 +252,7 @@ impl WgpuRenderer {
             camera: Camera::default(),
             simulation_time: 0.0,
             frames_presented: 0,
+            frames_drawn: 0,
             width,
             height,
         })
@@ -302,6 +309,12 @@ impl WgpuRenderer {
 
     pub fn frames_presented(&self) -> u64 {
         self.frames_presented
+    }
+
+    /// Number of frames that were really rendered and submitted, excluding
+    /// compositor timeouts/occlusions where no draw call was issued.
+    pub fn frames_drawn(&self) -> u64 {
+        self.frames_drawn
     }
 
     /// Simulation time in seconds (drives shader animation deterministically).
@@ -454,6 +467,7 @@ impl WgpuRenderer {
         self.queue.submit([encoder.finish()]);
         self.queue.present(surface_texture);
         self.frames_presented += 1;
+        self.frames_drawn += 1;
         Ok(())
     }
 }

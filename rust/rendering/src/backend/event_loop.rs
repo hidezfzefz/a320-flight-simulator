@@ -15,8 +15,10 @@ use winit::event::{ElementState, KeyEvent, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
 use winit::window::{Window, WindowAttributes};
+#[cfg(target_os = "linux")]
+use winit::platform::x11::EventLoopBuilderExtX11;
 
-use crate::app::{FrameSource, GuiConfig};
+use crate::app::{FrameSource, GuiConfig, WindowTestConfig, WindowTestReport};
 use crate::backend::renderer_impl::{WgpuRenderer, DEFAULT_SAMPLE_COUNT};
 use crate::backend::GpuContext;
 use crate::camera::CameraRig;
@@ -47,12 +49,20 @@ struct WindowApp {
     last_draw: Instant,
     elapsed_seconds: f64,
     error: Option<String>,
+    // Bounded self-test state. `frame_limit` is None for the interactive GUI.
+    frame_limit: Option<u32>,
+    deadline: Option<Instant>,
+    frames_drawn: u64,
+    adapter_summary: String,
+    backend_name: String,
+    report: Option<WindowTestReport>,
 }
 
 impl WindowApp {
     fn new(config: GuiConfig, source: Box<dyn FrameSource>,
            scene: Option<Arc<dyn crate::backend::SceneHook>>,
-           input: Option<Box<dyn WindowEventSink>>) -> Self {
+           input: Option<Box<dyn WindowEventSink>>,
+           frame_limit: Option<u32>, deadline: Option<Instant>) -> Self {
         let interval = Duration::from_secs_f64(1.0 / config.effective_fps());
         let now = Instant::now();
         let mut rig = CameraRig::new();
@@ -69,6 +79,12 @@ impl WindowApp {
             last_draw: now,
             elapsed_seconds: 0.0,
             error: None,
+            frame_limit,
+            deadline,
+            frames_drawn: 0,
+            adapter_summary: String::new(),
+            backend_name: String::new(),
+            report: None,
         }
     }
 
@@ -121,6 +137,8 @@ impl WindowApp {
             }
         };
         eprintln!("[rendering] GPU: {adapter_summary}");
+        self.adapter_summary = adapter_summary;
+        self.backend_name = renderer.backend_name().to_string();
 
         let mut live = Live { window, renderer };
         if let Some(scene) = &self.scene {
@@ -131,7 +149,7 @@ impl WindowApp {
         self.live.as_ref().unwrap().window.request_redraw();
     }
 
-    fn draw(&mut self) {
+    fn draw(&mut self, event_loop: &ActiveEventLoop) {
         let Some(live) = self.live.as_mut() else { return; };
         // Frame-rate independent: wall-clock delta, clamped to avoid a huge
         // jump after a long pause or an occluded window.
@@ -154,6 +172,30 @@ impl WindowApp {
         if let Err(e) = Renderer::present(&mut live.renderer, &frame) {
             self.error = Some(format!("frame presentation failed: {e}"));
         }
+        // Only a submitted render pass counts. A compositor timeout/occlusion
+        // returns Ok without drawing and must not satisfy the bounded test.
+        self.frames_drawn = live.renderer.frames_drawn();
+        self.maybe_finish(event_loop);
+    }
+
+    /// Complete a bounded run once the requested number of real frames has
+    /// been drawn. Interactive runs (no frame limit) are unaffected.
+    fn maybe_finish(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(limit) = self.frame_limit else { return; };
+        if self.report.is_some() || self.error.is_some() || self.frames_drawn < limit as u64 {
+            return;
+        }
+        let Some(live) = self.live.as_ref() else { return; };
+        let size = live.window.inner_size();
+        self.report = Some(WindowTestReport {
+            frames_presented: self.frames_drawn,
+            frames_requested: limit,
+            width: size.width.max(1),
+            height: size.height.max(1),
+            backend: self.backend_name.clone(),
+            adapter: self.adapter_summary.clone(),
+        });
+        event_loop.exit();
     }
 
     fn handle_key(&mut self, key: &Key, event_loop: &ActiveEventLoop) {
@@ -211,7 +253,7 @@ impl ApplicationHandler for WindowApp {
                 ..
             } => self.handle_key(&logical_key, event_loop),
             WindowEvent::RedrawRequested => {
-                self.draw();
+                self.draw(event_loop);
                 self.next_redraw = Instant::now() + self.interval;
             }
             _ => {}
@@ -221,6 +263,18 @@ impl ApplicationHandler for WindowApp {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if self.error.is_some() || event_loop.exiting() {
             return;
+        }
+        // A bounded test must never hang on a headless or compositor-blocked
+        // host: fail with a truthful reason instead of reporting a pass.
+        if let (Some(deadline), Some(limit)) = (self.deadline, self.frame_limit) {
+            if Instant::now() >= deadline && self.report.is_none() {
+                self.error = Some(format!(
+                    "bounded GPU window self-test deadline reached: {}/{} frames drawn; an interactive display and a usable GPU adapter are required",
+                    self.frames_drawn, limit
+                ));
+                event_loop.exit();
+                return;
+            }
         }
         if let Some(live) = &self.live {
             live.window.request_redraw();
@@ -239,7 +293,7 @@ pub fn run_window(
 ) -> Result<(), SimError> {
     let event_loop = EventLoop::new()
         .map_err(|e| SimError::InvalidConfiguration(format!("winit event loop: {e}")))?;
-    let mut app = WindowApp::new(config, source, scene, None);
+    let mut app = WindowApp::new(config, source, scene, None, None, None);
     event_loop
         .run_app(&mut app)
         .map_err(|e| SimError::InvalidConfiguration(format!("winit run: {e}")))?;
@@ -259,12 +313,98 @@ pub fn run_window_with_input(
 ) -> Result<(), SimError> {
     let event_loop = EventLoop::new()
         .map_err(|e| SimError::InvalidConfiguration(format!("winit event loop: {e}")))?;
-    let mut app = WindowApp::new(config, source, scene, input);
+    let mut app = WindowApp::new(config, source, scene, input, None, None);
     event_loop
         .run_app(&mut app)
         .map_err(|e| SimError::InvalidConfiguration(format!("winit run: {e}")))?;
     match app.error {
         Some(e) => Err(SimError::InvalidConfiguration(e)),
         None => Ok(()),
+    }
+}
+
+/// Build an event loop that is legal to create on a test harness thread.
+/// `cargo test` runs each test off the main thread, and winit/X11 rejects that
+/// by default. The permission is used only for this short-lived self-test
+/// window; the normal interactive path still uses `EventLoop::new()`.
+fn bounded_event_loop() -> Result<EventLoop<()>, SimError> {
+    let mut builder = EventLoop::builder();
+    #[cfg(target_os = "linux")]
+    {
+        // Winit prefers Wayland whenever WAYLAND_DISPLAY is set, but some
+        // drivers only expose VK_KHR_xcb_surface. For a self-test, prefer the
+        // explicitly advertised X11 display when there is one.
+        let x11_display = std::env::var("DISPLAY")
+            .map(|v| !v.trim().is_empty())
+            .unwrap_or(false);
+        if x11_display {
+            EventLoopBuilderExtX11::with_x11(&mut builder);
+        }
+        EventLoopBuilderExtX11::with_any_thread(&mut builder, true);
+    }
+    // A missing display can make winit panic during probing; convert that into
+    // an error so the gate reports the real reason instead of an abort.
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || builder.build()))
+        .map_err(|_| SimError::InvalidConfiguration(
+            "winit event loop panicked: no interactive display is reachable".to_string(),
+        ))?
+        .map_err(|e| SimError::InvalidConfiguration(format!("winit event loop: {e}")))
+}
+
+/// Run a **bounded** window self-test: create a real window and wgpu surface,
+/// draw exactly `config.effective_frames()` frames and exit. Unlike
+/// [`run_window`], this always terminates, so it can be asserted inside a test.
+///
+/// The report is returned only when the renderer actually submitted all
+/// requested frames. No ASCII fallback and no `NotImplemented` stub is ever
+/// involved. A missing display/GPU, a renderer error or a deadline expiry is
+/// reported as `Err`, never as a pass.
+pub fn run_bounded_window(
+    config: WindowTestConfig,
+    source: Box<dyn FrameSource>,
+) -> Result<WindowTestReport, SimError> {
+    let frames = config.effective_frames();
+    let timeout = config.effective_timeout();
+    let event_loop = bounded_event_loop()?;
+
+    let gui = GuiConfig::default()
+        .with_title(config.title.clone())
+        .with_size(config.width, config.height)
+        .with_target_fps(config.target_fps)
+        .with_camera_mode(config.camera_mode);
+    let deadline = Instant::now() + timeout;
+    let mut app = WindowApp::new(gui, source, None, None, Some(frames), Some(deadline));
+    event_loop
+        .run_app(&mut app)
+        .map_err(|e| SimError::InvalidConfiguration(format!("winit run: {e}")))?;
+
+    if let Some(e) = app.error {
+        return Err(SimError::InvalidConfiguration(e));
+    }
+    let report = app.report.ok_or_else(|| SimError::InvalidConfiguration(
+        "bounded window self-test ended without the requested frames being drawn".to_string(),
+    ))?;
+    if !report.satisfied() {
+        return Err(SimError::InvalidConfiguration(format!(
+            "bounded window self-test is not satisfied by backend '{}'", report.backend
+        )));
+    }
+    Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_test_limits_are_bounded() {
+        let cfg = WindowTestConfig::default().with_frames(0).with_timeout(Duration::ZERO);
+        assert_eq!(cfg.effective_frames(), 1);
+        assert_eq!(cfg.effective_timeout(), crate::app::DEFAULT_WINDOW_TEST_TIMEOUT);
+        let big = WindowTestConfig::default()
+            .with_frames(u32::MAX)
+            .with_timeout(Duration::from_secs(9999));
+        assert_eq!(big.effective_frames(), crate::app::MAX_WINDOW_TEST_FRAMES);
+        assert_eq!(big.effective_timeout(), crate::app::MAX_WINDOW_TEST_TIMEOUT);
     }
 }

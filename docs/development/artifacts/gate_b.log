@@ -196,7 +196,7 @@ help: if you wish to disregard this recommendation, use `let _ = ...` to ignore 
 
 warning: `a320-sim` (bin "a320-sim") generated 8 warnings
 warning: `a320-sim` (test "gates_b_manual_flight") generated 8 warnings
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/gates_b_manual_flight.rs (target/debug/build/a320-sim/8562099ae51d86f2/out/gates_b_manual_flight-8562099ae51d86f2)
 
 running 3 tests
@@ -204,5 +204,5 @@ test gate_b_no_direct_physics_write_between_actions_and_step ... ok
 test gate_b_manual_climb_turn_descent ... ok
 test gate_b_manual_taxi_and_takeoff ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
 

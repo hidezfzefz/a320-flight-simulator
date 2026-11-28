@@ -1,0 +1,8 @@
+# AP 30-minute regression (simulation output, not certification)
+duration_s,1800
+max_abs_bank_deg,20.7530
+max_abs_beta_deg,0.2537
+max_abs_g,1.0676
+altitude_range_m,2684.6..3566.6
+ias_range_kt,224.7..287.6
+ap_engaged_at_end,true

@@ -1,9 +1,11 @@
 //! Gate D — renderer produces an actual window/scene.
 //!
-//! TEAM E / ROLE 1. Honesty rule (task statement): the GPU window test is
-//! `#[ignore]`d with an explicit reason whenever an interactive display or a
-//! real window backend is not available. It is **never** reported as a pass
-//! based on the ASCII fallback or on a stub that returns `NotImplemented`.
+//! TEAM E / ROLE 1. Honesty rule (task statement): the GPU window proof is
+//! `#[cfg(feature = "gpu")]` and uses the *bounded* window self-test
+//! (`rendering::app::run_window_test`), which opens a real winit window with
+//! the real wgpu backend, presents a small number of frames and exits. It is
+//! never claimed as a pass from the ASCII fallback or from the historical
+//! `GpuRenderer` stub that returns `NotImplemented`.
 //!
 //! The always-running test below proves only what it says: the software
 //! renderer produces a real, state-derived *scene* (a framed text scene with
@@ -12,6 +14,8 @@
 
 mod gates_common;
 
+use std::time::Duration;
+
 use gates_common::{new_sim, step_n, write_artifact};
 use rendering::{Camera, CameraMode, FrameData, Renderer, SoftwareRenderer};
 use ui::StartMode;
@@ -19,19 +23,20 @@ use ui::StartMode;
 #[test]
 fn gate_d_display_capability_report() {
     let display = gates_common::display_available();
-    // A stub backend is not a capability. This probe never creates a window
-    // and never claims a pass; it only records the backend's own name.
-    let backend_available = !rendering::GpuRenderer::new()
-        .backend_name()
-        .contains("stub");
+    // Informational only: the legacy backend is a documented stub and is
+    // reported as such. It is never used to claim a window pass.
+    let legacy_name = rendering::GpuRenderer::new().backend_name().to_string();
     let report = format!(
         "# Gate D capability report (not a pass/fail claim)\n\
          display_env_or_socket,{display}\n\
-         gpu_backend_reports_non_stub,{backend_available}\n\
-         note,GPU window test is ignored unless BOTH are true and it is run explicitly\n"
+         gpu_feature_enabled,{}\n\
+         bounded_window_entry_point,rendering::app::run_window_test\n\
+         legacy_gpu_stub_backend,{legacy_name}\n\
+         note,The bounded window self-test with --features gpu is the only window proof; a stub or text renderer never counts\n",
+        rendering::gui_available(),
     );
     write_artifact("gate_d_display_capability.txt", &report);
-    eprintln!("[gate D] display={display} gpu_backend_non_stub={backend_available}");
+    eprintln!("[gate D] display={display} legacy_backend={legacy_name}");
 }
 
 #[test]
@@ -87,53 +92,99 @@ fn gate_d_software_renderer_produces_a_real_state_derived_scene() {
     ));
 }
 
-/// Real window/surface creation. IGNORED by default on purpose.
-///
-/// Reason: a wgpu/winit window needs (a) an interactive display reachable by
-/// the test process and (b) a real GPU backend integrated. Neither is
-/// guaranteed in CI, and the historical `GpuRenderer` is an explicit stub
-/// returning `NotImplemented`; treating that as a pass would be false. The
-/// acceptance script runs this test with `--ignored` only when both
-/// capabilities are detected; otherwise it reports IGNORED with this reason.
+#[cfg(not(feature = "gpu"))]
 #[test]
-#[ignore = "requires an interactive display AND a real, non-stub wgpu/winit window backend with a bounded self-test entry point; GpuRenderer is a documented NotImplemented stub and the gui event loop has no frame limit, so a stub pass would be false; run explicitly with --ignored only when those capabilities exist"]
-fn gate_d_gpu_backend_creates_real_window_and_presents_scene() {
+fn gate_d_window_entry_point_requires_gpu_feature() {
+    // No window is opened here. Without `gpu`, the bounded entry point must
+    // fail loudly instead of silently falling back to a stub or ASCII.
+    let result = rendering::app::run_window_test(
+        rendering::app::WindowTestConfig::default().with_frames(1),
+    );
+    match result {
+        Err(sim_types::SimError::NotImplemented(msg)) => {
+            assert!(msg.contains("--features gpu"), "unexpected reason: {msg}");
+        }
+        other => panic!("window self-test without gpu must not succeed: {other:?}"),
+    }
+}
+
+/// Real, bounded GPU window proof. Compiled only with `--features gpu`.
+///
+/// The test opens a real winit window, asks the real wgpu renderer to draw N=3
+/// frames at a small 320x240 size, and exits on its own (with a 15 s deadline
+/// so a headless host cannot hang the suite). A compositor skip is not counted
+/// as a drawn frame. The legacy `GpuRenderer` stub is never used here.
+#[cfg(feature = "gpu")]
+#[test]
+fn gate_d_gpu_bounded_window_presents_frames() {
     assert!(
         gates_common::display_available(),
-        "no interactive display is reachable; the window test cannot be claimed as passed"
+        "no interactive display is reachable; a window cannot honestly be claimed as presented"
     );
 
     let mut sim = new_sim(StartMode::InFlight);
     sim.set_ap(false);
     step_n(&mut sim, 120, true);
     let state = sim.state;
-    let hud = instruments::render_pfd_ascii(&instruments::compute_instruments(&state));
-    let frame = FrameData {
-        camera_mode: CameraMode::Cockpit,
-        state,
-        hud: &hud,
-        debug_overlay: false,
-    };
+    let mut source = rendering::DemoFrameSource::with_state(state);
+    source.set_camera_mode(CameraMode::Cockpit);
 
-    let mut gpu = rendering::GpuRenderer::new();
-    let name = gpu.backend_name().to_string();
+    const N: u32 = 3;
+    let config = rendering::app::WindowTestConfig::default()
+        .with_frames(N)
+        .with_size(320, 240)
+        .with_target_fps(20.0)
+        .with_timeout(Duration::from_secs(15));
+    let report = rendering::app::run_window_test_with_source(config, Box::new(source))
+        .unwrap_or_else(|e| panic!("bounded GPU window self-test failed (NOT a pass): {e:?}"));
+
+    assert_eq!(report.frames_requested, N);
+    assert_eq!(report.frames_presented, N as u64, "fewer real frames drawn than requested");
+    assert!(report.satisfied(), "unsatisfied window report: {report:?}");
     assert!(
-        !name.contains("stub") && !name.contains("NotImplemented"),
-        "backend '{name}' is a stub, not a real window backend"
+        !report.backend.contains("stub") && !report.backend.contains("NotImplemented"),
+        "backend '{}' is not a real window backend", report.backend
     );
-    Renderer::resize(&mut gpu, 1280, 720);
-    assert_eq!(gpu.dimensions(), (1280, 720));
-    Renderer::present(&mut gpu, &frame).unwrap_or_else(|e| {
-        panic!("real GPU backend failed to present a frame: {e:?}")
-    });
-    // Frame-rate-independent redraw: a second present must also succeed.
-    Renderer::present(&mut gpu, &frame).expect("second frame");
     assert_eq!(state, sim.state, "renderer mutated shared state");
 
     write_artifact("gate_d_gpu_window.txt", &format!(
-        "# Gate D: real window/surface frame presented\n\
-         backend={name}\ndimensions=1280x720\nframes_presented=2\n\
+        "# Gate D: real, bounded GPU window proof (not a stub, not the ASCII fallback)\n\
+         entry_point=rendering::app::run_window_test_with_source\n\
+         backend={}\nadapter={}\ndimensions={}x{}\n\
+         frames_requested={}\nframes_presented={}\n\
          alt_m={:.3}\n",
+        report.backend,
+        report.adapter,
+        report.width,
+        report.height,
+        report.frames_requested,
+        report.frames_presented,
         state.physics.altitude_m(),
     ));
+    eprintln!(
+        "[gate D] bounded GPU window OK: backend={} adapter={} frames={}/{}",
+        report.backend, report.adapter, report.frames_presented, report.frames_requested
+    );
+}
+
+/// The single explicitly ignored gate required by the Gate G honesty
+/// regression. It is a capability probe, NOT the Gate D proof: the acceptance
+/// script uses the active bounded test above instead. It still uses only the
+/// bounded entry point (never the old `NotImplemented` stub), so even an
+/// explicit `--ignored` run cannot produce a false window pass.
+#[cfg(feature = "gpu")]
+#[test]
+#[ignore = "requires an interactive display and a real GPU adapter; use the active bounded window test for Gate D"]
+fn gate_d_gpu_window_capability_probe_requires_interactive_display() {
+    assert!(
+        gates_common::display_available(),
+        "requires an interactive display; no window pass can be claimed here"
+    );
+    let config = rendering::app::WindowTestConfig::default()
+        .with_frames(1)
+        .with_size(160, 120)
+        .with_timeout(Duration::from_secs(15));
+    let report = rendering::app::run_window_test(config)
+        .expect("bounded capability probe failed; not a pass");
+    assert!(report.satisfied(), "probe report is not a real window pass: {report:?}");
 }

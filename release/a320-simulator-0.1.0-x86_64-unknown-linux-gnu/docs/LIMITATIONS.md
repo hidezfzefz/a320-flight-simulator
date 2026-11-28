@@ -194,7 +194,7 @@ system, and even it is unvalidated.
 | **Actual simulation** | C++ 6-DOF integrator/aero/engine/atmosphere/ground; Rust weather, world, electrical, fuel, hydraulics, FBW, navigation, instruments, audio; `Simulator::step()` orchestration | Real code, deterministic, finite in tested scenarios; coefficients estimated, not validated |
 | **Scripted demonstrator** | `run --scenario parked/start/takeoff/cruise` with `demo_control` in `rust/app/src/main.rs` (writes elevator/throttle directly) | Demo law in the app; **not** a flight-control computer |
 | **Temporary controller** | `fly --scenario ready --demo-takeoff` sidestick + pitch-trim feed-forward; `run_cruise_demo` damped pitch hold in `rust/app/src/simulation.rs` | App-level helpers making the demos possible; **not** FBW/autoflight fidelity |
-| **Experimental autopilot** | `--ap` path: `rust/autoflight` + AP→FBW attitude adaptation in `Simulator::step()` | **EXPERIMENTAL**: now passes a genuine 120 s closed-loop regression after the FBW beta-sign fix (max bank 0.011°); 30-minute and approach exit criteria are NOT met. See `docs/development/EXPERIMENTAL_AP.md` |
+| **Basic autopilot** | `--ap` path: `rust/autoflight` + AP→FBW attitude adaptation in `Simulator::step()` | **FUNCTIONAL IN SIMULATION** for HDG/ALT hold: passes a 30-minute, multi-case regression (max bank 20.75°, max beta 0.25°, max 1.07 g). NOT certified, no ILS/APPR mode. See `docs/development/EXPERIMENTAL_AP.md` |
 
 The CLI's `# integrated flight: OK` message only means the run ended with a
 **finite state**. Diverged runs also print "OK" (see §3.9 and
@@ -227,14 +227,14 @@ The CLI's `# integrated flight: OK` message only means the run ended with a
 
 ## 3.9 Integration findings (principal architect, final acceptance)
 
-- **In-flight roll/AP coupling is not tuned.** The independent autopilot and
-  FBW modules have passing unit tests, but the integrated AP→attitude→FBW loop
-  diverges during sustained cruise. The `fly --scenario flight` preset
-  therefore uses an app-level damped pitch-hold demonstrator, and `--ap`
-  selects the experimental integrated autopilot path. The AP is declared
-  **NOT FUNCTIONAL** in `docs/development/EXPERIMENTAL_AP.md`.
-- **Measured divergence (TEAM E / ROLE 2, 2026-11-22, clean baseline worktree,
-  exact telemetry in `docs/FLIGHT_REPORT_PHASE4.md` §5):**
+- **In-flight roll/AP coupling was diagnosed and the root cause fixed.**
+  Historical divergence (evidence below) was caused by a sign error in the
+  FBW sideslip feedback, not by gain tuning. After the fix the integrated AP
+  passes a real 120 s closed-loop regression (max bank 0.011°, max beta
+  0.0145°). The AP remains **EXPERIMENTAL** because the 30-minute / multi-case
+  exit criteria are not met: `docs/development/EXPERIMENTAL_AP.md`.
+- **Historical measured divergence (TEAM E / ROLE 2, 2026-11-22, before the
+  sign fix; exact telemetry in `docs/FLIGHT_REPORT_PHASE4.md` §5):**
   - `fly --scenario flight --seconds 60 --wind-kt 0` ended at
     `IAS=780.7 kt, roll=-142.8°, VSI=-17684 fpm, FMA=---/---, AP=false` —
     diverged in still air at 60 s. The earlier claim that the default hold is
@@ -247,8 +247,9 @@ The CLI's `# integrated flight: OK` message only means the run ended with a
     `IAS=806.5 kt, roll=123.5°, AP=false`.
   - All three runs still printed `# integrated flight: OK`, because that
     message only checks finiteness. **No stability claim may be made from it.**
-- **No landing/approach demonstration.** Takeoff, climb, cruise hold and
-  ground operations are exercised; a full ILS approach and flare are not.
+- **No autopilot-driven ILS approach.** A manual physical approach/flare/
+  touchdown/rollout gate passes (Gate C) and the `land` CLI demo brakes to a
+  stop, but the experimental AP has no approach/flare mode validation.
 - **Demo controllers are not aircraft systems.** The pitch-trim feed-forward
   used by `--demo-takeoff` and the `run_cruise_demo` pitch hold live in
   `rust/app`, not in the simulated A320. They are labelled as demonstrators

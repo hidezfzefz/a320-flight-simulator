@@ -2,10 +2,11 @@
 # Phase 4 acceptance gates A-E and G -- TEAM E / ROLE 1.
 #
 # Runs the real thing and reports REAL results. It does not turn a skipped
-# test into a pass: Gate D's GPU window test is only executed when an
-# interactive display AND a non-stub backend are detected; otherwise the
-# script prints an explicit IGNORED line with the reason and the test stays
-#[ignore]d in the regular workspace run.
+# test into a pass: Gate D's GPU window proof is only executed when an
+# interactive display, a real wgpu/winit backend and a bounded window self-test
+# (rendering::app::run_window_test + its Gate D test) all exist. Otherwise the
+# script prints an explicit IGNORED line with the real reason. A stub renderer,
+# an ASCII text scene or an unbounded GUI loop is never accepted as a pass.
 #
 # Telemetry/logs: docs/development/artifacts/
 # Usage: ./scripts/acceptance_phase4.sh
@@ -91,10 +92,24 @@ gpu_backend_real() {
 }
 
 # A real backend alone is not enough: the window must be reachable through a
-# bounded, non-blocking entry point so the test can finish and assert.
-gpu_window_testable() {
-    gpu_backend_real || return 1
-    grep -Eq '"gui"[[:space:]]*=>' rust/app/src/main.rs || return 1
+# bounded, self-terminating entry point *and* an actual Gate D test that calls
+# it. The legacy GpuRenderer stub or the unbounded interactive GUI loop must
+# never satisfy this check.
+gpu_feature_wired() {
+    grep -Eq '^gpu[[:space:]]*=[[:space:]]*\["rendering/gpu"' rust/app/Cargo.toml || return 1
+    return 0
+}
+
+window_test_source_exists() {
+    grep -q 'pub fn run_window_test' rust/rendering/src/app.rs || return 1
+    grep -q 'pub struct WindowTestReport' rust/rendering/src/app.rs || return 1
+    grep -q 'pub fn run_bounded_window' rust/rendering/src/backend/event_loop.rs || return 1
+    grep -q 'fn gate_d_gpu_bounded_window_presents_frames' rust/app/tests/gates_d_renderer.rs || return 1
+    grep -q 'run_window_test_with_source' rust/app/tests/gates_d_renderer.rs || return 1
+    # The old stub-based "window" proof must be gone, not merely ignored.
+    if grep -q 'gate_d_gpu_backend_creates_real_window_and_presents_scene' rust/app/tests/gates_d_renderer.rs; then
+        return 1
+    fi
     return 0
 }
 
@@ -129,27 +144,31 @@ run_recorded gate_d_software "renderer produces a state-derived scene (software 
 log ""
 log "=== Gate D: GPU window decision ==="
 WINDOW_DECISION="IGNORED"
-# The ignored GPU-window test still targets the legacy `GpuRenderer` stub and
-# is therefore NOT a valid window proof yet; it is never executed here. A real
-# bounded window self-test must replace it before this branch may be enabled.
-if false && display_available && gpu_window_testable; then
-    log "DISPLAY and non-stub GPU backend detected: executing the #[ignore]d window test."
-    run_recorded gate_d_window "real GPU window + scene (--ignored, capabilities detected)" \
-        cargo test -p a320-sim --test gates_d_renderer -- --ignored --nocapture
+REASON=""
+if ! display_available; then
+    REASON="no interactive display reachable by the test process"
+elif ! gpu_backend_real; then
+    REASON="no real wgpu/winit window backend integrated (stub/NotImplemented renderers are not a pass)"
+elif ! gpu_feature_wired; then
+    REASON="the a320-sim 'gpu' feature does not forward rendering/gpu; the bounded test cannot be compiled"
+elif ! window_test_source_exists; then
+    REASON="no bounded window self-test entry point + Gate D test found (stub or unbounded GUI loop is not proof)"
+fi
+
+if [[ -z "$REASON" ]]; then
+    log "Display, real backend, gpu feature and bounded self-test all present: executing the bounded window test."
+    run_recorded gate_d_window "bounded GPU window proof (N=3, 320x240, --features gpu; real wgpu frames)" \
+        cargo test -p a320-sim --features gpu --test gates_d_renderer \
+        gate_d_gpu_bounded_window_presents_frames -- --exact --nocapture
     # Only a genuinely executed, passing window test may change this label.
     if grep -q '^RESULT gate_d_window: PASS' "$SUMMARY"; then
         WINDOW_DECISION="PASSED"
+    else
+        WINDOW_DECISION="FAILED"
     fi
 else
-    REASON=""
-    display_available || REASON="no interactive display reachable by the test process"
-    if [[ -z "$REASON" ]] && ! gpu_backend_real; then
-        REASON="no real wgpu/winit window backend integrated (stub/NotImplemented renderers are not a pass)"
-    elif [[ -z "$REASON" ]]; then
-        REASON="no bounded --gui window self-test entry point; the event loop cannot be run to completion in a test"
-    fi
     log "RESULT gate_d_window: IGNORED -- reason: $REASON"
-    log "  The #[ignore] reason in gates_d_renderer.rs states the same condition."
+    log "  No pass is claimed without running the bounded GPU window self-test."
 fi
 
 run_recorded gate_e "cockpit / systems / renderer agree on shared state" \

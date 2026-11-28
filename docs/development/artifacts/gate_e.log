@@ -117,7 +117,7 @@ help: if you wish to disregard this recommendation, use `let _ = ...` to ignore 
 
 warning: `a320-sim` (bin "a320-sim") generated 8 warnings
 warning: `a320-sim` (test "gates_e_state_agreement") generated 2 warnings
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.20s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
      Running tests/gates_e_state_agreement.rs (target/debug/build/a320-sim/f459165a8146d71d/out/gates_e_state_agreement-f459165a8146d71d)
 
 running 3 tests
@@ -125,5 +125,5 @@ test gate_e_instruments_and_renderer_report_the_same_shared_snapshot ... ok
 test gate_e_cockpit_actions_land_in_the_fields_their_systems_own ... ok
 test gate_e_changing_state_changes_every_consumer_consistently ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
 

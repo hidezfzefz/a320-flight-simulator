@@ -194,7 +194,7 @@ system, and even it is unvalidated.
 | **Actual simulation** | C++ 6-DOF integrator/aero/engine/atmosphere/ground; Rust weather, world, electrical, fuel, hydraulics, FBW, navigation, instruments, audio; `Simulator::step()` orchestration | Real code, deterministic, finite in tested scenarios; coefficients estimated, not validated |
 | **Scripted demonstrator** | `run --scenario parked/start/takeoff/cruise` with `demo_control` in `rust/app/src/main.rs` (writes elevator/throttle directly) | Demo law in the app; **not** a flight-control computer |
 | **Temporary controller** | `fly --scenario ready --demo-takeoff` sidestick + pitch-trim feed-forward; `run_cruise_demo` damped pitch hold in `rust/app/src/simulation.rs` | App-level helpers making the demos possible; **not** FBW/autoflight fidelity |
-| **Experimental autopilot** | `--ap` path: `rust/autoflight` + AP→FBW attitude adaptation in `Simulator::step()` | **EXPERIMENTAL**: now passes a genuine 120 s closed-loop regression after the FBW beta-sign fix (max bank 0.011°); 30-minute and approach exit criteria are NOT met. See `docs/development/EXPERIMENTAL_AP.md` |
+| **Basic autopilot** | `--ap` path: `rust/autoflight` + AP→FBW attitude adaptation in `Simulator::step()` | **FUNCTIONAL IN SIMULATION** for HDG/ALT hold: passes a 30-minute, multi-case regression (max bank 20.75°, max beta 0.25°, max 1.07 g). NOT certified, no ILS/APPR mode. See `docs/development/EXPERIMENTAL_AP.md` |
 
 The CLI's `# integrated flight: OK` message only means the run ended with a
 **finite state**. Diverged runs also print "OK" (see §3.9 and

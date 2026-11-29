@@ -1,0 +1,10 @@
+# Gate I: APPR arm -> LOC + G/S capture via FCU latch contract
+STATUS: PASS
+arm_outcome=ApproachArmed
+captured_fma=LOC G/S
+held_hdg_alt_suppressed=true
+loc_only_captures_gs=false
+steps_held=120
+deterministic=true
+surrogate=NavState geometry (no ILS state in the frozen contract)
+note=simulation.rs still forwards FCU levels with its own edge latches; the guarded raw selectors keep capture sticky, principal integration may switch to apply_fcu_latches

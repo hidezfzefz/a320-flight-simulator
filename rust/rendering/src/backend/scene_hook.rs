@@ -15,14 +15,21 @@
 //! view-projection as the built-in scene. In particular the cockpit eye looks
 //! along the aircraft body-forward axis, which is what an interior shell must
 //! be seen from. Colours come from A2's CPU-side baked upload
-//! ([`crate::scene::upload::upload_scene`]): no textures, PBR, shadows, HDR or
+//! ([`crate::scene::upload::upload_scene`]): no PBR, shadows, HDR or
 //! transparency sorting are implied.
+//!
+//! The one exception is the three cockpit screen quads. Their baked material
+//! colours are suppressed and the quads are re-drawn with
+//! [`super::cockpit_textures`]'s textured pipeline, binding the B1 texture for
+//! the matching slot (`pfd` / `nd` / `ecam`). The UVs and positions come from
+//! A2's mesh, so this is still the A2 quad geometry — only the shading changes.
 //!
 //! Nothing here mutates simulation state; the hook only reads the borrowed
 //! [`crate::renderer::FrameData`] supplied by the renderer.
 
 use std::sync::Arc;
 
+use crate::backend::cockpit_textures::CockpitScreenSlot;
 use crate::backend::renderer_impl::{SceneContext, SceneHook};
 use crate::backend::DEPTH_FORMAT;
 use crate::camera::CameraMode;
@@ -175,6 +182,99 @@ impl SceneHook for ModeSceneHook {
     }
 }
 
+/// Floats per textured quad vertex: transformed `position[3]` + `uv[2]`.
+pub const TEXTURED_VERTEX_FLOATS: usize = 5;
+
+/// One A2 screen quad to be shaded with a B1 texture rather than a baked
+/// material colour.
+#[derive(Clone, Debug, PartialEq)]
+struct TexturedQuadDraw {
+    slot: CockpitScreenSlot,
+    first_index: u32,
+    index_count: u32,
+}
+
+/// CPU-only copy of the textured quad geometry, testable without a device.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct TexturedQuadData {
+    vertices: Vec<f32>,
+    indices: Vec<u32>,
+    draws: Vec<TexturedQuadDraw>,
+}
+
+/// Extract A2's named screen quads from a scene snapshot.
+///
+/// The baked `SceneUpload` flattens vertices to position+colour and drops the
+/// UVs, so textured quads need their own small vertex buffer. Positions are
+/// transformed and converted scene `[E,N,U]` -> render `[E,U,-N]` exactly as
+/// in `upload_scene`; UVs are copied verbatim from the A2 mesh.
+fn collect_textured_quads(scene: &Scene) -> TexturedQuadData {
+    let mut data = TexturedQuadData::default();
+    for cmd in scene.draw_commands() {
+        let Some(slot) = CockpitScreenSlot::from_quad_name(&cmd.name) else {
+            continue;
+        };
+        let Some(mesh) = scene.mesh(cmd.mesh) else {
+            continue;
+        };
+        if mesh.vertices.is_empty() || mesh.indices.is_empty() {
+            continue;
+        }
+        let first_vertex = data.vertices.len() / TEXTURED_VERTEX_FLOATS;
+        let first_index = data.indices.len() as u32;
+        for v in &mesh.vertices {
+            let world = cmd.transform.apply_position(v.position);
+            data.vertices.extend_from_slice(&[
+                world[0], world[2], -world[1], v.uv[0], v.uv[1],
+            ]);
+        }
+        data.indices.extend(mesh.indices.iter().map(|i| i + first_vertex as u32));
+        data.draws.push(TexturedQuadDraw {
+            slot,
+            first_index,
+            index_count: mesh.indices.len() as u32,
+        });
+    }
+    data
+}
+
+/// GPU buffers for the extracted A2 screen quads.
+struct TexturedQuads {
+    data: TexturedQuadData,
+    vertex_buffer: wgpu::Buffer,
+    index_buffer: wgpu::Buffer,
+}
+
+impl TexturedQuads {
+    fn new(device: &wgpu::Device, scene: &Scene) -> Self {
+        let data = collect_textured_quads(scene);
+        let vertex_buffer = create_buffer_for(
+            device,
+            "a2-cockpit-textured-vertices",
+            f32_bytes_len(&data.vertices),
+        );
+        let index_buffer = create_buffer_for(
+            device,
+            "a2-cockpit-textured-indices",
+            u32_bytes_len(&data.indices),
+        );
+        Self { data, vertex_buffer, index_buffer }
+    }
+
+    fn replace(&mut self, device: &wgpu::Device, scene: &Scene) {
+        *self = Self::new(device, scene);
+    }
+}
+
+/// True for the A2 baked draws that the textured pipeline replaces. The
+/// geometry-only symbol overlay is suppressed too: B1's raster texture
+/// already carries the real symbols, and leaving A2's placeholder strip in
+/// front of the quad would occlude the uploaded pixels.
+fn replaced_by_texture(name: &str) -> bool {
+    CockpitScreenSlot::from_quad_name(name).is_some()
+        || name == "cockpit/screens/symbol-overlay"
+}
+
 /// Draws one A2 [`Scene`] snapshot with the backend's camera uniform.
 ///
 /// Rebuild the hook (or call [`SceneDrawHook::set_scene`]) when the scene
@@ -185,6 +285,7 @@ pub struct SceneDrawHook {
     vertex_buffer: wgpu::Buffer,
     index_buffer: wgpu::Buffer,
     pipeline: wgpu::RenderPipeline,
+    textured_quads: TexturedQuads,
 }
 
 impl SceneDrawHook {
@@ -263,7 +364,11 @@ impl SceneDrawHook {
             multiview_mask: None,
             cache: None,
         });
-        Self { device: device.clone(), upload, vertex_buffer, index_buffer, pipeline }
+        let textured_quads = TexturedQuads::new(device, &scene);
+        Self {
+            device: device.clone(), upload, vertex_buffer, index_buffer, pipeline,
+            textured_quads,
+        }
     }
 
     /// Replace the displayed scene. Buffers are recreated so a larger scene
@@ -280,6 +385,7 @@ impl SceneDrawHook {
             "a2-scene-indices",
             u32_bytes_len(&self.upload.indices),
         );
+        self.textured_quads.replace(&self.device, &scene);
     }
 
     pub fn upload(&self) -> &SceneUpload {
@@ -296,16 +402,41 @@ impl SceneHook for SceneDrawHook {
             .write_buffer(&self.vertex_buffer, 0, &f32_bytes(&self.upload.vertices));
         ctx.queue
             .write_buffer(&self.index_buffer, 0, &u32_bytes(&self.upload.indices));
+        let has_textured_quads = !self.textured_quads.data.draws.is_empty();
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, ctx.camera_bind_group, &[]);
         pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
         pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
         for range in &self.upload.ranges {
+            // The baked colours would draw over (or z-fight with) the real
+            // screen pixels; those ranges are issued by the textured pass.
+            if has_textured_quads && replaced_by_texture(&range.name) {
+                continue;
+            }
             pass.draw_indexed(
                 range.first_index..range.first_index + range.index_count,
                 0,
                 0..1,
             );
+        }
+
+        if has_textured_quads {
+            let textures = ctx.cockpit_textures;
+            pass.set_pipeline(textures.pipeline());
+            pass.set_bind_group(0, ctx.camera_bind_group, &[]);
+            pass.set_vertex_buffer(0, self.textured_quads.vertex_buffer.slice(..));
+            pass.set_index_buffer(
+                self.textured_quads.index_buffer.slice(..),
+                wgpu::IndexFormat::Uint32,
+            );
+            for draw in &self.textured_quads.data.draws {
+                pass.set_bind_group(1, textures.bind_group(draw.slot), &[]);
+                pass.draw_indexed(
+                    draw.first_index..draw.first_index + draw.index_count,
+                    0,
+                    0..1,
+                );
+            }
         }
     }
 }
@@ -390,6 +521,49 @@ mod tests {
         let parts = SceneParts::new();
         assert!(parts.is_empty());
         assert!(parts.cockpit.is_none() && parts.exterior.is_none());
+    }
+
+    #[test]
+    fn a2_screen_quad_slots_are_extracted_for_b1_textures() {
+        let state = sim_types::state::AircraftState::default();
+        let scene = crate::scene::Scene::from_cockpit(&state);
+        let data = collect_textured_quads(&scene);
+        assert_eq!(data.draws.len(), 3, "pfd/nd/ecam quads expected");
+        assert_eq!(
+            data.draws.iter().map(|d| d.slot).collect::<Vec<_>>(),
+            vec![
+                CockpitScreenSlot::Pfd,
+                CockpitScreenSlot::Nd,
+                CockpitScreenSlot::Ecam,
+            ]
+        );
+        assert_eq!(data.vertices.len() % TEXTURED_VERTEX_FLOATS, 0);
+        assert_eq!(data.vertices.len() / TEXTURED_VERTEX_FLOATS, 12);
+        assert_eq!(data.indices.len(), 18);
+        assert!(data.vertices.iter().all(|f| f.is_finite()));
+        // Full [0,1] UV rects survive the baked-upload flattening.
+        for draw in &data.draws {
+            let end = (draw.first_index + draw.index_count) as usize;
+            assert_eq!(draw.index_count, 6);
+            assert!(end <= data.indices.len());
+            let u = |axis: usize| {
+                data.indices[draw.first_index as usize..end]
+                    .iter()
+                    .map(|&i| data.vertices[i as usize * TEXTURED_VERTEX_FLOATS + 3 + axis])
+                    .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), v| {
+                        (lo.min(v), hi.max(v))
+                    })
+            };
+            assert_eq!(u(0), (0.0, 1.0));
+            assert_eq!(u(1), (0.0, 1.0));
+        }
+        // A1 suppresses exactly the baked draws it replaces.
+        for slot in CockpitScreenSlot::ALL {
+            assert!(replaced_by_texture(slot.quad_name()));
+        }
+        assert!(replaced_by_texture("cockpit/screens/symbol-overlay"));
+        assert!(!replaced_by_texture("cockpit/screen/pfd/frame"));
+        assert!(collect_textured_quads(&crate::scene::SceneBuilder::new().build(&state).unwrap()).draws.is_empty());
     }
 
     #[test]

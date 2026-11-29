@@ -1,0 +1,9 @@
+# Gate I: A1 cockpit screen upload helper (pure CPU path; no wgpu device)
+STATUS: PASS
+format=Rgba8UnormSrgb
+size=768x768
+bytes_per_row=3072
+slots=pfd,nd,ecam
+quad_names_verified=true
+read_only_state=true
+note=CockpitTextures::upload_frame (actual Queue::write_texture) requires a device and is exercised by the rendering crate / bounded GPU window gate, not here

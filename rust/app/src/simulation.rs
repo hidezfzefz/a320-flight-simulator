@@ -47,12 +47,6 @@ pub struct Simulator {
     engine_start_seconds: f64,
     engine_fuel_on: [bool; 2],
     demo_trim: f64,
-    // FCU mode buttons are edges. Re-applying them every step would override
-    // an armed/captured LOC or G/S mode, so remember the previous latch state.
-    prev_fcu_heading_mode: bool,
-    prev_fcu_alt_hold: bool,
-    prev_fcu_nav_mode: bool,
-    prev_fcu_approach_armed: bool,
 }
 
 impl Simulator {
@@ -121,10 +115,6 @@ impl Simulator {
             engine_start_seconds: 0.0,
             engine_fuel_on: [false; 2],
             demo_trim: 1.2,
-            prev_fcu_heading_mode: false,
-            prev_fcu_alt_hold: false,
-            prev_fcu_nav_mode: false,
-            prev_fcu_approach_armed: false,
         })
     }
 
@@ -319,22 +309,15 @@ impl Simulator {
         let _ = self.autoflight.set_selected_speed_kt(c.fcu.selected_speed_kt);
         // FCU mode buttons are edges in the real aircraft; these selectors
         // are idempotent in the autoflight model and safe to call each step.
-        if c.fcu.heading_mode && !self.prev_fcu_heading_mode {
-            self.autoflight.select_heading();
-        }
-        if c.fcu.altitude_hold && !self.prev_fcu_alt_hold {
-            self.autoflight.select_alt_hold();
-        }
-        if c.fcu.nav_mode && !self.prev_fcu_nav_mode {
-            self.autoflight.select_nav();
-        }
-        if c.fcu.approach_armed && !self.prev_fcu_approach_armed {
-            self.autoflight.select_approach();
-        }
-        self.prev_fcu_heading_mode = c.fcu.heading_mode;
-        self.prev_fcu_alt_hold = c.fcu.altitude_hold;
-        self.prev_fcu_nav_mode = c.fcu.nav_mode;
-        self.prev_fcu_approach_armed = c.fcu.approach_armed;
+        // Autoflight owns FCU edge detection and protects a captured approach
+        // from held HDG/ALT latches. See autoflight::FcuModeLatches.
+        let _ = self.autoflight.apply_fcu_latches(autoflight::FcuModeLatches {
+            heading_mode: c.fcu.heading_mode,
+            altitude_hold: c.fcu.altitude_hold,
+            nav_mode: c.fcu.nav_mode,
+            approach_armed: c.fcu.approach_armed,
+            loc_armed: c.fcu.loc_armed,
+        });
 
         // Camera: cockpit panel positions map to the four rig modes.
         let mode = match c.active_camera {
@@ -384,13 +367,8 @@ impl Simulator {
             // directly (the two quantities are not interchangeable).
             let (target_roll, target_pitch, throttle) =
                 self.autoflight.guidance(&self.state);
-            let (phi, theta, _) = quat_to_euler(&self.state.physics.quat);
-            // Conservative gains: FBW rate demand is ~15 deg/s per unit of
-            // stick, so an attitude error of 10 deg needs only ~0.25 stick.
-            let pitch_stick = ((target_pitch - theta).clamp(-0.2, 0.2) * 1.2
-                - self.state.physics.pqr[1] * 0.9).clamp(-0.7, 0.7);
-            let roll_stick = ((target_roll - phi).clamp(-0.3, 0.3) * 1.0
-                - self.state.physics.pqr[0] * 0.9).clamp(-0.7, 0.7);
+            let (pitch_stick, roll_stick) = autoflight::attitude_to_fbw_stick(
+                &self.state, target_roll, target_pitch);
             self.fbw.set_sidestick(pitch_stick, roll_stick);
             self.fbw.update(&mut self.state, &self.env)?;
             if self.state.autoflight.auto_thrust {
@@ -405,6 +383,9 @@ impl Simulator {
         self.instruments.update(&mut self.state, &self.env)?;
         // Audio events from state (frame-rate safe).
         self.audio.update(&mut self.state, &self.env)?;
+        // Per-frame continuous sound parameters (engine tone, wind) come from
+        // the shared state; the NullAudio backend ignores this call.
+        self.audio.update_from_state(&self.state);
 
         // Engine start sequence: release starter/igniter after 14 s.
         if self.engine_start_seconds > 0.0 {

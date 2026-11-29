@@ -11,6 +11,10 @@ and has no dependencies beyond `sim-types`.
   code generation.
 - Provides `Airport`, `Runway`, `RunwayEnd`, `Taxiway`, `TerrainPatch`,
   `Surface`, `TerrainDatasetConfig`.
+- Parses the authoritative shipped-airport catalogue (`src/catalogue.rs`,
+  `data/airports/catalogue.json`) and checks it against the base datasets:
+  runway **counts** and **lengths** come from `egll.json` / `ksfo.json`, never
+  from display hints.
 - Converts geodetic ↔ local NED with a documented flat-earth tangent plane
   (`src/geo.rs`).
 - Samples a deterministic terrain function: a perfectly flat airport platform
@@ -54,6 +58,17 @@ assert_eq!(visual.airport_icao, "EGLL");
 let index = world::AirportLodIndex::from_builtin()?;
 let selections = index.select(51.470748, -0.459909, 3000.0); // EGLL only
 // selections[0].origin is the NED reference for selections[0].terrain_patches
+```
+
+```rust
+// Authoritative catalogue: reconciled to the shipped datasets (D2).
+let catalogue = world::AirportCatalogue::embedded()?;
+catalogue.validate_against_embedded()?;                  // counts + lengths must agree
+let egll = catalogue.entry("EGLL").expect("EGLL");
+assert_eq!(egll.runway_count, 2);                        // physical runways
+assert_eq!(egll.runway_end_count, 4);                    // threshold ends
+assert_eq!(egll.runways[0].length_m, 3901.1352);         // 09L/27R, not 3902
+assert_eq!(egll.runways[1].length_m, 3657.9048);         // 09R/27L, not 3658
 ```
 
 `RunwayAlignment::origin_*` and `heading_true_deg` are the recommended seed for
@@ -125,6 +140,19 @@ procedural, so no binary assets are required.
 
 ## Integration note for AGENT 01
 
+**Display-catalogue reconciliation (D2 finding).** `rust/ui/src/airport.rs`
+(owned by another agent) is a hand-written *placeholder* catalogue. Its EGLL
+entry lists **four threshold ends** with rounded lengths `3902 / 3658 / 3658 /
+3902 m`, while the shipped `egll.json` has **two physical runways / four ends**
+with exact lengths `3901.1352 m` (09L/27R) and `3657.9048 m` (09R/27L). The
+`3902 m` hints are ~0.86 m too long; the four-end count is only a unit mismatch
+(ends vs. runway pairs). D2 does **not** own `rust/ui` and did not edit it. The
+principal should update that entry (or read `world::AirportCatalogue`) so the
+UI agrees with the dataset. Note that Gate H
+(`rust/app/tests/gates_h_new_wave.rs`) requires a UI catalogue entry for every
+`data/airports/<ICAO>.json` it discovers, so a third shipped airport must land
+with its UI catalogue entry in the same integration step.
+
 `world::World` is not in the mandatory fixed-step order in INTERFACES.md §6.
 To get ground contact right, call `world.update(&mut state, &env)` **before**
 `sim-core` copies inputs into the C++ physics step. This crate writes only
@@ -139,4 +167,6 @@ vs published within tolerance, terrain continuity at the platform boundary,
 LOD patch expectations, deterministic repeats (including `update()`), control
 methods, ground-elevation write-through, switching between KSFO and EGLL,
 multi-airport LOD locality/prefixing, visual dataset validity, geometry
-cross-checks against the verified thresholds and pinned fingerprints.
+cross-checks against the verified thresholds and pinned fingerprints. The
+`catalogue` module additionally checks both catalogue entries against their
+base datasets and pins the exact EGLL runway count and lengths.

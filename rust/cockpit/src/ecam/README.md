@@ -31,8 +31,10 @@ about warning-bit conventions as notes, not as substituted values.
 `EcamView::new().render(&InstrumentData) -> DisplayList` is the stable handle
 required by `PHASE4_INTERFACES.md`; the free `render_ecam` / `render_ecam_data`
 functions remain unchanged. `cockpit::raster::Rasterizer::render_ecam` maps the
-same list to an RGBA8 texture, and `render_ecam_texture(state, w, h)` is the
-one-shot equivalent. See `src/raster/README.md` for fidelity limits.
+same list to an RGBA8 texture, and `render_ecam_texture(&state) -> RgbaTexture`
+is the stable one-shot equivalent (1024x1024, no size argument). Custom sizes
+go through `render_screen_texture(&state, Screen::Ecam, w, h)`. See
+`src/raster/README.md` for fidelity limits.
 
 ## Tests
 

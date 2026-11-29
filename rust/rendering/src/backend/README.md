@@ -25,6 +25,11 @@ device/queue, creates a `Surface`, configures the swap chain, and builds:
 * optional render-pass GPU timestamps behind the `gpu-timer-query` Cargo feature
   (implies `gpu`). `WgpuRenderer::last_gpu_frame_ns()` returns the most recent
   completed pass duration; the default and plain `gpu` builds are unchanged.
+* B1 cockpit screen textures (`cockpit_textures.rs`, `cockpit_screen.wgsl`):
+  PFD/ND/ECAM are rasterised from each cockpit frame's read-only state, padded
+  to wgpu's 256-byte row alignment with `RgbaTexture::padded_rgba`, uploaded as
+  `Rgba8UnormSrgb`, and sampled by an unlit textured pipeline on A2's named
+  screen quads. Exterior modes skip the per-frame rasterisation.
 
 Redraws are paced by wall-clock time via `ControlFlow::WaitUntil` and a target
 FPS (default 60), never by the physics timestep. `WindowEvent::Resized`
@@ -51,15 +56,23 @@ group layout, so the scene shares the renderer's exact view-projection (the
 cockpit eye looks along body-forward). `ModeSceneHook` also accepts pre-built
 `Arc<dyn SceneHook>` layers through the existing `run_gui_with` API.
 
+For a cockpit scene, no extra texture call is needed: the renderer uploads
+B1's three 768x768 screen textures before each cockpit frame and the scene hook
+binds them to the `cockpit/screen/{pfd,nd,ecam}/quad` draws by slot name. That
+also suppresses A2's baked quad colours and its geometry-only symbol overlay
+so the uploaded pixels are not covered. A pre-built custom `SceneHook` passed
+via `run_gui_with` bypasses this wiring and keeps its own shading.
+
 ## What is deliberately NOT implemented here
 
 * No A320 mesh, scenery, runway, buildings, terrain, lighting, shadows or
-  textures of our own. Those belong to role 2 (`src/scene/**`, `src/mesh/**`)
-  and are consumed through `SceneParts` / `SceneHook`. A2's baked vertex colours
-  are drawn as-is; there is no texture sampling, PBR, HDR, transparency sorting
-  or shadow map.
+  texture assets of our own. Those belong to role 2 (`src/scene/**`,
+  `src/mesh/**`) and are consumed through `SceneParts` / `SceneHook`. Apart
+  from the three B1 cockpit screens above, A2's baked vertex colours are drawn
+  as-is; there is no PBR, HDR, transparency sorting or shadow map.
 * No HUD text rendering. `FrameData::hud` is accepted and exposed to hooks but
-  the clear scene does not draw it. Cockpit displays come from TEAM B.
+  the clear scene does not draw it. Cockpit screen text comes from TEAM B's
+  rasteriser; the other A2 label atlases remain placeholder slots.
 * No user input mapping to `CockpitControls`. Keyboard here only changes the
   view. Real input mapping belongs to TEAM C (`input-audio`).
 * No window is opened during `cargo test`; the headless self-tests construct
@@ -97,6 +110,7 @@ feature). The integration entry point is `app::run_gui` / `app::run_gui_with`.
 | `wgpu` | `=30.0.2` | GPU device, surface, swap chain, pipelines |
 | `winit` | `=0.30.13` | window and event loop |
 | `pollster` | `=0.4.0` | native async adapter/device setup |
+| `cockpit` | workspace path | B1 software rasteriser for the three screen textures (enabled by `gpu`) |
 
 `wgpu` is declared with `default-features = false` and only the native
 `std`, `parking_lot`, `wgsl`, `vulkan`, `gles`, `dx12`, `metal` features, to

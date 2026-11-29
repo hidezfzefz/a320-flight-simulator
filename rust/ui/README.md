@@ -137,12 +137,15 @@ principal when those transitions occur — this crate only reports the state.
 
 ## Tests
 
-`cargo test -p ui` — 47 tests: the full transition matrix, history, validation
+`cargo test -p ui` — 50 tests: the full transition matrix, history, validation
 (bad ICAO/runway/speed), defaults, JSON round trips, menu labels and
 determinism, the read-only `Subsystem::update`, A320-only selection,
 airport/runway catalogue validation, guided-flow gates, condition recording,
 pause/debrief/restart coverage, and the public-API `AppFlow` menu-to-flight /
-configure hand-off tests (`rust/ui/tests/app_flow.rs`).
+configure hand-off tests (`rust/ui/tests/app_flow.rs`). The full-lifecycle
+adapter tests (`rust/ui/tests/b2_adapter_flow.rs`) add two complete flight
+cycles on one `AppFlow`, purity of `validated_setup()` in valid and invalid
+states, and out-of-context pause/debrief guard checks.
 
 ## Ownership
 

@@ -17,8 +17,8 @@
 //! (`attitude_to_fbw_stick`) with the same constants as the app.
 
 use autoflight::{
-    attitude_to_fbw_stick, Autoflight, GlideSurrogate, LateralMode, VerticalMode,
-    GS_CAPTURE_ANGLE_DEG,
+    attitude_to_fbw_stick, Autoflight, FcuModeLatches, GlideSurrogate, LatchOutcome, LateralMode,
+    VerticalMode, GS_CAPTURE_ANGLE_DEG,
 };
 use cockpit::{Cockpit, CockpitAction, CockpitControls, FcuButton, FcuKnob};
 use fbw::FlyByWire;
@@ -153,30 +153,25 @@ impl ClosedLoop {
         assert_eq!(scratch, before, "cockpit action wrote AircraftState");
     }
 
-    /// Mirror `Simulator::forward_controls` for the FCU subset, plus the LOC
-    /// pushbutton that the app does not yet forward (integration need).
-    fn forward_fcu(&mut self) {
+    /// Mirror `Simulator::forward_controls` for the FCU subset. Mode buttons
+    /// are forwarded as **level latches** through the documented contract API
+    /// (rising edges only), exactly as this harness would in the app. This
+    /// includes the LOC pushbutton that the app does not yet forward
+    /// (integration need).
+    fn forward_fcu(&mut self) -> LatchOutcome {
         let fcu = self.controls.fcu;
         self.af.request_ap(fcu.ap1_engaged || fcu.ap2_engaged);
         self.af.request_fd(fcu.flight_director_on);
         let _ = self.af.set_selected_heading_deg(fcu.selected_heading_deg);
         let _ = self.af.set_selected_altitude_ft(fcu.selected_altitude_ft);
         let _ = self.af.set_selected_speed_kt(fcu.selected_speed_kt);
-        if fcu.heading_mode {
-            self.af.select_heading();
-        }
-        if fcu.altitude_hold {
-            self.af.select_alt_hold();
-        }
-        if fcu.nav_mode {
-            self.af.select_nav();
-        }
-        if fcu.approach_armed {
-            self.af.select_approach();
-        }
-        if fcu.loc_armed {
-            self.af.select_loc();
-        }
+        self.af.apply_fcu_latches(FcuModeLatches {
+            heading_mode: fcu.heading_mode,
+            altitude_hold: fcu.altitude_hold,
+            nav_mode: fcu.nav_mode,
+            approach_armed: fcu.approach_armed,
+            loc_armed: fcu.loc_armed,
+        })
     }
 
     /// One fixed step in the mandated subsystem order, with the AP -> FBW
@@ -333,6 +328,58 @@ fn loc_button_arms_lateral_only_and_never_captures_gs_through_fbw() {
         .events
         .iter()
         .any(|e| e.active_lateral == LateralMode::Loc));
+}
+
+#[test]
+fn held_hdg_alt_latches_cannot_override_captured_loc_gs_through_fbw() {
+    let mut loop_ = ClosedLoop::new(true);
+    loop_.press(CockpitAction::FcuButton(FcuButton::Ap1));
+    loop_.press(CockpitAction::FcuButton(FcuButton::FlightDirector));
+    // These are the cruise latches from the app's InFlight preset. They stay
+    // ON for the entire approach, including after capture.
+    loop_.press(CockpitAction::FcuButton(FcuButton::Heading));
+    loop_.press(CockpitAction::FcuButton(FcuButton::AltitudeHold));
+    for _ in 0..15 {
+        loop_.press(CockpitAction::FcuKnob(FcuKnob::Altitude, 1));
+    }
+    loop_.press(CockpitAction::FcuButton(FcuButton::Approach));
+
+    assert_eq!(loop_.forward_fcu(), LatchOutcome::HeadingSelected);
+    assert_eq!(loop_.af.armed_lateral_mode(), LateralMode::Apr);
+    assert_eq!(loop_.af.armed_vertical_mode(), VerticalMode::Glide);
+
+    for step in 0..2400 {
+        // Re-forwarding held latches must be a no-op every step, even with
+        // LOC/G-S active; no raw selector is called from this loop.
+        assert_eq!(
+            loop_.forward_fcu(),
+            LatchOutcome::NoEdge,
+            "held latch was re-applied at step {step}"
+        );
+        loop_.step(step).unwrap();
+        let p = &loop_.state.physics;
+        assert!(
+            physics_outputs_finite(p),
+            "non-finite physics at step {step}"
+        );
+        assert_eq!(
+            loop_.af.active_lateral_mode(),
+            LateralMode::Loc,
+            "HDG latch won at {step}"
+        );
+        assert!(
+            matches!(
+                loop_.af.active_vertical_mode(),
+                VerticalMode::Glide | VerticalMode::Flare
+            ),
+            "ALT latch won at {step}"
+        );
+    }
+    assert!(loop_.state.autoflight.engaged, "AP disengaged in approach");
+    assert!(loop_
+        .events
+        .iter()
+        .any(|e| e.active_lateral == LateralMode::Loc && e.active_vertical == VerticalMode::Glide));
 }
 
 #[test]

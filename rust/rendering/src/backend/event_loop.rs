@@ -217,6 +217,7 @@ impl WindowApp {
             height: size.height.max(1),
             backend: self.backend_name.clone(),
             adapter: self.adapter_summary.clone(),
+            cockpit_texture_uploads: live.renderer.cockpit_textures().texture_uploads(),
         });
         event_loop.exit();
     }

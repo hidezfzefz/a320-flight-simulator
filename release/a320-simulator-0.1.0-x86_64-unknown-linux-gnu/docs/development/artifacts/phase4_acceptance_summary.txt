@@ -1,5 +1,5 @@
 A320 Phase 4 acceptance gates A-E and G
-Started (UTC): 2026-11-28T22:54:47Z
+Started (UTC): 2026-11-29T20:44:04Z
 Host: Linux 7.2.3-gentoo-dist-bin x86_64
 Artifacts: docs/development/artifacts/
 
@@ -7,8 +7,8 @@ Artifacts: docs/development/artifacts/
 
 === gate_g_baseline: full baseline acceptance (build, workspace tests, C++ CTest, scenarios) ===
 $ ./scripts/acceptance.sh
-RESULT gate_g_baseline: PASS (exit=0; rust tests 513 passed / 0 failed / 2 ignored)
-RESULT gate_g_interfaces: PASS (frozen hashes + subsystem + unsafe policy)
+RESULT gate_g_baseline: PASS (exit=0; rust tests 549 passed / 0 failed / 3 ignored)
+RESULT gate_g_interfaces: FAIL (see gate_g_interfaces.log)
 
 === gate_a: real user inputs change state through FBW ===
 $ cargo test -p a320-sim --test gates_a_fbw -- --nocapture
@@ -45,6 +45,20 @@ RESULT gate_h_tests: PASS (exit=0; rust tests 4 passed / 0 failed / 0 ignored)
 RESULT gate_h: PASSED (audio events, UI flow, cockpit raster, second airport all verified)
 Gate H: PASSED
 
+=== gate_i: Gate I wave-2 capabilities (raster upload contract, APPR capture, audio state update) ===
+$ cargo test -p a320-sim --test gates_i_wave2 -- --nocapture
+RESULT gate_i: PASS (exit=0; rust tests 3 passed / 0 failed / 0 ignored)
+
+=== Gate I: GPU cockpit raster upload (pure helper, --features gpu) ===
+
+=== gate_i_gpu_upload: A1 cockpit screen upload helper (CPU path, --features gpu; no device) ===
+$ cargo test -p a320-sim --features gpu --test gates_i_wave2 -- --nocapture
+RESULT gate_i_gpu_upload: PASS (exit=0; rust tests 4 passed / 0 failed / 0 ignored)
+
+=== Gate I: artifact-based decision (never a silent pass) ===
+RESULT gate_i: PASSED (raster upload contract, APPR capture, audio state update)
+Gate I: PASSED; GPU upload helper: PASSED (pure CPU path; real Queue::write_texture needs a device and is not claimed here)
+
 === Ignored tests (with reasons from source) ===
 #[ignore = "requires an interactive display and a real GPU adapter; use the active bounded window test for Gate D"]
 fn gate_d_gpu_window_capability_probe_requires_interactive_display() {
@@ -57,11 +71,16 @@ fn gate_d_gpu_window_capability_probe_requires_interactive_display() {
 --
 //! This file deliberately adds no `#[ignore]`: Gate G pins the ignore budget.
 
+--
+//! the remaining integration work. This file adds no `#[ignore]` test: Gate G
+//! pins the ignore budget at one (the bounded GPU window test).
 
 === Totals ===
-Rust/CTest test outcomes counted across all recorded runs: 532 passed / 0 failed / 2 ignored (ignored counted here only where a harness reported them).
-Gate command failures: 0
+Rust/CTest test outcomes counted across all recorded runs: 575 passed / 0 failed / 3 ignored (ignored counted here only where a harness reported them).
+Gate command failures: 1
 Gate D window: PASSED
 Gate H new wave: PASSED
-PHASE 4 ACCEPTANCE: PASS
-Finished (UTC): 2026-11-28T22:55:05Z
+Gate I wave 2: PASSED
+Gate I GPU upload helper: PASSED
+PHASE 4 ACCEPTANCE: FAIL
+Finished (UTC): 2026-11-29T20:44:21Z

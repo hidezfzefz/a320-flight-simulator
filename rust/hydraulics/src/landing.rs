@@ -26,6 +26,8 @@
 //!   wings-level aileron hold. The old sideslip term had the wrong sign and
 //!   cancelled the natural weathervane, producing large cross-track drift.
 
+use std::cell::Cell;
+
 use sim_types::state::A320PhysicsState;
 
 // ---------------------------------------------------------------------------
@@ -53,10 +55,35 @@ const TD_SINK_TARGET_M_S: f64 = 1.0; // target sink rate at touchdown
 /* Keep thrust through most of the flare to preserve airspeed (and therefore
  * lift authority); idle only in the last few metres. */
 const IDLE_RA_M: f64 = 5.0;
+/* Flare entry is led by TIME TO CONTACT, not a fixed height: a high-sink
+ * arrival (e.g. after an engine relight delay) needs many metres of runway
+ * to arrest the descent, while a shallow glide keeps the original ~15 m
+ * entry. This is a pure observable-signal schedule, not a scripted
+ * touchdown point. */
+const FLARE_LEAD_S: f64 = 5.5;
+const FLARE_ENTRY_MAX_M: f64 = 100.0;
 
 const APPROACH_PITCH_RAD: f64 = 0.0698132; // 4 deg nose up on the glide path
 const TOUCHDOWN_PITCH_RAD: f64 = 0.0087266; // 0.5 deg, nose gear lowering
-const MAX_PITCH_CMD_RAD: f64 = 0.16;        // ~9.2 deg
+const MAX_PITCH_CMD_RAD: f64 = 0.22;        // ~12.6 deg; high-sink flare authority
+const MIN_PITCH_CMD_RAD: f64 = -0.12;       // ~-7 deg, energy-recovery nose-down
+/* Alpha guard. The CLI approach fix is seeded with the engines below the
+ * running threshold, so the C++ engine model needs its 8 s relight delay
+ * before thrust is available. Holding the 3 deg pitch attitude during that
+ * window stalls the aircraft (alpha > 0.35 rad, sink > 19 m/s). Capping the
+ * pitch demand against measured alpha trades altitude for airspeed until the
+ * engines spool, which is the physically correct energy management. */
+const ALPHA_APPROACH_TARGET_RAD: f64 = 0.21; // ~12 deg, near best glide in this model
+const ALPHA_THRUST_TARGET_RAD: f64 = 0.24;   // ~19.5 deg, thrust available: allow max lift
+const ALPHA_FLARE_TARGET_RAD: f64 = 0.26;    // ~20.6 deg, flare needs peak lift
+const LOW_THRUST_GUARD_N: f64 = 30_000.0;    // both engines below idle thrust
+/* A small, bounded nose-down attitude during the thrust outage converts
+ * altitude into airspeed. Measured with the real C++ engine model: without
+ * it the aircraft decelerates below the speed at which full flaps can support
+ * its weight and touches down at ~15 m/s; with it the approach re-energises
+ * and the flare can arrest the sink. It is an energy-management command, not
+ * a prescribed trajectory. */
+const LOW_THRUST_DIVE_PITCH_RAD: f64 = -0.10; // ~5.7 deg nose down
 const PITCH_SINK_GAIN: f64 = 0.040;         // rad per (m/s) of sink excess
 const FLARE_PITCH_GAIN: f64 = 0.045;        // rad of nose-up feed-forward
 const FLARE_MIN_PITCH_RAD: f64 = 0.11;      // ~6.3 deg floor through the flare
@@ -125,6 +152,70 @@ const NWS_I_LIMIT: f64 = 25.0;
 const STOP_SPEED_M_S: f64 = 0.4;     // considered stopped below this speed
 const DT_DEFAULT_S: f64 = 1.0 / 120.0;
 
+/* An approach fix is only recognisable from `A320PhysicsState`. Capture the
+ * runway frame on the first low-altitude, airborne call: the velocity vector
+ * at the fix is aligned with the runway (a documented scenario invariant,
+ * true for both the aligned test range and the CLI KSFO scenario). Without
+ * this the guidance assumes the runway is NED-north, which is wrong for any
+ * real airport heading (KSFO 10L is ~118 deg) and sends the aircraft far off
+ * centreline before the flare. */
+const FRAME_CAPTURE_RA_M: f64 = 200.0;
+const FRAME_CAPTURE_MIN_SPEED_M_S: f64 = 30.0;
+const FRAME_THRESHOLD_MIN_M: f64 = 200.0;
+const FRAME_THRESHOLD_MAX_M: f64 = 5000.0;
+
+/// Runway-aligned NED frame, captured from the approach-fix state.
+///
+/// `legacy()` reproduces the original north-aligned frame used by the
+/// standalone range tests (threshold at x = 0, centreline y = 0).
+#[derive(Copy, Clone, Debug, PartialEq)]
+struct RunwayFrame {
+    heading_rad: f64,
+    cos_h: f64,
+    sin_h: f64,
+    fix_n_m: f64,
+    fix_e_m: f64,
+    /// Along-track distance from the captured fix to the runway threshold,
+    /// inferred from radio altitude assuming a 3 deg glide path at the fix.
+    threshold_along_m: f64,
+}
+
+impl RunwayFrame {
+    fn legacy() -> Self {
+        Self {
+            heading_rad: 0.0, cos_h: 1.0, sin_h: 0.0,
+            fix_n_m: 0.0, fix_e_m: 0.0, threshold_along_m: 0.0,
+        }
+    }
+
+    fn along_m(&self, s: &A320PhysicsState) -> f64 {
+        (s.position_ned[0] - self.fix_n_m) * self.cos_h
+            + (s.position_ned[1] - self.fix_e_m) * self.sin_h
+    }
+
+    fn cross_track_m(&self, s: &A320PhysicsState) -> f64 {
+        -(s.position_ned[0] - self.fix_n_m) * self.sin_h
+            + (s.position_ned[1] - self.fix_e_m) * self.cos_h
+    }
+
+    fn distance_to_threshold_m(&self, s: &A320PhysicsState) -> f64 {
+        self.threshold_along_m - self.along_m(s)
+    }
+
+    fn heading_error_rad(&self, psi_rad: f64) -> f64 {
+        wrap_pi(psi_rad - self.heading_rad)
+    }
+
+    fn track_rad(&self, s: &A320PhysicsState) -> f64 {
+        wrap_pi(s.velocity_ned[1].atan2(s.velocity_ned[0]) - self.heading_rad)
+    }
+
+    /// Cross-runway wind component (positive pushes toward +cross-track).
+    fn crosswind_m_s(&self, s: &A320PhysicsState) -> f64 {
+        -s.wind_ned[0] * self.sin_h + s.wind_ned[1] * self.cos_h
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Public data types
 // ---------------------------------------------------------------------------
@@ -175,6 +266,10 @@ pub struct LandingCommand {
     pub steering_rad: f64,
     /// Target pitch attitude used to derive the elevator command (telemetry).
     pub target_pitch_rad: f64,
+    /// Bounded pitch-RATE demand feeding the elevator loop. Exposed so an
+    /// adapter driving FBW can reproduce the same demand with a stick input
+    /// instead of writing `elevator_rad` directly.
+    pub pitch_rate_cmd_rad_s: f64,
     /// Target sink rate used to derive the flare (telemetry).
     pub target_sink_m_s: f64,
     /// Flare authority 0..1 (telemetry).
@@ -187,7 +282,7 @@ impl Default for LandingCommand {
             elevator_rad: 0.0, aileron_rad: 0.0, rudder_rad: 0.0,
             throttle: 0.0, spoiler: 0.0, flap_rad: 0.0, gear_down: true,
             brake: 0.0, steering_rad: 0.0, target_pitch_rad: 0.0,
-            target_sink_m_s: 0.0, flare_fraction: 0.0,
+            pitch_rate_cmd_rad_s: 0.0, target_sink_m_s: 0.0, flare_fraction: 0.0,
         }
     }
 }
@@ -286,6 +381,14 @@ pub fn sink_rate_m_s(s: &A320PhysicsState) -> f64 {
     s.velocity_ned[2]
 }
 
+/// Radio altitude at which the flare is entered, from observed sink rate.
+/// Nominal approaches keep the fixed ~15 m entry; a high-sink arrival gets a
+/// proportionally earlier (time-led) flare.
+pub fn flare_entry_height_m(s: &A320PhysicsState) -> f64 {
+    (FLARE_HEIGHT_M).max(FLARE_LEAD_S * sink_rate_m_s(s).max(0.0))
+        .min(FLARE_ENTRY_MAX_M)
+}
+
 /// 3-2-1 Euler angles: roll, pitch (positive nose up), heading.
 pub fn euler_deg(q: &[f64; 4]) -> (f64, f64, f64) {
     let (w, x, y, z) = (q[0], q[1], q[2], q[3]);
@@ -326,6 +429,9 @@ pub struct LandingGuidance {
     throttle_integral: f64,
     cross_track_integral: f64,
     time_since_touchdown: f64,
+    /// Runway frame captured at the approach fix. `Cell` keeps `command()`
+    /// read-only with respect to the caller's physics state.
+    runway_frame: Cell<Option<RunwayFrame>>,
     telemetry: Vec<LandingTelemetry>,
     report: LandingReport,
     last_command: LandingCommand,
@@ -343,6 +449,7 @@ impl LandingGuidance {
             throttle_integral: 0.0,
             cross_track_integral: 0.0,
             time_since_touchdown: 0.0,
+            runway_frame: Cell::new(None),
             telemetry: Vec::new(),
             report: LandingReport::default(),
             last_command: LandingCommand::default(),
@@ -354,6 +461,39 @@ impl LandingGuidance {
     pub fn report(&self) -> LandingReport { self.report }
     pub fn last_command(&self) -> LandingCommand { self.last_command }
 
+    /// Return the (lazily captured) runway-aligned frame. At cruise altitude
+    /// the north-aligned legacy frame is returned without latching, so a
+    /// controller constructed before the approach still calibrates at the fix.
+    fn frame(&self, s: &A320PhysicsState) -> RunwayFrame {
+        if let Some(f) = self.runway_frame.get() { return f; }
+        let on_ground = s.on_ground != 0 || s.contact != 0;
+        let ra = radio_altitude_m(s);
+        let speed = s.velocity_ned[0].hypot(s.velocity_ned[1]);
+        if !on_ground && speed > FRAME_CAPTURE_MIN_SPEED_M_S
+            && ra <= FRAME_CAPTURE_RA_M && ra > 0.0
+        {
+            let heading_rad = s.velocity_ned[1].atan2(s.velocity_ned[0]);
+            let f = RunwayFrame {
+                heading_rad,
+                cos_h: heading_rad.cos(),
+                sin_h: heading_rad.sin(),
+                fix_n_m: s.position_ned[0],
+                fix_e_m: s.position_ned[1],
+                threshold_along_m: clamp(
+                    ra / GLIDE_TAN, FRAME_THRESHOLD_MIN_M, FRAME_THRESHOLD_MAX_M),
+            };
+            self.runway_frame.set(Some(f));
+            f
+        } else {
+            RunwayFrame::legacy()
+        }
+    }
+
+    /// Runway-relative cross-track error (metres, positive right of centreline).
+    pub fn cross_track_error_m(&self, s: &A320PhysicsState) -> f64 {
+        self.frame(s).cross_track_m(s)
+    }
+
     /// Compute the command for the current physics state. Pure with respect to
     /// the flight model: it reads `s` and never modifies it.
     pub fn command(&self, s: &A320PhysicsState) -> LandingCommand {
@@ -361,24 +501,33 @@ impl LandingGuidance {
         let ra = radio_altitude_m(s);
         let sink = sink_rate_m_s(s);
         let speed = s.eas_m_s.max(1.0);
-        let vx = s.velocity_ned[0].max(1.0);
-        let (_, theta_deg, psi_deg) = euler_deg(&s.quat);
+        let (roll_deg, theta_deg, psi_deg) = euler_deg(&s.quat);
         let theta = theta_deg.to_radians();
-        let psi = psi_deg.to_radians();
+        let frame = self.frame(s);
+        // All lateral signals are RUNWAY-relative, not NED-north-relative.
+        let psi = frame.heading_error_rad(psi_deg.to_radians());
+        let cross_track = frame.cross_track_m(s);
+        let track = frame.track_rad(s);
+        let vx = (s.velocity_ned[0] * frame.cos_h
+            + s.velocity_ned[1] * frame.sin_h).max(1.0);
 
-        let (roll_deg, _, _) = euler_deg(&s.quat);
         let (pitch_cmd, target_sink, flare_fraction) = if on_ground {
             (TOUCHDOWN_PITCH_RAD, 0.0, 1.0)
         } else {
             // Desired glide-path sink from geometry, corrected for path error.
-            let dist_to_threshold = RUNWAY_THRESHOLD_X_M - s.position_ned[0];
+            // Anchoring the 3 deg path at the captured fix works for any
+            // runway heading and any approach-fix range.
+            let dist_to_threshold = frame.distance_to_threshold_m(s);
             let target_ra = dist_to_threshold.max(0.0) * GLIDE_TAN;
             let glide_sink = clamp(
                 speed * GLIDE_TAN + GLIDE_KH * (ra - target_ra), 0.4, 8.0);
 
-            // Flare schedule from radio altitude, eased with smoothstep.
-            let f = if ra < FLARE_HEIGHT_M {
-                ((FLARE_HEIGHT_M - ra) / FLARE_HEIGHT_M).clamp(0.0, 1.0)
+            // Flare schedule from radio altitude and sink rate, eased with
+            // smoothstep. A high sink rate starts the flare earlier so the
+            // available height is enough to arrest the descent.
+            let flare_h = flare_entry_height_m(s);
+            let f = if ra < flare_h {
+                ((flare_h - ra) / flare_h).clamp(0.0, 1.0)
             } else { 0.0 };
             let ease = f * f * (3.0 - 2.0 * f);
             let target = glide_sink * (1.0 - ease) + TD_SINK_TARGET_M_S * ease;
@@ -391,6 +540,24 @@ impl LandingGuidance {
              * target, then the aircraft sinks again before the wheels touch. */
             if ease > 0.0 {
                 pitch = pitch.max(FLARE_MIN_PITCH_RAD * ease);
+            }
+            /* Energy guard: with both engines below idle thrust the aircraft
+             * must trade altitude for speed instead of stalling, so alpha is
+             * capped at best-glide. Once thrust is back the guard relaxes and
+             * the flare may use the higher alpha needed to arrest the sink. */
+            let alpha_base = if s.thrust_n[0] + s.thrust_n[1] < LOW_THRUST_GUARD_N {
+                ALPHA_APPROACH_TARGET_RAD
+            } else {
+                ALPHA_THRUST_TARGET_RAD
+            };
+            let alpha_target = alpha_base
+                + (ALPHA_FLARE_TARGET_RAD - alpha_base) * ease;
+            pitch = clamp(
+                pitch.min(theta + alpha_target - s.alpha_rad),
+                MIN_PITCH_CMD_RAD, MAX_PITCH_CMD_RAD);
+            if s.thrust_n[0] + s.thrust_n[1] < LOW_THRUST_GUARD_N && ease == 0.0 {
+                // Energy dive while both engines are out (pre-flare only).
+                pitch = pitch.min(LOW_THRUST_DIVE_PITCH_RAD);
             }
             (pitch, target, ease)
         };
@@ -416,10 +583,9 @@ impl LandingGuidance {
         // the centreline. Steering is derived from a bounded desired YAW RATE,
         // not a large angle, so a high-speed rollout cannot be over-steered.
         let (rudder, steering) = if on_ground {
-            // Ground track phi = atan2(v_north_east, v_north): wind is already
-            // included, so nulling track error also holds the centreline.
-            let track = s.velocity_ned[1].atan2(vx);
-            let track_des = clamp(-NWS_K_TRACK * s.position_ned[1],
+            // Runway-relative ground track; wind is already included, so
+            // nulling track error also holds the centreline.
+            let track_des = clamp(-NWS_K_TRACK * cross_track,
                 -NWS_TRACK_MAX_RAD, NWS_TRACK_MAX_RAD);
             let track_err = wrap_pi(track_des - track);
             let r_des = clamp(
@@ -431,12 +597,12 @@ impl LandingGuidance {
                 -NWS_MAX_RAD, NWS_MAX_RAD);
             (0.0, steer)
         } else {
-            // Desired ground track from cross-track error, then the crab angle
-            // that cancels wind drift: psi = track_des - asin(W_e / V).
-            let track = s.velocity_ned[1].atan2(vx);
-            let track_des = clamp(-AIR_K_TRACK * s.position_ned[1],
+            // Desired runway-relative track from cross-track error, then the
+            // crab angle that cancels the CROSS-runway wind component:
+            // psi_rel = track_des - asin(W_cross / V).
+            let track_des = clamp(-AIR_K_TRACK * cross_track,
                 -AIR_TRACK_MAX_RAD, AIR_TRACK_MAX_RAD);
-            let wind_crab = (s.wind_ned[1] / speed.max(20.0))
+            let wind_crab = (frame.crosswind_m_s(s) / speed.max(20.0))
                 .clamp(-0.4, 0.4).asin();
             let psi_cmd = clamp(track_des - wind_crab,
                 -AIR_PSI_CMD_MAX_RAD, AIR_PSI_CMD_MAX_RAD);
@@ -488,6 +654,7 @@ impl LandingGuidance {
             brake,
             steering_rad: steering,
             target_pitch_rad: pitch_cmd,
+            pitch_rate_cmd_rad_s: q_cmd,
             target_sink_m_s: target_sink,
             flare_fraction,
         }
@@ -506,7 +673,11 @@ impl LandingGuidance {
         let on_ground = s.on_ground != 0 || s.contact != 0;
         let (_, pitch_deg, heading_deg) = euler_deg(&s.quat);
 
-        let cross_track = s.position_ned[1] - 0.0; // centreline is y = 0
+        let frame = self.frame(s);
+        let cross_track = frame.cross_track_m(s);
+        // Runway-relative distance from threshold; identical to NED x in the
+        // north-aligned standalone range, but correct at any airport heading.
+        let distance_m = frame.along_m(s) - frame.threshold_along_m;
         let speed = s.velocity_ned[0].hypot(s.velocity_ned[1]);
 
         // Phase state machine.
@@ -515,7 +686,7 @@ impl LandingGuidance {
                 if on_ground {
                     self.phase = LandingPhase::Touchdown;
                     self.time_since_touchdown = 0.0;
-                } else if ra <= FLARE_HEIGHT_M {
+                } else if ra <= flare_entry_height_m(s) {
                     self.phase = LandingPhase::Flare;
                 }
             }
@@ -569,11 +740,10 @@ impl LandingGuidance {
             self.report.touchdown_x_m = s.position_ned[0];
             self.report.touchdown_y_m = s.position_ned[1];
             self.report.touchdown_contact = s.contact;
-            self.report.touchdown_distance_m =
-                s.position_ned[0] - RUNWAY_THRESHOLD_X_M;
+            self.report.touchdown_distance_m = distance_m;
             self.report.touchdown_on_runway =
-                (s.position_ned[0] >= RUNWAY_THRESHOLD_X_M - 60.0)
-                && (s.position_ned[0] <= RUNWAY_THRESHOLD_X_M + RUNWAY_LENGTH_M)
+                (distance_m >= RUNWAY_THRESHOLD_X_M - 60.0)
+                && (distance_m <= RUNWAY_THRESHOLD_X_M + RUNWAY_LENGTH_M)
                 && cross_track.abs() <= RUNWAY_HALF_WIDTH_M;
         }
         self.report.max_approach_sink_m_s = self.report
@@ -588,10 +758,10 @@ impl LandingGuidance {
             self.report.stop_x_m = s.position_ned[0];
             self.report.stop_y_m = s.position_ned[1];
             self.report.stopping_distance_m =
-                s.position_ned[0] - self.report.touchdown_x_m;
+                distance_m - self.report.touchdown_distance_m;
             self.report.stopped_on_runway =
-                (s.position_ned[0] >= RUNWAY_THRESHOLD_X_M)
-                && (s.position_ned[0] <= RUNWAY_THRESHOLD_X_M + RUNWAY_LENGTH_M)
+                (distance_m >= RUNWAY_THRESHOLD_X_M)
+                && (distance_m <= RUNWAY_THRESHOLD_X_M + RUNWAY_LENGTH_M)
                 && cross_track.abs() <= RUNWAY_HALF_WIDTH_M;
         }
         self.report.elapsed_s = self.t_s;
@@ -667,6 +837,43 @@ mod unit_tests {
             "flare pitch {} !> approach {}",
             flare.target_pitch_rad, approach.target_pitch_rad);
         assert!(flare.elevator_rad >= 0.0, "flare must command nose-up elevator");
+    }
+
+    #[test]
+    fn runway_frame_calibrates_to_a_non_north_approach() {
+        let g = LandingGuidance::new();
+        let mut s = seed();
+        // Runway heading +90 deg (east); the fix is 1909 m west of the
+        // threshold on a 3 deg path. The legacy north-aligned frame would
+        // report ~1909 m of cross-track and command a full-scale turn.
+        s.position_ned = [0.0, -(100.0 / GLIDE_TAN), -(100.0 + GEAR_HEIGHT_M)];
+        s.velocity_ned = [0.0, V_APP_M_S, V_APP_M_S * GLIDE_TAN];
+        let half = std::f64::consts::FRAC_PI_4; // 90 deg yaw, quaternion half angle
+        s.quat = [half.cos(), 0.0, 0.0, half.sin()];
+        let c = g.command(&s);
+        assert!(g.cross_track_error_m(&s).abs() < 1e-6,
+            "aligned approach must have no cross-track error");
+        assert!(c.rudder_rad.abs() < 0.1,
+            "aligned approach must not demand a large turn: {}", c.rudder_rad);
+        assert!((c.target_sink_m_s - V_APP_M_S * GLIDE_TAN).abs() < 1.0,
+            "glide-path sink must use the captured frame: {}", c.target_sink_m_s);
+    }
+
+    #[test]
+    fn runway_frame_corrects_cross_track_in_rotated_frame() {
+        let g = LandingGuidance::new();
+        let half = std::f64::consts::FRAC_PI_4; // 90 deg yaw, quaternion half angle
+        let mut s = seed();
+        // Capture the runway frame on-centreline at the approach fix.
+        s.position_ned = [0.0, -(100.0 / GLIDE_TAN), -(100.0 + GEAR_HEIGHT_M)];
+        s.velocity_ned = [0.0, V_APP_M_S, V_APP_M_S * GLIDE_TAN];
+        s.quat = [half.cos(), 0.0, 0.0, half.sin()];
+        let _ = g.command(&s);
+        // Now drift 20 m south of an eastbound centreline: +20 m cross-track.
+        s.position_ned[0] = -20.0;
+        let c = g.command(&s);
+        assert!((g.cross_track_error_m(&s) - 20.0).abs() < 1e-6);
+        assert!(c.rudder_rad.abs() > 1e-4, "cross-track must demand a correction");
     }
 
     #[test]

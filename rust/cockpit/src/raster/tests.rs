@@ -6,7 +6,8 @@ use instruments::compute_instruments;
 use super::font::glyph;
 use super::{
     render_display, render_ecam_texture, render_nd_texture, render_pfd_texture,
-    render_screen_texture, Palette, Rasterizer, RgbaTexture, GPU_ROW_ALIGNMENT,
+    render_screen_texture, Palette, Rasterizer, RgbaTexture, DEFAULT_TEXTURE_SIZE,
+    GPU_ROW_ALIGNMENT,
 };
 use crate::ecam::EcamView;
 use crate::nd::NdView;
@@ -259,12 +260,77 @@ fn screen_dispatch_and_one_shot_helpers_agree() {
         let via_state = render_screen_texture(&state, screen, 512, 512);
         assert_eq!(via_data.as_rgba(), via_state.as_rgba(), "dispatch mismatch for {screen:?}");
     }
-    assert_eq!(render_pfd_texture(&state, 512, 512).as_rgba(), r.render_pfd(&state).as_rgba());
-    assert_eq!(render_nd_texture(&state, 512, 512).as_rgba(), r.render_nd(&state).as_rgba());
-    assert_eq!(render_ecam_texture(&state, 512, 512).as_rgba(), r.render_ecam(&state).as_rgba());
+    // The stable one-shot helpers use Rasterizer::default()'s dimensions.
+    let default_r = Rasterizer::default();
+    assert_eq!(render_pfd_texture(&state).as_rgba(), default_r.render_pfd(&state).as_rgba());
+    assert_eq!(render_nd_texture(&state).as_rgba(), default_r.render_nd(&state).as_rgba());
+    assert_eq!(render_ecam_texture(&state).as_rgba(), default_r.render_ecam(&state).as_rgba());
 
     let list = crate::pfd::render_pfd(&state);
     assert_eq!(render_display(&list, 512, 512).as_rgba(), r.render_pfd(&state).as_rgba());
+}
+
+#[test] // raster A1 contract: one-shot helpers return default-sized opaque textures
+fn one_shot_helpers_return_default_sized_gpu_ready_textures() {
+    let state = flight_state();
+    for tex in [
+        render_pfd_texture(&state),
+        render_nd_texture(&state),
+        render_ecam_texture(&state),
+    ] {
+        assert_eq!(tex.dimensions(), (DEFAULT_TEXTURE_SIZE, DEFAULT_TEXTURE_SIZE));
+        assert_eq!(
+            tex.as_rgba().len(),
+            DEFAULT_TEXTURE_SIZE as usize * DEFAULT_TEXTURE_SIZE as usize * 4
+        );
+        assert!(tex.as_rgba().as_chunks::<4>().0.iter().all(|p| p[3] == 255));
+
+        // A1 uploads `padded_rgba(GPU_ROW_ALIGNMENT)` with that stride.
+        let padded = tex.padded_rgba(GPU_ROW_ALIGNMENT);
+        let stride = padded.len() / tex.height() as usize;
+        assert_eq!(stride % GPU_ROW_ALIGNMENT, 0, "padded stride is not GPU aligned");
+        assert!(stride >= tex.bytes_per_row());
+    }
+}
+
+#[test] // raster A1 contract: one-shot PFD pixels follow state
+fn one_shot_pfd_texture_pixels_follow_state() {
+    let base = flight_state();
+    let mut changed = base;
+    changed.physics.eas_m_s += 40.0;
+    rotate_pitch(&mut changed, 15.0);
+    let a = render_pfd_texture(&base);
+    let b = render_pfd_texture(&changed);
+    let changed_pixels = a.diff_pixels(&b);
+    assert!(changed_pixels > 100, "PFD one-shot pixels did not follow state ({changed_pixels})");
+    assert_ne!(a.padded_rgba(GPU_ROW_ALIGNMENT), b.padded_rgba(GPU_ROW_ALIGNMENT));
+}
+
+#[test] // raster A1 contract: one-shot ND pixels follow state
+fn one_shot_nd_texture_pixels_follow_state() {
+    let base = flight_state();
+    let mut changed = base;
+    changed.nav.heading_true_deg = 40.0;
+    changed.nav.active_waypoint = *b"KLAX    ";
+    let a = render_nd_texture(&base);
+    let b = render_nd_texture(&changed);
+    let changed_pixels = a.diff_pixels(&b);
+    assert!(changed_pixels > 100, "ND one-shot pixels did not follow state ({changed_pixels})");
+    assert_ne!(a.padded_rgba(GPU_ROW_ALIGNMENT), b.padded_rgba(GPU_ROW_ALIGNMENT));
+}
+
+#[test] // raster A1 contract: one-shot ECAM pixels follow state
+fn one_shot_ecam_texture_pixels_follow_state() {
+    let base = flight_state();
+    let mut changed = base;
+    changed.engines[0].n1 = 12.0;
+    changed.engines[0].running = false;
+    changed.warnings = 1;
+    let a = render_ecam_texture(&base);
+    let b = render_ecam_texture(&changed);
+    let changed_pixels = a.diff_pixels(&b);
+    assert!(changed_pixels > 100, "ECAM one-shot pixels did not follow state ({changed_pixels})");
+    assert_ne!(a.padded_rgba(GPU_ROW_ALIGNMENT), b.padded_rgba(GPU_ROW_ALIGNMENT));
 }
 
 #[test] // raster unit test: view-to-display-list agreement

@@ -19,13 +19,17 @@ sim-types.workspace = true
 wgpu = { version = "=30.0.2", optional = true, default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "gles", "dx12", "metal"] }
 winit = { version = "=0.30.13", optional = true }
 pollster = { version = "=0.4.0", optional = true }
+# B1's dependency-free software rasteriser supplies the cockpit screen pixels.
+# Optional for the same reason as wgpu: the default build stays offline and
+# dependency-light. It is enabled by the `gpu` feature along with the backend.
+cockpit = { path = "../cockpit", optional = true }
 
 [features]
 default = []
 # Real wgpu-30 + winit-0.30 interactive backend. Enabling this links the GPU
 # implementation in src/backend/** and the application runner in src/app.rs.
 # It is never required by `cargo build --workspace`.
-gpu = ["dep:wgpu", "dep:winit", "dep:pollster"]
+gpu = ["dep:wgpu", "dep:winit", "dep:pollster", "dep:cockpit"]
 # Optional render-pass GPU timestamp queries (last frame GPU time in ns).
 # Implies `gpu`; the default build stays dependency-free and unchanged.
 gpu-timer-query = ["gpu"]

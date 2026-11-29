@@ -51,23 +51,71 @@ warning: multiple associated items are never used
 117 |     pub fn observe(&mut self, state: &AircraftState, dt: f64) {
     |            ^^^^^^^
 
-warning: function `roll_stick` is never used
-   --> rust/app/src/approach.rs:125:4
+warning: constant `FBW_PITCH_RATE_MAX_RAD_S` is never used
+   --> rust/app/src/approach.rs:128:7
     |
-125 | fn roll_stick(cmd: &LandingCommand) -> f64 {
-    |    ^^^^^^^^^^
+128 | const FBW_PITCH_RATE_MAX_RAD_S: f64 = 15.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^
 
-warning: constant `AIR_AILERON_ADAPTER_LIMIT_RAD` is never used
+warning: constant `FBW_ROLL_RATE_MAX_RAD_S` is never used
+   --> rust/app/src/approach.rs:129:7
+    |
+129 | const FBW_ROLL_RATE_MAX_RAD_S: f64 = 30.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_YAW_RATE_MAX_RAD_S` is never used
    --> rust/app/src/approach.rs:130:7
     |
-130 | const AIR_AILERON_ADAPTER_LIMIT_RAD: f64 = 0.30;
-    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+130 | const FBW_YAW_RATE_MAX_RAD_S: f64 = 12.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_PITCH_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:131:7
+    |
+131 | const FBW_PITCH_RATE_GAIN: f64 = 0.60;
+    |       ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_ROLL_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:132:7
+    |
+132 | const FBW_ROLL_RATE_GAIN: f64 = 0.50;
+    |       ^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_YAW_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:133:7
+    |
+133 | const FBW_YAW_RATE_GAIN: f64 = 0.50;
+    |       ^^^^^^^^^^^^^^^^^
+
+warning: constant `GUIDANCE_PITCH_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:135:7
+    |
+135 | const GUIDANCE_PITCH_RATE_GAIN: f64 = 1.2;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `GUIDANCE_YAW_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:137:7
+    |
+137 | const GUIDANCE_YAW_RATE_GAIN: f64 = 1.2;
+    |       ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `roll_stick` is never used
+   --> rust/app/src/approach.rs:144:4
+    |
+144 | fn roll_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    |    ^^^^^^^^^^
 
 warning: function `pitch_stick` is never used
-   --> rust/app/src/approach.rs:134:4
+   --> rust/app/src/approach.rs:154:4
     |
-134 | fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+154 | fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
     |    ^^^^^^^^^^^
+
+warning: function `rudder_pedal` is never used
+   --> rust/app/src/approach.rs:164:4
+    |
+164 | fn rudder_pedal(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    |    ^^^^^^^^^^^^
 
 warning: associated constant `ALL` is never used
   --> rust/app/src/manual_flight.rs:46:15
@@ -111,9 +159,169 @@ warning: function `run_experimental_ap` is never used
 390 | pub fn run_experimental_ap(
     |        ^^^^^^^^^^^^^^^^^^^
 
-warning: `a320-sim` (bin "a320-sim") generated 11 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 1 suggestion)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s
+warning: `a320-sim` (bin "a320-sim") generated 19 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
 [acceptance] 2/4 workspace tests
+warning: unused variable: `parts`
+  --> rust/app/src/gui.rs:98:9
+   |
+98 |     let parts: rendering::ScenePartsHandle = None;
+   |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_parts`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: enum `PrimaryAction` is never used
+  --> rust/app/src/approach.rs:25:10
+   |
+25 | pub enum PrimaryAction {
+   |          ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: struct `ApproachController` is never constructed
+  --> rust/app/src/approach.rs:36:12
+   |
+36 | pub struct ApproachController {
+   |            ^^^^^^^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+   --> rust/app/src/approach.rs:48:12
+    |
+ 47 | impl ApproachController {
+    | ----------------------- associated items in this implementation
+ 48 |     pub fn new() -> Self {
+    |            ^^^
+...
+ 56 |     pub fn with_primary_action(primary: PrimaryAction) -> Self {
+    |            ^^^^^^^^^^^^^^^^^^^
+...
+ 60 |     pub fn phase(&self) -> LandingPhase { self.guidance.phase() }
+    |            ^^^^^
+ 61 |     pub fn telemetry(&self) -> &[LandingTelemetry] { self.guidance.telemetry() }
+    |            ^^^^^^^^^
+ 62 |     pub fn report(&self) -> LandingReport { self.guidance.report() }
+    |            ^^^^^^
+...
+ 66 |     pub fn command(&mut self, state: &AircraftState) -> CockpitAction {
+    |            ^^^^^^^
+...
+ 89 |     pub fn commands(&mut self, state: &AircraftState) -> Vec<CockpitAction> {
+    |            ^^^^^^^^
+...
+112 |     pub fn steering_command_rad(&self, state: &AircraftState) -> f64 {
+    |            ^^^^^^^^^^^^^^^^^^^^
+...
+117 |     pub fn observe(&mut self, state: &AircraftState, dt: f64) {
+    |            ^^^^^^^
+
+warning: constant `FBW_PITCH_RATE_MAX_RAD_S` is never used
+   --> rust/app/src/approach.rs:128:7
+    |
+128 | const FBW_PITCH_RATE_MAX_RAD_S: f64 = 15.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_ROLL_RATE_MAX_RAD_S` is never used
+   --> rust/app/src/approach.rs:129:7
+    |
+129 | const FBW_ROLL_RATE_MAX_RAD_S: f64 = 30.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_YAW_RATE_MAX_RAD_S` is never used
+   --> rust/app/src/approach.rs:130:7
+    |
+130 | const FBW_YAW_RATE_MAX_RAD_S: f64 = 12.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_PITCH_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:131:7
+    |
+131 | const FBW_PITCH_RATE_GAIN: f64 = 0.60;
+    |       ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_ROLL_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:132:7
+    |
+132 | const FBW_ROLL_RATE_GAIN: f64 = 0.50;
+    |       ^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_YAW_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:133:7
+    |
+133 | const FBW_YAW_RATE_GAIN: f64 = 0.50;
+    |       ^^^^^^^^^^^^^^^^^
+
+warning: constant `GUIDANCE_PITCH_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:135:7
+    |
+135 | const GUIDANCE_PITCH_RATE_GAIN: f64 = 1.2;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `GUIDANCE_YAW_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:137:7
+    |
+137 | const GUIDANCE_YAW_RATE_GAIN: f64 = 1.2;
+    |       ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `roll_stick` is never used
+   --> rust/app/src/approach.rs:144:4
+    |
+144 | fn roll_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    |    ^^^^^^^^^^
+
+warning: function `pitch_stick` is never used
+   --> rust/app/src/approach.rs:154:4
+    |
+154 | fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    |    ^^^^^^^^^^^
+
+warning: function `rudder_pedal` is never used
+   --> rust/app/src/approach.rs:164:4
+    |
+164 | fn rudder_pedal(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    |    ^^^^^^^^^^^^
+
+warning: associated constant `ALL` is never used
+  --> rust/app/src/manual_flight.rs:46:15
+   |
+45 | impl ManualScenario {
+   | ------------------- associated constant in this implementation
+46 |     pub const ALL: [Self; 8] = [
+   |               ^^^
+
+warning: associated items `csv_header`, `csv_row`, and `is_finite` are never used
+   --> rust/app/src/manual_flight.rs:105:12
+    |
+104 | impl TelemetrySample {
+    | -------------------- associated items in this implementation
+105 |     pub fn csv_header() -> &'static str {
+    |            ^^^^^^^^^^
+...
+112 |     pub fn csv_row(&self) -> String {
+    |            ^^^^^^^
+...
+131 |     pub fn is_finite(&self) -> bool {
+    |            ^^^^^^^^^
+
+warning: methods `to_csv`, `write_csv`, and `all_finite` are never used
+   --> rust/app/src/manual_flight.rs:153:12
+    |
+152 | impl ScenarioReport {
+    | ------------------- methods in this implementation
+153 |     pub fn to_csv(&self) -> String {
+    |            ^^^^^^
+...
+168 |     pub fn write_csv(&self, path: &Path) -> io::Result<()> {
+    |            ^^^^^^^^^
+...
+172 |     pub fn all_finite(&self) -> bool {
+    |            ^^^^^^^^^^
+
+warning: function `run_experimental_ap` is never used
+   --> rust/app/src/manual_flight.rs:390:8
+    |
+390 | pub fn run_experimental_ap(
+    |        ^^^^^^^^^^^^^^^^^^^
+
 warning: unused `Result` that must be used
    --> rust/app/tests/gates_common/mod.rs:110:5
     |
@@ -139,8 +347,35 @@ help: if you wish to disregard this recommendation, use `let _ = ...` to ignore 
 111 |     let _ = setup.set_weather(WeatherPreset::Clear);
     |     +++++++
 
+warning: variants `Brake` and `Throttle` are never constructed
+  --> rust/app/src/approach.rs:29:5
+   |
+25 | pub enum PrimaryAction {
+   |          ------------- variants in this enum
+...
+29 |     Brake,
+   |     ^^^^^
+30 |     /// Both throttle levers.
+31 |     Throttle,
+   |     ^^^^^^^^
+   |
+   = note: `PrimaryAction` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated items `with_primary_action` and `phase` are never used
+  --> rust/app/src/approach.rs:56:12
+   |
+47 | impl ApproachController {
+   | ----------------------- associated items in this implementation
+...
+56 |     pub fn with_primary_action(primary: PrimaryAction) -> Self {
+   |            ^^^^^^^^^^^^^^^^^^^
+...
+60 |     pub fn phase(&self) -> LandingPhase { self.guidance.phase() }
+   |            ^^^^^
+
 warning: fields `ui`, `renderer`, and `demo_trim` are never read
-  --> rust/app/tests/../src/simulation.rs:28:9
+  --> rust/app/src/simulation.rs:28:9
    |
 24 | pub struct Simulator {
    |            --------- fields in this struct
@@ -153,52 +388,50 @@ warning: fields `ui`, `renderer`, and `demo_trim` are never read
 ...
 49 |     demo_trim: f64,
    |     ^^^^^^^^^
-   |
-   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 warning: multiple methods are never used
-   --> rust/app/tests/../src/simulation.rs:426:12
+   --> rust/app/src/simulation.rs:407:12
     |
- 58 | impl Simulator {
+ 52 | impl Simulator {
     | -------------- methods in this implementation
 ...
-426 |     pub fn run(&mut self, seconds: f64, verbose: bool) -> Result<InstrumentData, SimError> {
+407 |     pub fn run(&mut self, seconds: f64, verbose: bool) -> Result<InstrumentData, SimError> {
     |            ^^^
 ...
-440 |     pub fn run_takeoff_demo(&mut self, seconds: f64, verbose: bool)
+421 |     pub fn run_takeoff_demo(&mut self, seconds: f64, verbose: bool)
     |            ^^^^^^^^^^^^^^^^
 ...
-471 |     pub fn run_cruise_demo(&mut self, seconds: f64, verbose: bool)
+452 |     pub fn run_cruise_demo(&mut self, seconds: f64, verbose: bool)
     |            ^^^^^^^^^^^^^^^
 ...
-494 |     pub fn hud(&mut self) -> String {
+475 |     pub fn hud(&mut self) -> String {
     |            ^^^
 ...
-507 |     pub fn menu(&self) -> String { ui::render_menu(&self.ui) }
+488 |     pub fn menu(&self) -> String { ui::render_menu(&self.ui) }
     |            ^^^^
 ...
-510 |     pub fn set_wind(&mut self, direction_deg: f64, speed_kt: f64) {
+491 |     pub fn set_wind(&mut self, direction_deg: f64, speed_kt: f64) {
     |            ^^^^^^^^
 ...
-515 |     pub fn set_demo_trim(&mut self, trim: f64) { self.demo_trim = trim; }
+496 |     pub fn set_demo_trim(&mut self, trim: f64) { self.demo_trim = trim; }
     |            ^^^^^^^^^^^^^
 ...
-518 |     pub fn set_ap(&mut self, on: bool) {
+499 |     pub fn set_ap(&mut self, on: bool) {
     |            ^^^^^^
 ...
-523 |     pub fn step_count(&self) -> u64 { self.step_count }
+504 |     pub fn step_count(&self) -> u64 { self.step_count }
     |            ^^^^^^^^^^
-524 |     pub fn last_guidance(&self) -> (f64, f64, f64) { self.autoflight.last_guidance() }
+505 |     pub fn last_guidance(&self) -> (f64, f64, f64) { self.autoflight.last_guidance() }
     |            ^^^^^^^^^^^^^
-525 |     /// `nav.heading_true_deg` is already in degrees (double-conversion fix).
-526 |     pub fn heading_deg(&self) -> f64 { self.state.nav.heading_true_deg }
+506 |     /// `nav.heading_true_deg` is already in degrees (double-conversion fix).
+507 |     pub fn heading_deg(&self) -> f64 { self.state.nav.heading_true_deg }
     |            ^^^^^^^^^^^
 
-warning: `a320-sim` (test "gates_g_regression") generated 2 warnings
-warning: `a320-sim` (test "gate_ap_long_duration") generated 2 warnings (2 duplicates)
-warning: `a320-sim` (test "gates_h_new_wave") generated 2 warnings (2 duplicates)
-warning: `a320-sim` (test "gates_a_fbw") generated 2 warnings (2 duplicates)
-warning: `a320-sim` (test "manual_flight_diag") generated 2 warnings
+warning: `a320-sim` (bin "a320-sim") generated 19 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 1 suggestion)
+warning: `a320-sim` (test "gates_e_state_agreement") generated 2 warnings
+warning: `a320-sim` (bin "a320-sim" test) generated 9 warnings (5 duplicates)
+warning: `a320-sim` (test "gates_g_regression") generated 2 warnings (2 duplicates)
+warning: `a320-sim` (test "gate_ap_30min") generated 2 warnings (2 duplicates)
 warning: variants `Climb`, `PitchChange`, `BankedTurn`, `HeadingChange`, and `LevelFlight` are never constructed
   --> rust/app/tests/../src/manual_flight.rs:32:5
    |
@@ -278,6 +511,67 @@ warning: function `run_experimental_ap` is never used
 390 | pub fn run_experimental_ap(
     |        ^^^^^^^^^^^^^^^^^^^
 
+warning: fields `ui`, `renderer`, and `demo_trim` are never read
+  --> rust/app/tests/../src/simulation.rs:28:9
+   |
+24 | pub struct Simulator {
+   |            --------- fields in this struct
+...
+28 |     pub ui: UiState,
+   |         ^^
+...
+44 |     pub renderer: SoftwareRenderer,
+   |         ^^^^^^^^
+...
+49 |     demo_trim: f64,
+   |     ^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: multiple methods are never used
+   --> rust/app/tests/../src/simulation.rs:407:12
+    |
+ 52 | impl Simulator {
+    | -------------- methods in this implementation
+...
+407 |     pub fn run(&mut self, seconds: f64, verbose: bool) -> Result<InstrumentData, SimError> {
+    |            ^^^
+...
+421 |     pub fn run_takeoff_demo(&mut self, seconds: f64, verbose: bool)
+    |            ^^^^^^^^^^^^^^^^
+...
+452 |     pub fn run_cruise_demo(&mut self, seconds: f64, verbose: bool)
+    |            ^^^^^^^^^^^^^^^
+...
+475 |     pub fn hud(&mut self) -> String {
+    |            ^^^
+...
+488 |     pub fn menu(&self) -> String { ui::render_menu(&self.ui) }
+    |            ^^^^
+...
+491 |     pub fn set_wind(&mut self, direction_deg: f64, speed_kt: f64) {
+    |            ^^^^^^^^
+...
+496 |     pub fn set_demo_trim(&mut self, trim: f64) { self.demo_trim = trim; }
+    |            ^^^^^^^^^^^^^
+...
+499 |     pub fn set_ap(&mut self, on: bool) {
+    |            ^^^^^^
+...
+504 |     pub fn step_count(&self) -> u64 { self.step_count }
+    |            ^^^^^^^^^^
+505 |     pub fn last_guidance(&self) -> (f64, f64, f64) { self.autoflight.last_guidance() }
+    |            ^^^^^^^^^^^^^
+506 |     /// `nav.heading_true_deg` is already in degrees (double-conversion fix).
+507 |     pub fn heading_deg(&self) -> f64 { self.state.nav.heading_true_deg }
+    |            ^^^^^^^^^^^
+
+warning: `a320-sim` (test "gate_ap_long_duration") generated 2 warnings (2 duplicates)
+warning: `a320-sim` (test "gates_h_new_wave") generated 2 warnings (2 duplicates)
+warning: `a320-sim` (test "gates_a_fbw") generated 2 warnings (2 duplicates)
+warning: `a320-sim` (test "gates_i_wave2") generated 2 warnings (2 duplicates)
+warning: `a320-sim` (test "gates_b_manual_flight") generated 8 warnings (2 duplicates)
+warning: `a320-sim` (test "manual_flight_diag") generated 2 warnings
 warning: unused import: `std::time::Duration`
   --> rust/app/tests/gates_d_renderer.rs:17:5
    |
@@ -286,189 +580,40 @@ warning: unused import: `std::time::Duration`
    |
    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 
-warning: unused variable: `parts`
-  --> rust/app/src/gui.rs:98:9
-   |
-98 |     let parts: rendering::ScenePartsHandle = None;
-   |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_parts`
-   |
-   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
-
-warning: enum `PrimaryAction` is never used
-  --> rust/app/src/approach.rs:25:10
-   |
-25 | pub enum PrimaryAction {
-   |          ^^^^^^^^^^^^^
-   |
-   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
-
-warning: struct `ApproachController` is never constructed
-  --> rust/app/src/approach.rs:36:12
-   |
-36 | pub struct ApproachController {
-   |            ^^^^^^^^^^^^^^^^^^
-
-warning: multiple associated items are never used
-   --> rust/app/src/approach.rs:48:12
-    |
- 47 | impl ApproachController {
-    | ----------------------- associated items in this implementation
- 48 |     pub fn new() -> Self {
-    |            ^^^
-...
- 56 |     pub fn with_primary_action(primary: PrimaryAction) -> Self {
-    |            ^^^^^^^^^^^^^^^^^^^
-...
- 60 |     pub fn phase(&self) -> LandingPhase { self.guidance.phase() }
-    |            ^^^^^
- 61 |     pub fn telemetry(&self) -> &[LandingTelemetry] { self.guidance.telemetry() }
-    |            ^^^^^^^^^
- 62 |     pub fn report(&self) -> LandingReport { self.guidance.report() }
-    |            ^^^^^^
-...
- 66 |     pub fn command(&mut self, state: &AircraftState) -> CockpitAction {
-    |            ^^^^^^^
-...
- 89 |     pub fn commands(&mut self, state: &AircraftState) -> Vec<CockpitAction> {
-    |            ^^^^^^^^
-...
-112 |     pub fn steering_command_rad(&self, state: &AircraftState) -> f64 {
-    |            ^^^^^^^^^^^^^^^^^^^^
-...
-117 |     pub fn observe(&mut self, state: &AircraftState, dt: f64) {
-    |            ^^^^^^^
-
-warning: function `roll_stick` is never used
-   --> rust/app/src/approach.rs:125:4
-    |
-125 | fn roll_stick(cmd: &LandingCommand) -> f64 {
-    |    ^^^^^^^^^^
-
-warning: constant `AIR_AILERON_ADAPTER_LIMIT_RAD` is never used
-   --> rust/app/src/approach.rs:130:7
-    |
-130 | const AIR_AILERON_ADAPTER_LIMIT_RAD: f64 = 0.30;
-    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-warning: function `pitch_stick` is never used
-   --> rust/app/src/approach.rs:134:4
-    |
-134 | fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
-    |    ^^^^^^^^^^^
-
-warning: associated constant `ALL` is never used
-  --> rust/app/src/manual_flight.rs:46:15
-   |
-45 | impl ManualScenario {
-   | ------------------- associated constant in this implementation
-46 |     pub const ALL: [Self; 8] = [
-   |               ^^^
-
-warning: associated items `csv_header`, `csv_row`, and `is_finite` are never used
-   --> rust/app/src/manual_flight.rs:105:12
-    |
-104 | impl TelemetrySample {
-    | -------------------- associated items in this implementation
-105 |     pub fn csv_header() -> &'static str {
-    |            ^^^^^^^^^^
-...
-112 |     pub fn csv_row(&self) -> String {
-    |            ^^^^^^^
-...
-131 |     pub fn is_finite(&self) -> bool {
-    |            ^^^^^^^^^
-
-warning: methods `to_csv`, `write_csv`, and `all_finite` are never used
-   --> rust/app/src/manual_flight.rs:153:12
-    |
-152 | impl ScenarioReport {
-    | ------------------- methods in this implementation
-153 |     pub fn to_csv(&self) -> String {
-    |            ^^^^^^
-...
-168 |     pub fn write_csv(&self, path: &Path) -> io::Result<()> {
-    |            ^^^^^^^^^
-...
-172 |     pub fn all_finite(&self) -> bool {
-    |            ^^^^^^^^^^
-
-warning: function `run_experimental_ap` is never used
-   --> rust/app/src/manual_flight.rs:390:8
-    |
-390 | pub fn run_experimental_ap(
-    |        ^^^^^^^^^^^^^^^^^^^
-
-warning: variants `Brake` and `Throttle` are never constructed
-  --> rust/app/src/approach.rs:29:5
-   |
-25 | pub enum PrimaryAction {
-   |          ------------- variants in this enum
-...
-29 |     Brake,
-   |     ^^^^^
-30 |     /// Both throttle levers.
-31 |     Throttle,
-   |     ^^^^^^^^
-   |
-   = note: `PrimaryAction` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
-   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
-
-warning: associated items `with_primary_action`, `phase`, `report`, and `steering_command_rad` are never used
-   --> rust/app/src/approach.rs:56:12
-    |
- 47 | impl ApproachController {
-    | ----------------------- associated items in this implementation
-...
- 56 |     pub fn with_primary_action(primary: PrimaryAction) -> Self {
-    |            ^^^^^^^^^^^^^^^^^^^
-...
- 60 |     pub fn phase(&self) -> LandingPhase { self.guidance.phase() }
-    |            ^^^^^
- 61 |     pub fn telemetry(&self) -> &[LandingTelemetry] { self.guidance.telemetry() }
- 62 |     pub fn report(&self) -> LandingReport { self.guidance.report() }
-    |            ^^^^^^
-...
-112 |     pub fn steering_command_rad(&self, state: &AircraftState) -> f64 {
-    |            ^^^^^^^^^^^^^^^^^^^^
-
-warning: `a320-sim` (test "gates_b_manual_flight") generated 8 warnings (2 duplicates)
 warning: `a320-sim` (test "gates_c_landing") generated 2 warnings (2 duplicates)
 warning: `a320-sim` (test "gates_d_renderer") generated 3 warnings (2 duplicates) (run `cargo fix --test "gates_d_renderer" -p a320-sim` to apply 1 suggestion)
-warning: `a320-sim` (bin "a320-sim") generated 11 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 1 suggestion)
-warning: `a320-sim` (bin "a320-sim" test) generated 7 warnings (5 duplicates)
-warning: `a320-sim` (test "gates_e_state_agreement") generated 2 warnings (2 duplicates)
-warning: `a320-sim` (test "gate_ap_30min") generated 2 warnings (2 duplicates)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
      Running unittests src/lib.rs (target/debug/build/a320-ffi/70ba314af43c36d0/out/a320_ffi-70ba314af43c36d0)
 
 running 5 tests
 test tests::abi_version_matches_header ... ok
-test tests::step_rejects_bad_dt ... ok
-test tests::version_string_is_available ... ok
 test tests::default_config_is_sane ... ok
+test tests::version_string_is_available ... ok
 test tests::step_on_ground_is_finite ... ok
+test tests::step_rejects_bad_dt ... ok
 
 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running unittests src/main.rs (target/debug/build/a320-sim/23450148a57d1f8e/out/a320_sim-23450148a57d1f8e)
 
-running 3 tests
-test approach::tests::command_is_a_cockpit_action_and_never_writes_physics ... ok
+running 4 tests
 test approach::tests::flare_command_is_nose_up ... ok
+test approach::tests::command_is_a_cockpit_action_and_never_writes_physics ... ok
 test approach::tests::observe_records_flare_telemetry_with_command_fields ... ok
+test approach::cli_scenario_tests::cli_land_scenario_touches_down_and_stops ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
 
      Running tests/ffi_contract.rs (target/debug/build/a320-sim/2a79da80cda79bae/out/ffi_contract-2a79da80cda79bae)
 
 running 7 tests
-test abi_version_is_one ... ok
-test default_config_is_sane ... ok
 test engine_control_rejects_out_of_range_index ... ok
-test invalid_dt_is_rejected ... ok
+test abi_version_is_one ... ok
 test physics_state_layout_matches_frozen_c_struct ... ok
-test step_requires_reset ... ok
+test default_config_is_sane ... ok
 test version_string_is_available ... ok
+test invalid_dt_is_rejected ... ok
+test step_requires_reset ... ok
 
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
@@ -477,14 +622,14 @@ test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 1 test
 test ap_30_minutes_with_heading_altitude_and_turbulence_changes ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.47s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.31s
 
      Running tests/gate_ap_long_duration.rs (target/debug/build/a320-sim/b70b45feb29bf3dd/out/gate_ap_long_duration-b70b45feb29bf3dd)
 
 running 1 test
 test ap_remains_stable_for_120_seconds_with_default_weather ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
 
      Running tests/gates_a_fbw.rs (target/debug/build/a320-sim/0f40616c4905e17d/out/gates_a_fbw-0f40616c4905e17d)
 
@@ -493,7 +638,7 @@ test gate_a_click_on_sidestick_hotspot_reaches_fbw_surface_commands ... ok
 test gate_a_engine_start_selector_is_a_user_input_that_changes_state ... ok
 test gate_a_integrated_sim_forwards_controls_and_fbw_writes_state ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
 
      Running tests/gates_b_manual_flight.rs (target/debug/build/a320-sim/b9b957f680f55239/out/gates_b_manual_flight-b9b957f680f55239)
 
@@ -502,7 +647,7 @@ test gate_b_no_direct_physics_write_between_actions_and_step ... ok
 test gate_b_manual_climb_turn_descent ... ok
 test gate_b_manual_taxi_and_takeoff ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
 
      Running tests/gates_c_landing.rs (target/debug/build/a320-sim/51edbd81638662f0/out/gates_c_landing-51edbd81638662f0)
 
@@ -510,7 +655,7 @@ running 2 tests
 test gate_c_flare_guidance_emits_only_cockpit_actions ... ok
 test gate_c_approach_flare_touchdown_rollout ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
 
      Running tests/gates_d_renderer.rs (target/debug/build/a320-sim/d41d965eca9ad7f7/out/gates_d_renderer-d41d965eca9ad7f7)
 
@@ -519,7 +664,7 @@ test gate_d_window_entry_point_requires_gpu_feature ... ok
 test gate_d_display_capability_report ... ok
 test gate_d_software_renderer_produces_a_real_state_derived_scene ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
      Running tests/gates_e_state_agreement.rs (target/debug/build/a320-sim/9a85cca0178f31ed/out/gates_e_state_agreement-9a85cca0178f31ed)
 
@@ -528,7 +673,7 @@ test gate_e_instruments_and_renderer_report_the_same_shared_snapshot ... ok
 test gate_e_cockpit_actions_land_in_the_fields_their_systems_own ... ok
 test gate_e_changing_state_changes_every_consumer_consistently ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
 
      Running tests/gates_g_regression.rs (target/debug/build/a320-sim/4c71ff7ddce98f92/out/gates_g_regression-4c71ff7ddce98f92)
 
@@ -547,13 +692,22 @@ test gate_h_audio_events_drive_the_mixer_without_writing_state ... ok
 test gate_h_second_airport_dataset_and_visual_are_loadable ... ok
 test gate_h_cockpit_raster_output_capability ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/gates_i_wave2.rs (target/debug/build/a320-sim/230aefac11bbbd3d/out/gates_i_wave2-230aefac11bbbd3d)
+
+running 3 tests
+test gate_i_audio_state_update_is_edge_driven_read_only_and_deterministic ... ok
+test gate_i_appr_button_arms_then_captures_loc_and_gs_and_stays_sticky ... ok
+test gate_i_cockpit_raster_is_gpu_upload_ready_from_real_state ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
 
      Running tests/manual_flight_diag.rs (target/debug/build/a320-sim/990b727d2109d6bc/out/manual_flight_diag-990b727d2109d6bc)
 
 running 8 tests
-test aero_roll_yaw_derivatives_have_the_documented_signs ... ok
 test body_world_velocity_transform_is_consistent_with_alpha_beta ... ok
+test aero_roll_yaw_derivatives_have_the_documented_signs ... ok
 test heading_unit_conventions_are_audited ... ok
 test fbw_allocation_and_actuator_response_are_small_input_consistent ... ok
 test corrected_sideslip_feedback_is_damped_in_full_loop ... ok
@@ -561,7 +715,7 @@ test scenario_schedule_is_repeatable ... ok
 test experimental_ap_and_manual_level_flight_are_recorded_for_comparison ... ok
 test all_manual_scenarios_record_finite_telemetry ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.67s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
 
      Running tests/performance.rs (target/debug/build/a320-sim/1cedb34e15ff2a08/out/performance-1cedb34e15ff2a08)
 
@@ -570,7 +724,7 @@ test integrated_gpu_profile_requires_gpu_feature ... ok
 test average_step_time_is_under_50_microseconds ... ok
 test integrated_simulation_full_profile ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
 
      Running tests/physics_behavior.rs (target/debug/build/a320-sim/ab940e8a4946495c/out/physics_behavior-ab940e8a4946495c)
 
@@ -581,81 +735,93 @@ test deterministic_replay_is_bit_identical ... ok
 test engine_start_and_full_throttle_increase_speed ... ok
 test no_nans_under_aggressive_control_inputs ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
      Running unittests src/lib.rs (target/debug/build/autoflight/6446a7f472643777/out/autoflight-6446a7f472643777)
 
-running 7 tests
+running 14 tests
 test approach::tests::far_from_the_nominal_path_the_geometric_surrogate_does_not_capture ... ok
-test approach::tests::missing_route_falls_back_to_fcu_altitude_surrogate ... ok
 test approach::tests::geometric_surrogate_uses_nav_range_and_agl_height ... ok
-test guidance::tests::attitude_matches_euler_convention ... ok
+test approach::tests::missing_route_falls_back_to_fcu_altitude_surrogate ... ok
 test fms::tests::bearing_cardinals_and_waypoint_selection ... ok
+test guidance::tests::adapter_signs_damping_and_non_finite_inputs ... ok
+test guidance::tests::attitude_matches_euler_convention ... ok
+test guidance::tests::attitude_to_fbw_stick_matches_the_app_formula_and_is_bounded ... ok
 test guidance::tests::wrap_and_clamp ... ok
+test latch::tests::edges_before_capture_are_applied_and_falling_edges_cancel_only_arms ... ok
+test latch::tests::raw_selectors_also_refuse_to_override_a_captured_approach_axis ... ok
+test latch::tests::latch_forwarding_is_bit_for_bit_deterministic ... ok
 test modes::tests::codes_round_trip_and_fma_strings ... ok
+test latch::tests::release_allows_a_deliberate_hdg_alt_reselection ... ok
+test latch::tests::held_hdg_alt_latches_cannot_override_captured_loc_gs ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests/approach_fbw_loop.rs (target/debug/build/autoflight/be60cb12f3203d75/out/approach_fbw_loop-be60cb12f3203d75)
 
-running 3 tests
+running 4 tests
 test approach_without_a_route_uses_the_documented_fcu_altitude_fallback ... ok
 test loc_button_arms_lateral_only_and_never_captures_gs_through_fbw ... ok
+test held_hdg_alt_latches_cannot_override_captured_loc_gs_through_fbw ... ok
 test approach_button_arms_then_captures_loc_and_gs_through_fbw ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
 
      Running tests/autoflight_tests.rs (target/debug/build/autoflight/86cb2b156a769b8f/out/autoflight_tests-86cb2b156a769b8f)
 
 running 10 tests
 test ap_requires_electrical_power_valid_attitude_and_airborne_state ... ok
 test approach_button_arming_is_idempotent_cancellable_and_loc_only_is_separate ... ok
+test autothrust_increases_throttle_below_target_and_respects_limit ... ok
 test module_name_is_stable ... ok
+test nav_tracks_active_waypoint_bearing ... ok
 test fma_strings_reflect_active_modes_and_arming ... ok
 test hdg_roll_command_sign_and_magnitude_are_bounded ... ok
-test nav_tracks_active_waypoint_bearing ... ok
-test autothrust_increases_throttle_below_target_and_respects_limit ... ok
 test repeated_runs_are_bit_for_bit_deterministic ... ok
 test altitude_capture_arms_alt_star_then_holds_alt ... ok
 test heading_tracking_converges_without_overshoot ... ok
 
-test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running unittests src/lib.rs (target/debug/build/cockpit/fadca728d3d871aa/out/cockpit-fadca728d3d871aa)
 
-running 58 tests
+running 62 tests
 test layout::interaction::tests::click_dispatch_is_deterministic_and_records_every_action ... ok
-test layout::interaction::tests::cold_start_uses_only_actions_and_reaches_a_startable_control_state ... ok
-test layout::interaction::tests::click_for_switch_resolves_every_sequence_hotspot ... ok
 test ecam::tests::ecam_has_no_fallback_values_for_supported_readings ... ok
-test layout::interaction::tests::cold_start_using_only_clicks_matches_the_action_sequence ... ok
+test layout::interaction::tests::click_for_switch_resolves_every_sequence_hotspot ... ok
+test layout::interaction::tests::cold_start_uses_only_actions_and_reaches_a_startable_control_state ... ok
 test layout::interaction::tests::direct_controls_forward_to_their_documented_setters ... ok
-test layout::interaction::tests::new_direct_control_panels_hit_test_deterministically ... ok
 test layout::interaction::tests::presentation_and_gap_bindings_are_reported_not_hidden ... ok
+test layout::interaction::tests::cold_start_using_only_clicks_matches_the_action_sequence ... ok
 test layout::interaction::tests::setter_docs_match_the_declared_switch_actions ... ok
 test layout::interaction::tests::setter_map_is_total_and_self_consistent ... ok
-test nd::tests::heading_geometry_follows_nav_heading ... ok
 test layout::interaction::tests::documented_setter_table_renders_without_drifting ... ok
-test nd::tests::waypoint_fallback_is_labelled ... ok
-test pfd::tests::attitude_and_fd_geometry_follow_state ... ok
-test nd::tests::nd_advertises_every_reading_and_ascii_matches_display_list ... ok
+test layout::interaction::tests::new_direct_control_panels_hit_test_deterministically ... ok
 test nd::tests::every_nd_reading_follows_its_state_field ... ok
+test nd::tests::heading_geometry_follows_nav_heading ... ok
+test pfd::tests::attitude_and_fd_geometry_follow_state ... ok
 test pfd::tests::fallbacks_are_labelled_with_instruments_reasons ... ok
+test nd::tests::nd_advertises_every_reading_and_ascii_matches_display_list ... ok
+test nd::tests::waypoint_fallback_is_labelled ... ok
 test pfd::tests::every_pfd_reading_follows_its_state_field ... ok
-test pfd::tests::pfd_advertises_every_reading_and_ascii_matches_display_list ... ok
-test ecam::tests::ecam_advertises_every_reading_and_ascii_matches_display_list ... ok
 test ecam::tests::alerts_appear_disappear_and_keep_their_provenance ... ok
+test ecam::tests::ecam_advertises_every_reading_and_ascii_matches_display_list ... ok
+test pfd::tests::pfd_advertises_every_reading_and_ascii_matches_display_list ... ok
 test raster::tests::font_covers_all_printable_ascii ... ok
 test ecam::tests::every_ecam_reading_follows_its_state_field ... ok
 test raster::tests::line_rect_circle_and_polyline_all_draw_pixels ... ok
 test raster::tests::filled_rect_uses_the_semantic_colour ... ok
 test raster::tests::arc_sweep_changes_where_ink_lands ... ok
+test raster::tests::non_finite_geometry_is_skipped_without_panicking ... ok
+test raster::tests::filled_circle_differs_from_outline_only_circle ... ok
+test raster::tests::glyph_and_colour_changes_change_text_pixels ... ok
+test raster::tests::ecam_pixels_follow_engine_and_warning_state ... ok
 test raster::tests::padded_rows_are_wgpu_upload_compatible ... ok
 test raster::tests::palette_roles_are_distinct_and_fully_opaque ... ok
-test raster::tests::filled_circle_differs_from_outline_only_circle ... ok
-test raster::tests::non_finite_geometry_is_skipped_without_panicking ... ok
-test raster::tests::ecam_pixels_follow_engine_and_warning_state ... ok
-test raster::tests::glyph_and_colour_changes_change_text_pixels ... ok
+test raster::tests::nd_pixels_follow_heading_and_waypoint ... ok
+test raster::tests::fallback_state_changes_pfd_and_nd_pixels ... ok
+test raster::tests::pfd_pixels_follow_airspeed_and_attitude ... ok
+test raster::tests::rendering_is_deterministic_and_handles_resize ... ok
 test raster::tests::texture_is_packed_rgba_and_opaque ... ok
 test raster::tests::view_handles_match_the_free_renderers ... ok
 test tests::apply_action_never_writes_aircraft_state ... ok
@@ -675,15 +841,15 @@ test tests::module_name_and_subsystem_name_are_stable ... ok
 test tests::panel_layout_data_is_well_formed ... ok
 test tests::speedbrake_and_direct_control_inputs_clamp ... ok
 test tests::update_is_deterministic_and_wraps ... ok
-test raster::tests::nd_pixels_follow_heading_and_waypoint ... ok
-test raster::tests::rendering_is_deterministic_and_handles_resize ... ok
-test raster::tests::pfd_pixels_follow_airspeed_and_attitude ... ok
-test raster::tests::fallback_state_changes_pfd_and_nd_pixels ... ok
-test raster::tests::text_is_drawn_and_alignment_changes_pixels ... ok
 test ecam::tests::every_alert_kind_is_state_sensitive_and_traceable ... ok
+test raster::tests::text_is_drawn_and_alignment_changes_pixels ... ok
+test raster::tests::one_shot_ecam_texture_pixels_follow_state ... ok
+test raster::tests::one_shot_helpers_return_default_sized_gpu_ready_textures ... ok
+test raster::tests::one_shot_pfd_texture_pixels_follow_state ... ok
+test raster::tests::one_shot_nd_texture_pixels_follow_state ... ok
 test raster::tests::screen_dispatch_and_one_shot_helpers_agree ... ok
 
-test result: ok. 58 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+test result: ok. 62 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
 
      Running unittests src/lib.rs (target/debug/build/electrical/34774fead277480d/out/electrical-34774fead277480d)
 
@@ -691,52 +857,53 @@ running 11 tests
 test tests::apu_generator_available_after_spool ... ok
 test tests::battery_discharges_under_load ... ok
 test tests::battery_only_power ... ok
-test tests::engine_gens_require_running_engines ... ok
 test tests::bus_tie_restores_power_after_one_gen_fails ... ok
-test tests::failure_kinds_are_applied ... ok
+test tests::engine_gens_require_running_engines ... ok
 test tests::load_shedding_on_low_battery_voltage ... ok
-test tests::external_power_takeover ... ok
-test tests::losing_both_gens_keeps_essential_power_but_sheds ... ok
-test tests::deterministic_repeat ... ok
 test tests::subsystem_name_and_invalid_dt ... ok
+test tests::losing_both_gens_keeps_essential_power_but_sheds ... ok
+test tests::external_power_takeover ... ok
+test tests::failure_kinds_are_applied ... ok
+test tests::deterministic_repeat ... ok
 
 test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running unittests src/lib.rs (target/debug/build/fbw/661a6f19bffdbc44/out/fbw-661a6f19bffdbc44)
 
 running 3 tests
-test limits::tests::bank_angle_matches_expected_sign ... ok
 test limits::tests::slew_limit_bounds_each_step ... ok
+test limits::tests::bank_angle_matches_expected_sign ... ok
 test limits::tests::smooth_decay_is_monotone_and_bounded ... ok
 
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests/diagnostics_tests.rs (target/debug/build/fbw/7641af438a8f5d82/out/diagnostics_tests-7641af438a8f5d82)
 
-running 11 tests
-test diagnostics::approach_audit::tests::course_correction_stick_is_signed_bounded_and_finite ... ok
+running 12 tests
 test diagnostics::approach_audit::tests::fma_audit_accepts_the_documented_armed_then_capture_path ... ok
 test diagnostics::approach_audit::tests::ap_course_stick_reaches_the_surfaces_with_the_documented_sign ... ok
-test diagnostics::tests::aero_derivatives_have_the_documented_signs ... ok
-test diagnostics::tests::actuator_response_is_lagged_and_slew_limited ... ok
+test diagnostics::approach_audit::tests::course_correction_stick_is_signed_bounded_and_finite ... ok
+test diagnostics::approach_audit::tests::latch_audit_accepts_held_latches_and_rejects_capture_overrides ... ok
 test diagnostics::tests::allocation_signs_are_consistent_with_the_aero_moments ... ok
+test diagnostics::tests::actuator_response_is_lagged_and_slew_limited ... ok
+test diagnostics::tests::aero_derivatives_have_the_documented_signs ... ok
 test diagnostics::tests::bank_angle_sign_matches_the_body_x_convention ... ok
 test diagnostics::tests::body_world_transform_round_trips_and_sideslip_sign_is_consistent ... ok
-test diagnostics::tests::heading_wrap_unit_bug_is_reproduced ... ok
 test diagnostics::tests::linearised_lateral_mode_is_unstable_only_with_the_shipped_sign ... ok
 test diagnostics::tests::shipped_sideslip_feedback_reverses_weathervane_stiffness ... ok
+test diagnostics::tests::heading_wrap_unit_bug_is_reproduced ... ok
 
-test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests/fbw_integration.rs (target/debug/build/fbw/bdedbd7adc0b861e/out/fbw_integration-bdedbd7adc0b861e)
 
 running 9 tests
-test law_downgrades_when_electrical_or_hydraulic_power_is_lost ... ok
 test bank_angle_protection_clamps_further_bank_at_about_67_deg ... ok
-test angle_of_attack_protection_limits_nose_up_demand ... ok
 test direct_law_is_proportional_to_input ... ok
-test module_name_and_subsystem_name_are_stable ... ok
+test angle_of_attack_protection_limits_nose_up_demand ... ok
+test law_downgrades_when_electrical_or_hydraulic_power_is_lost ... ok
 test inputs_are_clamped_and_invalid_dt_is_rejected ... ok
+test module_name_and_subsystem_name_are_stable ... ok
 test surfaces_are_rate_limited_per_step ... ok
 test normal_law_pitch_and_roll_commands_respond ... ok
 test identical_inputs_produce_identical_outputs ... ok
@@ -749,16 +916,16 @@ running 21 tests
 test environmental::tests::air_density_factor_is_small_and_positive ... ok
 test environmental::tests::pack_flow_zero_without_bleed ... ok
 test fuel::tests::clamp_handles_bad_values ... ok
-test fuel::tests::tank_capacity_is_respected ... ok
 test fuel::tests::demand_prefers_physics_and_falls_back ... ok
+test fuel::tests::tank_capacity_is_respected ... ok
 test pneumatic::tests::apu_bleed_needs_both_flag_and_running_apu ... ok
 test pneumatic::tests::engine_bleed_needs_switch_running_and_n2 ... ok
 test tests::center_tank_is_depleted_before_inner_tanks ... ok
 test tests::fuel_burn_reduces_quantity_and_writes_only_state_fuel ... ok
 test tests::deterministic_repeat ... ok
 test tests::invalid_dt_is_rejected ... ok
-test tests::mass_recommendation_decreases_with_burn ... ok
 test tests::mass_recommendation_is_not_written_to_physics ... ok
+test tests::mass_recommendation_decreases_with_burn ... ok
 test tests::module_name_and_trait_name_are_stable ... ok
 test tests::outer_tank_transfers_into_inner_tank_in_sequence ... ok
 test tests::pneumatic_and_pack_controls_respond ... ok
@@ -772,25 +939,27 @@ test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 
      Running unittests src/lib.rs (target/debug/build/hydraulics/aab81c6dcbfcbec2/out/hydraulics-aab81c6dcbfcbec2)
 
-running 16 tests
+running 18 tests
 test landing::unit_tests::flare_command_reduces_target_sink_and_pitches_up ... ok
 test landing::unit_tests::ground_command_applies_brakes_spoiler_and_steering ... ok
+test landing::unit_tests::runway_frame_corrects_cross_track_in_rotated_frame ... ok
+test landing::unit_tests::runway_frame_calibrates_to_a_non_north_approach ... ok
 test landing::unit_tests::radio_altitude_uses_gear_height ... ok
-test tests::invalid_dt_is_rejected ... ok
 test tests::antiskid_reduces_brake_under_slip ... ok
 test tests::apu_pump_pressurizes_yellow_only ... ok
+test tests::invalid_dt_is_rejected ... ok
+test tests::gear_stalls_without_hydraulic_pressure ... ok
+test tests::gear_extension_timing ... ok
+test tests::gear_retraction_timing ... ok
 test tests::parking_brake_overrides_antiskid ... ok
 test tests::pressure_available_with_engines ... ok
-test tests::gear_retraction_timing ... ok
-test tests::gear_stalls_without_hydraulic_pressure ... ok
 test tests::pressure_unavailable_without_engines ... ok
-test tests::gear_extension_timing ... ok
-test tests::steering_is_limited_and_needs_pressure ... ok
 test tests::ptu_transfers_pressure_to_green ... ok
+test tests::steering_is_limited_and_needs_pressure ... ok
 test tests::failure_propagates_through_systems_and_ptu ... ok
 test tests::electric_pump_dependency ... ok
 
-test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests/crosswind_roll.rs (target/debug/build/hydraulics/e230c8e9b23bc63b/out/crosswind_roll-e230c8e9b23bc63b)
 
@@ -809,7 +978,7 @@ test full_landing_sequence_is_physical_and_repeatable ... ok
 test landing_is_repeatable ... ok
 test landing_matrix_holds_sink_rate_and_centreline ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
 
      Running tests/parked_ground.rs (target/debug/build/hydraulics/70de0cea8c148976/out/parked_ground-70de0cea8c148976)
 
@@ -820,49 +989,51 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
      Running unittests src/lib.rs (target/debug/build/input-audio/cdcd3785ddb01770/out/input_audio-cdcd3785ddb01770)
 
-running 40 tests
+running 42 tests
+test audio::tests::audio_system_forwards_update_from_state_to_its_mixer ... ok
 test audio::tests::null_audio_records_play_stop_and_gain ... ok
+test audio::tests::null_audio_update_from_state_is_a_no_op ... ok
 test audio::tests::queue_drains_once_in_order ... ok
 test config::tests::device_action_strings_round_trip ... ok
 test config::tests::shaping_covers_deadzone_reverse_and_calibration ... ok
 test config::tests::invalid_config_rejected ... ok
 test device_input::tests::discrete_keys_produce_gear_flaps_camera_pause_and_speedbrake ... ok
+test device_input::tests::invalid_config_is_rejected_without_changing_state ... ok
 test device_input::tests::joystick_axes_and_buttons_produce_throttle_and_brake ... ok
 test device_input::tests::deadzone_reversal_and_calibration_are_applied_through_config ... ok
-test device_input::tests::joystick_source_can_be_injected ... ok
-test device_input::tests::invalid_config_is_rejected_without_changing_state ... ok
-test input::tests::action_and_source_strings_round_trip ... ok
-test joystick::tests::simulated_joystick_events_update_state ... ok
-test input::tests::calibration_helpers_are_bounded ... ok
-test joystick::tests::simulated_source_is_drained_on_poll ... ok
 test config::tests::default_config_validates_and_round_trips ... ok
+test input::tests::action_and_source_strings_round_trip ... ok
+test input::tests::calibration_helpers_are_bounded ... ok
 test joystick::tests::gilrs_axis_and_button_mapping_is_stable ... ok
-test device_input::tests::mouse_motion_maps_to_roll_and_recentres ... ok
-test device_input::tests::simulated_key_sequence_produces_expected_control_changes ... ok
+test device_input::tests::joystick_source_can_be_injected ... ok
 test json::tests::parses_and_round_trips_escapes ... ok
+test joystick::tests::simulated_joystick_events_update_state ... ok
+test device_input::tests::mouse_motion_maps_to_roll_and_recentres ... ok
+test joystick::tests::simulated_source_is_drained_on_poll ... ok
+test device_input::tests::simulated_key_sequence_produces_expected_control_changes ... ok
 test json::tests::rejects_bad_documents ... ok
 test keyboard::tests::keyboard_state_tracks_hold_and_edges ... ok
+test device_input::tests::deterministic_replay_of_mixed_event_sequences ... ok
 test keyboard::tests::winit_logical_fallback_handles_space_and_characters ... ok
-test keyboard::tests::winit_physical_key_mapping_is_layout_independent ... ok
 test mouse::tests::buttons_track_hold_and_edges ... ok
+test keyboard::tests::winit_physical_key_mapping_is_layout_independent ... ok
 test mouse::tests::cursor_motion_converts_to_delta ... ok
 test mouse::tests::relative_motion_is_accumulated_then_consumed ... ok
 test mouse::tests::winit_conversions_are_stable ... ok
-test device_input::tests::deterministic_replay_of_mixed_event_sequences ... ok
-test synth::tests::non_finite_inputs_are_sanitised ... ok
 test synth::tests::cue_burst_is_bounded ... ok
+test device_input::tests::config_json_round_trip_and_file_io ... ok
 test synth::tests::master_gain_scales_and_rejects_invalid_values ... ok
 test synth::tests::silent_until_an_event_is_triggered ... ok
 test synth::tests::update_from_state_reads_engine_and_wind_without_writing ... ok
 test tests::input_audio_queues_click_on_toggle_and_clears_edges ... ok
+test synth::tests::non_finite_inputs_are_sanitised ... ok
 test tests::module_name_is_stable ... ok
-test device_input::tests::config_json_round_trip_and_file_io ... ok
 test synth::tests::engine_wind_and_cues_produce_finite_non_silent_audio ... ok
 test synth::tests::deterministic_for_identical_command_sequences ... ok
 test synth::tests::one_shots_expire_and_stop_fades_them ... ok
 test synth::tests::continuous_voices_fade_to_silence_on_stop ... ok
 
-test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
 
      Running tests/calibration_regression.rs (target/debug/build/input-audio/6ff2a95ca764cb0b/out/calibration_regression-6ff2a95ca764cb0b)
 
@@ -870,7 +1041,7 @@ running 2 tests
 test invalid_calibration_file_is_rejected_without_changing_the_hub ... ok
 test calibration_survives_save_load_and_replays_identically ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests/cpal_audio.rs (target/debug/build/input-audio/7f45ad26a9bc53a9/out/cpal_audio-7f45ad26a9bc53a9)
 
@@ -880,18 +1051,20 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
      Running tests/public_api.rs (target/debug/build/input-audio/66aef03842b199b1/out/public_api-66aef03842b199b1)
 
-running 17 tests
+running 19 tests
 test audio_event_queue_drains_into_mixer ... ok
 test audio_system_generates_and_stops_continuous_events ... ok
 test custom_bindings_and_axes_are_applied ... ok
 test deadzone_removes_small_inputs ... ok
 test default_bindings_include_expected_discrete_keys ... ok
-test hardware_probe_gilrs_discovery ... ignored, requires a real gamepad to be meaningful
 test exponential_curve_is_monotonic ... ok
 test default_bindings_map_expected_keys ... ok
+test hardware_probe_gilrs_discovery ... ignored, requires a real gamepad to be meaningful
+test facade_update_audio_from_state_is_a_no_op_with_null_audio ... ok
+test facade_update_audio_from_state_delegates_to_the_active_mixer ... ok
 test json_mapping_rejects_invalid_documents_without_changes ... ok
-test input_is_deterministic ... ok
 test null_audio_records_events ... ok
+test input_is_deterministic ... ok
 test throttle_axis_calibration ... ok
 test input_hub_actions_flow_into_cockpit_controls ... ok
 test input_hub_mouse_and_joystick_public_events_produce_actions ... ok
@@ -899,36 +1072,36 @@ test json_mapping_round_trip ... ok
 test throttle_keys_increase_and_decrease ... ok
 test input_config_public_round_trip_and_validation ... ok
 
-test result: ok. 16 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 18 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running unittests src/lib.rs (target/debug/build/instruments/7bee0e26186ac0b2/out/instruments-7bee0e26186ac0b2)
 
 running 25 tests
 test alerts::severity_tests::severities_are_distinct ... ok
 test ascii::tests::signed_formats_both_directions ... ok
-test fma::tests::unknown_mode_codes_embed_the_state_value ... ok
-test fma::tests::wrap_handles_dateline ... ok
 test alerts::tests::unmapped_bit_is_labelled_with_its_index ... ok
 test alerts::tests::each_defined_bit_produces_a_distinct_alert ... ok
+test fma::tests::unknown_mode_codes_embed_the_state_value ... ok
+test fma::tests::wrap_handles_dateline ... ok
 test tests::altitudes_and_vertical_speed_track_state ... ok
+test tests::ascii_pfd_contains_expected_numbers ... ok
 test tests::attitude_rate_and_angle_fields_track_state ... ok
 test tests::computation_is_deterministic ... ok
-test tests::ascii_pfd_contains_expected_numbers ... ok
+test tests::fma_tracks_autoflight_state ... ok
+test tests::fma_unknown_mode_is_not_a_constant ... ok
+test tests::engine_fields_track_state ... ok
 test tests::fuel_electrical_hydraulic_track_state ... ok
 test tests::gear_tracks_state ... ok
-test tests::engine_fields_track_state ... ok
 test tests::heading_and_track_track_nav ... ok
-test tests::fma_unknown_mode_is_not_a_constant ... ok
+test tests::ias_tracks_eas_and_mach ... ok
 test tests::module_name_is_stable ... ok
-test tests::fma_tracks_autoflight_state ... ok
 test tests::quaternion_extraction_matches_known_attitude ... ok
 test tests::no_displayed_numeric_value_is_a_literal_constant ... ok
-test tests::ias_tracks_eas_and_mach ... ok
-test tests::structured_views_expose_the_same_values ... ok
+test tests::subsystem_caches_snapshot_without_mutating_state ... ok
 test tests::tas_and_ground_speed_track_state ... ok
 test tests::warning_alert_ids_are_state_derived ... ok
 test tests::warnings_track_bitmask_and_subsystem_state ... ok
-test tests::subsystem_caches_snapshot_without_mutating_state ... ok
+test tests::structured_views_expose_the_same_values ... ok
 
 test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
@@ -943,13 +1116,13 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 12 tests
 test cross_track_error_sign_is_aviation_convention ... ok
 test destination_point_matches_forward_and_inverse ... ok
-test initial_bearing_known_cases ... ok
 test geodetic_ecef_roundtrip_wgs84 ... ok
+test initial_bearing_known_cases ... ok
 test known_great_circle_distances ... ok
 test module_name_is_stable ... ok
 test ned_geodetic_roundtrip_at_short_range ... ok
-test json_loader_rejects_bad_schema_and_accepts_ils_model ... ok
 test route_insert_delete_activate_and_arrival_sequencing ... ok
+test json_loader_rejects_bad_schema_and_accepts_ils_model ... ok
 test subsystem_controls_and_cross_track_accessor ... ok
 test subsystem_update_writes_only_nav_and_is_deterministic ... ok
 test demonstration_database_loads_and_validates ... ok
@@ -958,60 +1131,64 @@ test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 
      Running unittests src/lib.rs (target/debug/build/rendering/010229b07a0fc0f4/out/rendering-010229b07a0fc0f4)
 
-running 73 tests
+running 77 tests
+test app::tests::gui_availability_matches_feature_flag ... ok
 test app::tests::demo_source_is_deterministic_and_counts_frames ... ok
 test app::tests::gui_config_sanitises_fps_and_size ... ok
-test app::tests::gui_availability_matches_feature_flag ... ok
-test app::tests::owned_frame_borrows_into_frame_data ... ok
-test backend::geometry::tests::output_is_deterministic ... ok
 test app::tests::headless_run_gui_reports_feature_requirement ... ok
 test app::tests::headless_scene_parts_entry_points_report_feature_requirement ... ok
 test backend::geometry::tests::triangle_areas_are_non_degenerate ... ok
 test backend::geometry::tests::vertices_are_finite_well_formed_and_multiple_of_stride ... ok
 test backend::tests::headless_renderer_setup_needs_no_gpu ... ok
+test app::tests::owned_frame_borrows_into_frame_data ... ok
 test backend::tests::timestamp_delta_is_headless_and_saturating ... ok
+test backend::geometry::tests::output_is_deterministic ... ok
 test backend::uniforms::tests::debug_flag_only_touches_params_z ... ok
-test backend::uniforms::tests::default_uniform_serializes_deterministically ... ok
 test backend::uniforms::tests::finite_matrix_survives_serialization_round_trip ... ok
 test backend::uniforms::tests::uniform_block_is_16_byte_aligned ... ok
-test camera::matrix_tests::camera_view_projection_is_finite_across_modes ... ok
 test camera::matrix_tests::look_at_places_target_down_negative_z ... ok
+test camera::matrix_tests::camera_view_projection_is_finite_across_modes ... ok
 test camera::matrix_tests::mat4_mul_matches_identity_and_is_deterministic ... ok
 test camera::matrix_tests::ned_to_render_is_right_handed_and_lossless_in_sign ... ok
-test camera::matrix_tests::perspective_handles_degenerate_aspect_and_far ... ok
+test backend::uniforms::tests::default_uniform_serializes_deterministically ... ok
 test camera::matrix_tests::perspective_webgpu_depth_range_and_finite_values ... ok
+test camera::matrix_tests::perspective_handles_degenerate_aspect_and_far ... ok
 test mesh::primitives::tests::box_has_12_non_degenerate_triangles ... ok
 test mesh::primitives::tests::panel_into_honours_face_direction_uv_rect_and_winding ... ok
 test mesh::tests::merge_adjusts_indices_and_transforms_positions ... ok
 test mesh::tests::transform_yaw_maps_north_to_heading ... ok
-test mesh::tests::vertex_layout_is_12_floats_and_48_bytes ... ok
-test mesh::primitives::tests::cylinder_and_cone_are_valid ... ok
 test mesh::validate::tests::accepts_a_clean_triangle ... ok
+test mesh::tests::vertex_layout_is_12_floats_and_48_bytes ... ok
 test mesh::validate::tests::rejects_nan_zero_normals_and_degenerate_triangles ... ok
-test mesh::validate::tests::rejects_out_of_range_indices ... ok
+test mesh::primitives::tests::cylinder_and_cone_are_valid ... ok
 test mesh::primitives::tests::sphere_and_ribbon_are_valid_and_deterministic ... ok
-test scene::geometry::tests::aircraft_transform_respects_heading_and_position ... ok
+test mesh::validate::tests::rejects_out_of_range_indices ... ok
 test scene::cockpit::tests::all_required_cockpit_elements_are_present ... ok
+test scene::cockpit::tests::primary_display_slot_ids_are_stable_and_square_768px ... ok
 test scene::cockpit::tests::cockpit_follows_the_aircraft_body_transform ... ok
 test scene::cockpit::tests::display_quads_have_full_uvs_and_face_the_pilot ... ok
+test scene::cockpit::tests::every_cockpit_mesh_passes_geometry_validation ... ok
+test scene::geometry::tests::aircraft_transform_respects_heading_and_position ... ok
+test scene::cockpit::tests::slot_bindings_are_one_to_one_and_not_cross_wired ... ok
+test scene::json::tests::parses_ksfo_style_document ... ok
+test scene::cockpit::tests::each_display_quad_binds_to_its_own_stable_slot ... ok
+test scene::cockpit::tests::texture_slots_are_placeholders_and_fully_documented ... ok
+test scene::cockpit::tests::cockpit_scene_is_deterministic_and_uploadable_by_the_hook_path ... ok
 test scene::json::tests::rejects_bad_input_without_panicking ... ok
 test scene::layout::tests::converts_geodetic_to_scene_frame ... ok
-test scene::json::tests::parses_ksfo_style_document ... ok
-test scene::cockpit::tests::texture_slots_are_placeholders_and_fully_documented ... ok
-test scene::cockpit::tests::every_cockpit_mesh_passes_geometry_validation ... ok
-test scene::layout::tests::rejects_unsupported_schema ... ok
 test scene::layout::tests::terrain_matches_flat_platform_and_is_deterministic ... ok
-test scene::lighting::tests::shadow_descriptor_is_honestly_labelled ... ok
-test scene::lighting::tests::directions_are_finite_and_unit_length ... ok
 test scene::layout::tests::tolerant_visual_reader ... ok
-test scene::lighting::tests::weather_attenuates_and_night_is_dark ... ok
-test scene::lighting::tests::sun_directions_at_equinox_are_cardinal ... ok
-test scene::layout::tests::embedded_ksfo_dataset_parses ... ok
+test scene::lighting::tests::directions_are_finite_and_unit_length ... ok
+test scene::lighting::tests::shadow_descriptor_is_honestly_labelled ... ok
 test scene::geometry::tests::sky_gradient_changes_with_time_of_day ... ok
+test scene::lighting::tests::weather_attenuates_and_night_is_dark ... ok
+test scene::layout::tests::rejects_unsupported_schema ... ok
+test scene::layout::tests::embedded_ksfo_dataset_parses ... ok
+test scene::lighting::tests::sun_directions_at_equinox_are_cardinal ... ok
 test scene::tests::error_converts_to_sim_error ... ok
-test scene::cockpit::tests::cockpit_scene_is_deterministic_and_uploadable_by_the_hook_path ... ok
 test scene::layout::tests::shipped_visual_dataset_is_consumed ... ok
 test scene::geometry::tests::every_geometry_builder_produces_valid_meshes ... ok
+test scene::cockpit::tests::slot_identity_survives_state_changes_and_all_build_paths ... ok
 test scene::tests::draw_commands_reference_valid_meshes ... ok
 test scene::tests::all_meshes_pass_geometry_sanity ... ok
 test tests::camera_rig_switch_works_for_all_modes ... ok
@@ -1020,20 +1197,20 @@ test tests::chase_camera_position_rotates_with_heading ... ok
 test tests::debug_overlay_adds_diagnostics ... ok
 test tests::gpu_stub_returns_not_implemented ... ok
 test tests::heading_from_quat_matches_yaw_quat ... ok
+test scene::tests::builder_options_change_output ... ok
 test tests::hud_contains_altitude_and_heading_values_from_frame_data ... ok
 test tests::module_name_is_stable ... ok
 test tests::rotate_body_to_ned_identity_is_noop ... ok
 test tests::software_renderer_is_deterministic ... ok
 test tests::software_renderer_trait_methods_work ... ok
 test scene::upload::tests::draw_ranges_cover_all_indices_without_overlap ... ok
-test scene::tests::builder_options_change_output ... ok
 test scene::tests::from_airport_json_and_visual_json_work ... ok
-test scene::upload::tests::night_sky_is_darker_than_day_sky ... ok
-test scene::upload::tests::upload_is_finite_strided_and_deterministic ... ok
 test scene::tests::cockpit_can_be_enabled_and_is_a_separate_hook_ready_scene ... ok
+test scene::upload::tests::upload_is_finite_strided_and_deterministic ... ok
 test scene::tests::scene_output_is_deterministic ... ok
+test scene::upload::tests::night_sky_is_darker_than_day_sky ... ok
 
-test result: ok. 73 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 77 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
 
      Running unittests src/lib.rs (target/debug/build/sim-core/382bb99b3ecc560e/out/sim_core-382bb99b3ecc560e)
 
@@ -1044,28 +1221,28 @@ test events::tests::engine_control_validation ... ok
 test events::tests::events_are_delivered_in_emission_order_to_subscribers_in_subscription_order ... ok
 test persistence::tests::json_reader_handles_escapes ... ok
 test physics::tests::engine_control_events_update_bits_and_reject_bad_indices ... ok
+test physics::tests::gear_inputs_are_copied_into_the_physics_buffer ... ok
 test physics::tests::lazy_initialization_allows_stepping_without_explicit_reset ... ok
 test physics::tests::step_rejects_invalid_dt ... ok
-test physics::tests::gear_inputs_are_copied_into_the_physics_buffer ... ok
-test replay::tests::physics_hash_matches_the_physics_section_of_state_hash ... ok
 test replay::tests::hash_f64_is_bit_sensitive ... ok
 test replay::tests::replay_recorder_verifies_matching_and_divergent_runs ... ok
-test persistence::tests::malformed_and_unversioned_json_is_rejected ... ok
-test stepper::tests::accumulator_is_deterministic_for_identical_input_sequences ... ok
+test replay::tests::identical_states_hash_identically_and_changes_are_detected ... ok
+test replay::tests::physics_hash_matches_the_physics_section_of_state_hash ... ok
 test persistence::tests::default_state_round_trip ... ok
 test persistence::tests::save_load_round_trip_is_bit_exact ... ok
+test persistence::tests::malformed_and_unversioned_json_is_rejected ... ok
+test stepper::tests::accumulator_is_deterministic_for_identical_input_sequences ... ok
 test persistence::tests::replay_hash_survives_save_load ... ok
 test stepper::tests::many_small_frame_deltas_produce_the_same_total ... ok
 test stepper::tests::one_second_at_one_x_runs_one_hundred_twenty_steps ... ok
 test stepper::tests::pause_consumes_no_time_and_resume_does ... ok
 test stepper::tests::step_error_is_propagated ... ok
-test replay::tests::identical_states_hash_identically_and_changes_are_detected ... ok
-test stepper::tests::time_scale_changes_step_count ... ok
 test stepper::tests::unsupported_scales_and_bad_dts_are_rejected ... ok
+test stepper::tests::time_scale_changes_step_count ... ok
 test physics::tests::engine_outputs_are_finite_after_steps ... ok
 test replay::tests::two_identical_physics_runs_produce_identical_replay_hashes ... ok
 
-test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
      Running unittests src/lib.rs (target/debug/build/sim-types/27a9d9dc570e0b34/out/sim_types-27a9d9dc570e0b34)
 
@@ -1077,31 +1254,31 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 30 tests
 test aircraft::tests::accepts_only_a320_spellings ... ok
-test airport::tests::runway_lookup_is_case_insensitive ... ok
-test flight_setup::tests::setters_normalize_valid_values ... ok
+test aircraft::tests::catalogue_has_only_a320_and_is_clearly_labelled ... ok
 test airport::tests::catalogue_is_consistent_and_covers_the_default ... ok
 test flight_setup::tests::default_is_valid ... ok
-test flight_setup::tests::setters_reject_bad_values_without_mutating ... ok
+test airport::tests::runway_lookup_is_case_insensitive ... ok
+test flight_setup::tests::setters_normalize_valid_values ... ok
 test flight_setup::tests::validate_rejects_directly_corrupted_fields ... ok
+test flight_setup::tests::setters_reject_bad_values_without_mutating ... ok
 test flight_setup::tests::json_round_trip_and_rejection ... ok
+test flow::tests::app_flow_exposes_the_contract_surface ... ok
 test flow::tests::app_flow_never_returns_an_invalid_setup ... ok
-test aircraft::tests::catalogue_has_only_a320_and_is_clearly_labelled ... ok
 test flow::tests::app_flow_produces_a_configure_ready_setup ... ok
 test flow::tests::full_flow_reaches_simulation_and_pause_debrief ... ok
 test flow::tests::steps_must_be_called_on_the_right_screen ... ok
 test flow::tests::rejected_choices_leave_the_flow_unchanged ... ok
 test json::tests::object_keys_are_sorted_deterministically ... ok
-test json::tests::rejects_trailing_garbage_and_bad_escapes ... ok
 test json::tests::parses_and_round_trips_nested_values ... ok
-test flow::tests::app_flow_exposes_the_contract_surface ... ok
-test menu::tests::menu_contains_labels_and_is_deterministic ... ok
-test menu::tests::menu_reflects_current_screen ... ok
-test screen::tests::invalid_transitions_do_not_change_state ... ok
-test screen::tests::self_transition_is_a_noop ... ok
+test json::tests::rejects_trailing_garbage_and_bad_escapes ... ok
 test screen::tests::history_is_bounded ... ok
+test menu::tests::menu_reflects_current_screen ... ok
+test menu::tests::menu_contains_labels_and_is_deterministic ... ok
+test screen::tests::invalid_transitions_do_not_change_state ... ok
 test screen::tests::navigate_records_history_and_back_restores ... ok
-test screen::tests::simulation_requires_valid_flight_setup ... ok
+test screen::tests::self_transition_is_a_noop ... ok
 test screen::tests::table_is_symmetric_with_itself_where_documented ... ok
+test screen::tests::simulation_requires_valid_flight_setup ... ok
 test settings::tests::defaults_are_sane_and_fixed ... ok
 test tests::module_contract ... ok
 test settings::tests::json_rejects_bad_documents ... ok
@@ -1112,22 +1289,31 @@ test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
      Running tests/app_flow.rs (target/debug/build/ui/2ba6bdd08be2e0ee/out/app_flow-2ba6bdd08be2e0ee)
 
 running 4 tests
-test full_menu_to_flight_transition_yields_a_configure_ready_setup ... ok
 test app_flow_and_raw_uistate_reach_the_same_setup ... ok
+test full_menu_to_flight_transition_yields_a_configure_ready_setup ... ok
 test invalid_transitions_and_setups_are_rejected_without_side_effects ... ok
 test pause_and_debrief_are_real_flow_states ... ok
 
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
+     Running tests/b2_adapter_flow.rs (target/debug/build/ui/5ace5a05a88ad5fd/out/b2_adapter_flow-5ace5a05a88ad5fd)
+
+running 3 tests
+test gui_adapter_drives_two_complete_flight_cycles ... ok
+test validated_setup_is_a_pure_read_in_valid_and_invalid_states ... ok
+test pause_debrief_guards_reject_calls_made_out_of_context ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
      Running tests/launch_flow.rs (target/debug/build/ui/c1f4c4f71dc93702/out/launch_flow-c1f4c4f71dc93702)
 
 running 6 tests
-test a320_selection_does_not_mutate_aircraft_state ... ok
 test aircraft_selection_is_a320_only_and_clearly_labelled ... ok
+test a320_selection_does_not_mutate_aircraft_state ... ok
 test conditions_are_recorded_in_the_validated_setup ... ok
+test every_flow_step_validates_before_mutating ... ok
 test full_launch_flow_reaches_the_cockpit_and_pause_debrief ... ok
 test catalogue_and_menu_expose_the_choices ... ok
-test every_flow_step_validates_before_mutating ... ok
 
 test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
@@ -1137,8 +1323,8 @@ running 7 tests
 test flight_setup_validates_airport_runway_and_speed ... ok
 test history_back_and_bounds_are_deterministic ... ok
 test invalid_flight_setup_blocks_simulation_transition ... ok
-test menu_renderer_contains_expected_labels_and_is_deterministic ... ok
 test ui_subsystem_does_not_mutate_aircraft_state ... ok
+test menu_renderer_contains_expected_labels_and_is_deterministic ... ok
 test transition_table_matches_documented_matrix_exhaustively ... ok
 test settings_defaults_and_json_round_trips ... ok
 
@@ -1147,73 +1333,78 @@ test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running unittests src/lib.rs (target/debug/build/weather/7a73ef1f13a6e572/out/weather-7a73ef1f13a6e572)
 
 running 24 tests
-test tests::controls_and_accessors_are_clamped_and_consistent ... ok
 test tests::isa_10000m_matches_standard_atmosphere ... ok
-test tests::isa_sea_level_matches_standard_atmosphere ... ok
 test tests::changing_seed_resets_and_changes_output ... ok
-test tests::isa_layers_are_continuous_and_monotonic ... ok
-test tests::qnh_scales_pressure_and_density ... ok
+test tests::isa_sea_level_matches_standard_atmosphere ... ok
 test tests::non_finite_samples_are_guarded ... ok
-test tests::render_snapshot_tracks_controls_without_changing_frozen_state ... ok
-test tests::render_snapshot_is_deterministic_and_location_aware ... ok
+test tests::controls_and_accessors_are_clamped_and_consistent ... ok
+test tests::isa_layers_are_continuous_and_monotonic ... ok
 test tests::pressure_altitude_inverts_isa ... ok
+test tests::qnh_scales_pressure_and_density ... ok
+test tests::render_snapshot_is_deterministic_and_location_aware ... ok
+test tests::render_snapshot_tracks_controls_without_changing_frozen_state ... ok
 test tests::sun_angle_sanity ... ok
 test tests::weather_changes_authorized_physics_inputs_only ... ok
 test tests::wind_components_cardinal_directions ... ok
 test tests::wind_knots_converted_to_metres_per_second ... ok
 test visual::tests::daylight_factor_is_bounded_and_monotone_at_dawn ... ok
 test visual::tests::direction_is_unit_and_consistent_with_elevation ... ok
+test tests::zero_turbulence_means_zero_turbulence_velocity ... ok
 test visual::tests::equinox_cardinal_times_match_the_documented_sanity_points ... ok
 test visual::tests::ksfo_reference_values_are_pinned_for_cpp_parity ... ok
-test tests::zero_turbulence_means_zero_turbulence_velocity ... ok
 test visual::tests::seasonal_and_latitude_effects_have_the_expected_sign ... ok
 test visual::tests::solar_inputs_are_finite_guarded_and_repeatable ... ok
 test visual::tests::sun_is_site_specific_for_both_shipped_airports ... ok
 test tests::same_seed_is_deterministic ... ok
 test tests::turbulence_is_bounded ... ok
 
-test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running unittests src/lib.rs (target/debug/build/world/7b3e6953e8a5585d/out/world-7b3e6953e8a5585d)
 
-running 35 tests
+running 40 tests
 test geo::tests::heading_wraps_into_range ... ok
 test geo::tests::ned_round_trip ... ok
-test lod::tests::great_circle_guard_rejects_intercontinental_queries ... ok
 test json::tests::parses_mixed_document ... ok
 test json::tests::rejects_malformed ... ok
+test catalogue::tests::egll_entry_matches_shipped_dataset_exactly ... ok
+test catalogue::tests::ksfo_entry_matches_shipped_dataset_exactly ... ok
+test lod::tests::great_circle_guard_rejects_intercontinental_queries ... ok
+test lod::tests::returns_banded_patches_and_is_deterministic ... ok
 test terrain::tests::deterministic_and_bounded ... ok
 test terrain::tests::platform_is_flat_and_boundary_is_continuous ... ok
-test lod::tests::returns_banded_patches_and_is_deterministic ... ok
-test tests::embedded_dataset_parses ... ok
-test tests::embedded_egll_dataset_parses ... ok
+test catalogue::tests::catalogued_lengths_are_exactly_the_dataset_lengths ... ok
 test lod::tests::nearby_airports_are_both_returned_with_unique_ids ... ok
+test catalogue::tests::embedded_catalogue_parses_and_reconciles_with_both_datasets ... ok
+test tests::embedded_dataset_parses ... ok
 test tests::lod_returns_expected_patches ... ok
+test tests::embedded_egll_dataset_parses ... ok
 test tests::runway_headings_are_in_zero_to_360 ... ok
-test tests::terrain_continuous_at_platform_boundary ... ok
 test tests::deterministic_repeat ... ok
-test tests::update_writes_ground_elevation ... ok
-test tests::set_airport_and_select_runway ... ok
+test tests::terrain_continuous_at_platform_boundary ... ok
+test catalogue::tests::malformed_documents_are_rejected ... ok
 test tests::threshold_elevation_matches_published_within_tolerance ... ok
-test visual::tests::embedded_egll_visual_json_is_valid_and_complete ... ok
-test visual::tests::egll_marking_light_and_terrain_geometry_is_well_formed ... ok
+test tests::set_airport_and_select_runway ... ok
+test tests::update_writes_ground_elevation ... ok
 test visual::tests::egll_runway_geometry_matches_verified_threshold_data ... ok
-test visual::tests::embedded_visual_json_is_valid_and_complete ... ok
-test visual::tests::light_positions_expand_deterministically ... ok
-test tests::multi_airport_lod_is_local_prefixed_and_deterministic ... ok
-test visual::tests::egll_fingerprint_is_stable ... ok
+test visual::tests::egll_marking_light_and_terrain_geometry_is_well_formed ... ok
+test visual::tests::embedded_egll_visual_json_is_valid_and_complete ... ok
 test visual::tests::markings_are_finite_well_formed_and_unique ... ok
-test visual::tests::provenance_is_licensed_and_every_entity_is_labelled ... ok
-test visual::tests::visual_terrain_lod_bands_are_deterministic ... ok
-test visual::tests::runway_geometry_matches_verified_threshold_data ... ok
-test visual::tests::terrain_patches_are_procedural_data_only ... ok
+test visual::tests::light_positions_expand_deterministically ... ok
 test tests::set_airport_switches_between_both_licensed_airports ... ok
+test visual::tests::embedded_visual_json_is_valid_and_complete ... ok
+test tests::multi_airport_lod_is_local_prefixed_and_deterministic ... ok
+test visual::tests::provenance_is_licensed_and_every_entity_is_labelled ... ok
+test visual::tests::egll_fingerprint_is_stable ... ok
+test visual::tests::runway_geometry_matches_verified_threshold_data ... ok
+test visual::tests::visual_terrain_lod_bands_are_deterministic ... ok
+test visual::tests::terrain_patches_are_procedural_data_only ... ok
 test visual::tests::parse_twice_is_identical_and_fingerprint_is_stable ... ok
 test visual::tests::world_convenience_wrapper_matches_direct_parse ... ok
 test visual::tests::malformed_documents_are_rejected ... ok
 test visual::tests::visual_loader_resolves_both_airports_and_rejects_unknowns ... ok
 
-test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
 
    Doc-tests a320_ffi
 
@@ -1229,9 +1420,11 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
    Doc-tests cockpit
 
-running 0 tests
+running 2 tests
+test rust/cockpit/src/raster/texture.rs - raster::texture::RgbaTexture::padded_rgba (line 68) ... ignored
+test rust/cockpit/src/raster/mod.rs - raster (line 21) ... ok
 
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.18s
 
    Doc-tests electrical
 
@@ -1288,7 +1481,7 @@ running 2 tests
 test rust/sim-core/src/stepper.rs - stepper::FixedStepper (line 82) ... ok
 test rust/sim-core/src/events.rs - events (line 11) ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
 
    Doc-tests sim_types
 
@@ -1331,7 +1524,7 @@ Test project /home/user/a320-flight-simulator/target/cpp-acceptance
 
 100% tests passed, 0 tests failed out of 6
 
-Total Test time (real) =   0.03 sec
+Total Test time (real) =   0.01 sec
 [acceptance] 4/4 headless flight scenarios
 --- scenario: parked ---
 warning: unused variable: `parts`
@@ -1386,23 +1579,71 @@ warning: multiple associated items are never used
 117 |     pub fn observe(&mut self, state: &AircraftState, dt: f64) {
     |            ^^^^^^^
 
-warning: function `roll_stick` is never used
-   --> rust/app/src/approach.rs:125:4
+warning: constant `FBW_PITCH_RATE_MAX_RAD_S` is never used
+   --> rust/app/src/approach.rs:128:7
     |
-125 | fn roll_stick(cmd: &LandingCommand) -> f64 {
-    |    ^^^^^^^^^^
+128 | const FBW_PITCH_RATE_MAX_RAD_S: f64 = 15.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^
 
-warning: constant `AIR_AILERON_ADAPTER_LIMIT_RAD` is never used
+warning: constant `FBW_ROLL_RATE_MAX_RAD_S` is never used
+   --> rust/app/src/approach.rs:129:7
+    |
+129 | const FBW_ROLL_RATE_MAX_RAD_S: f64 = 30.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_YAW_RATE_MAX_RAD_S` is never used
    --> rust/app/src/approach.rs:130:7
     |
-130 | const AIR_AILERON_ADAPTER_LIMIT_RAD: f64 = 0.30;
-    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+130 | const FBW_YAW_RATE_MAX_RAD_S: f64 = 12.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_PITCH_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:131:7
+    |
+131 | const FBW_PITCH_RATE_GAIN: f64 = 0.60;
+    |       ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_ROLL_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:132:7
+    |
+132 | const FBW_ROLL_RATE_GAIN: f64 = 0.50;
+    |       ^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_YAW_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:133:7
+    |
+133 | const FBW_YAW_RATE_GAIN: f64 = 0.50;
+    |       ^^^^^^^^^^^^^^^^^
+
+warning: constant `GUIDANCE_PITCH_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:135:7
+    |
+135 | const GUIDANCE_PITCH_RATE_GAIN: f64 = 1.2;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `GUIDANCE_YAW_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:137:7
+    |
+137 | const GUIDANCE_YAW_RATE_GAIN: f64 = 1.2;
+    |       ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `roll_stick` is never used
+   --> rust/app/src/approach.rs:144:4
+    |
+144 | fn roll_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    |    ^^^^^^^^^^
 
 warning: function `pitch_stick` is never used
-   --> rust/app/src/approach.rs:134:4
+   --> rust/app/src/approach.rs:154:4
     |
-134 | fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+154 | fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
     |    ^^^^^^^^^^^
+
+warning: function `rudder_pedal` is never used
+   --> rust/app/src/approach.rs:164:4
+    |
+164 | fn rudder_pedal(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    |    ^^^^^^^^^^^^
 
 warning: associated constant `ALL` is never used
   --> rust/app/src/manual_flight.rs:46:15
@@ -1501,23 +1742,71 @@ warning: multiple associated items are never used
 117 |     pub fn observe(&mut self, state: &AircraftState, dt: f64) {
     |            ^^^^^^^
 
-warning: function `roll_stick` is never used
-   --> rust/app/src/approach.rs:125:4
+warning: constant `FBW_PITCH_RATE_MAX_RAD_S` is never used
+   --> rust/app/src/approach.rs:128:7
     |
-125 | fn roll_stick(cmd: &LandingCommand) -> f64 {
-    |    ^^^^^^^^^^
+128 | const FBW_PITCH_RATE_MAX_RAD_S: f64 = 15.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^
 
-warning: constant `AIR_AILERON_ADAPTER_LIMIT_RAD` is never used
+warning: constant `FBW_ROLL_RATE_MAX_RAD_S` is never used
+   --> rust/app/src/approach.rs:129:7
+    |
+129 | const FBW_ROLL_RATE_MAX_RAD_S: f64 = 30.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_YAW_RATE_MAX_RAD_S` is never used
    --> rust/app/src/approach.rs:130:7
     |
-130 | const AIR_AILERON_ADAPTER_LIMIT_RAD: f64 = 0.30;
-    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+130 | const FBW_YAW_RATE_MAX_RAD_S: f64 = 12.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_PITCH_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:131:7
+    |
+131 | const FBW_PITCH_RATE_GAIN: f64 = 0.60;
+    |       ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_ROLL_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:132:7
+    |
+132 | const FBW_ROLL_RATE_GAIN: f64 = 0.50;
+    |       ^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_YAW_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:133:7
+    |
+133 | const FBW_YAW_RATE_GAIN: f64 = 0.50;
+    |       ^^^^^^^^^^^^^^^^^
+
+warning: constant `GUIDANCE_PITCH_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:135:7
+    |
+135 | const GUIDANCE_PITCH_RATE_GAIN: f64 = 1.2;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `GUIDANCE_YAW_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:137:7
+    |
+137 | const GUIDANCE_YAW_RATE_GAIN: f64 = 1.2;
+    |       ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `roll_stick` is never used
+   --> rust/app/src/approach.rs:144:4
+    |
+144 | fn roll_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    |    ^^^^^^^^^^
 
 warning: function `pitch_stick` is never used
-   --> rust/app/src/approach.rs:134:4
+   --> rust/app/src/approach.rs:154:4
     |
-134 | fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+154 | fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
     |    ^^^^^^^^^^^
+
+warning: function `rudder_pedal` is never used
+   --> rust/app/src/approach.rs:164:4
+    |
+164 | fn rudder_pedal(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    |    ^^^^^^^^^^^^
 
 warning: associated constant `ALL` is never used
   --> rust/app/src/manual_flight.rs:46:15
@@ -1616,23 +1905,71 @@ warning: multiple associated items are never used
 117 |     pub fn observe(&mut self, state: &AircraftState, dt: f64) {
     |            ^^^^^^^
 
-warning: function `roll_stick` is never used
-   --> rust/app/src/approach.rs:125:4
+warning: constant `FBW_PITCH_RATE_MAX_RAD_S` is never used
+   --> rust/app/src/approach.rs:128:7
     |
-125 | fn roll_stick(cmd: &LandingCommand) -> f64 {
-    |    ^^^^^^^^^^
+128 | const FBW_PITCH_RATE_MAX_RAD_S: f64 = 15.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^
 
-warning: constant `AIR_AILERON_ADAPTER_LIMIT_RAD` is never used
+warning: constant `FBW_ROLL_RATE_MAX_RAD_S` is never used
+   --> rust/app/src/approach.rs:129:7
+    |
+129 | const FBW_ROLL_RATE_MAX_RAD_S: f64 = 30.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_YAW_RATE_MAX_RAD_S` is never used
    --> rust/app/src/approach.rs:130:7
     |
-130 | const AIR_AILERON_ADAPTER_LIMIT_RAD: f64 = 0.30;
-    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+130 | const FBW_YAW_RATE_MAX_RAD_S: f64 = 12.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_PITCH_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:131:7
+    |
+131 | const FBW_PITCH_RATE_GAIN: f64 = 0.60;
+    |       ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_ROLL_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:132:7
+    |
+132 | const FBW_ROLL_RATE_GAIN: f64 = 0.50;
+    |       ^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_YAW_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:133:7
+    |
+133 | const FBW_YAW_RATE_GAIN: f64 = 0.50;
+    |       ^^^^^^^^^^^^^^^^^
+
+warning: constant `GUIDANCE_PITCH_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:135:7
+    |
+135 | const GUIDANCE_PITCH_RATE_GAIN: f64 = 1.2;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `GUIDANCE_YAW_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:137:7
+    |
+137 | const GUIDANCE_YAW_RATE_GAIN: f64 = 1.2;
+    |       ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `roll_stick` is never used
+   --> rust/app/src/approach.rs:144:4
+    |
+144 | fn roll_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    |    ^^^^^^^^^^
 
 warning: function `pitch_stick` is never used
-   --> rust/app/src/approach.rs:134:4
+   --> rust/app/src/approach.rs:154:4
     |
-134 | fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+154 | fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
     |    ^^^^^^^^^^^
+
+warning: function `rudder_pedal` is never used
+   --> rust/app/src/approach.rs:164:4
+    |
+164 | fn rudder_pedal(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    |    ^^^^^^^^^^^^
 
 warning: associated constant `ALL` is never used
   --> rust/app/src/manual_flight.rs:46:15
@@ -1731,23 +2068,71 @@ warning: multiple associated items are never used
 117 |     pub fn observe(&mut self, state: &AircraftState, dt: f64) {
     |            ^^^^^^^
 
-warning: function `roll_stick` is never used
-   --> rust/app/src/approach.rs:125:4
+warning: constant `FBW_PITCH_RATE_MAX_RAD_S` is never used
+   --> rust/app/src/approach.rs:128:7
     |
-125 | fn roll_stick(cmd: &LandingCommand) -> f64 {
-    |    ^^^^^^^^^^
+128 | const FBW_PITCH_RATE_MAX_RAD_S: f64 = 15.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^
 
-warning: constant `AIR_AILERON_ADAPTER_LIMIT_RAD` is never used
+warning: constant `FBW_ROLL_RATE_MAX_RAD_S` is never used
+   --> rust/app/src/approach.rs:129:7
+    |
+129 | const FBW_ROLL_RATE_MAX_RAD_S: f64 = 30.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_YAW_RATE_MAX_RAD_S` is never used
    --> rust/app/src/approach.rs:130:7
     |
-130 | const AIR_AILERON_ADAPTER_LIMIT_RAD: f64 = 0.30;
-    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+130 | const FBW_YAW_RATE_MAX_RAD_S: f64 = 12.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_PITCH_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:131:7
+    |
+131 | const FBW_PITCH_RATE_GAIN: f64 = 0.60;
+    |       ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_ROLL_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:132:7
+    |
+132 | const FBW_ROLL_RATE_GAIN: f64 = 0.50;
+    |       ^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_YAW_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:133:7
+    |
+133 | const FBW_YAW_RATE_GAIN: f64 = 0.50;
+    |       ^^^^^^^^^^^^^^^^^
+
+warning: constant `GUIDANCE_PITCH_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:135:7
+    |
+135 | const GUIDANCE_PITCH_RATE_GAIN: f64 = 1.2;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `GUIDANCE_YAW_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:137:7
+    |
+137 | const GUIDANCE_YAW_RATE_GAIN: f64 = 1.2;
+    |       ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `roll_stick` is never used
+   --> rust/app/src/approach.rs:144:4
+    |
+144 | fn roll_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    |    ^^^^^^^^^^
 
 warning: function `pitch_stick` is never used
-   --> rust/app/src/approach.rs:134:4
+   --> rust/app/src/approach.rs:154:4
     |
-134 | fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+154 | fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
     |    ^^^^^^^^^^^
+
+warning: function `rudder_pedal` is never used
+   --> rust/app/src/approach.rs:164:4
+    |
+164 | fn rudder_pedal(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    |    ^^^^^^^^^^^^
 
 warning: associated constant `ALL` is never used
   --> rust/app/src/manual_flight.rs:46:15

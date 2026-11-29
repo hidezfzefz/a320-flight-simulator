@@ -17,7 +17,7 @@ yet. Integration step for the principal: feed `SceneUpload` to a `SceneHook`.
 | Actually produced and tested | Only described / staged |
 |---|---|
 | A320 exterior: fuselage lathe, swept wings + tip fences, tailplane, fin, 2 engine nacelles/pylons, 3-point gear (body axes, transformed by state quaternion) | Airline livery, flaps/slats/gear *animation*, PBR shading |
-| A320 cockpit interior: windshield + side panes/mullions, glareshield and label atlas UVs, FCU, framed PFD/ND/ECAM screen quads with full UVs, pedestal, throttle quadrant/levers, two sidesticks, overhead panel/controls (`Scene::from_cockpit` or `SceneBuilder::set_cockpit(true)`) | **Texture pixels** (all slots are empty stubs), live display content, clickable controls, interior lighting/shadows, airline-specific detail |
+| A320 cockpit interior: windshield + side panes/mullions, glareshield and label atlas UVs, FCU, framed square PFD/ND/ECAM screen quads with full UVs and stable slot ids (`pfd`/`nd`/`ecam`, 768 x 768), pedestal, throttle quadrant/levers, two sidesticks, overhead panel/controls (`Scene::from_cockpit` or `SceneBuilder::set_cockpit(true)`) | **Texture pixels** (all slots are empty stubs), live display content, clickable controls, interior lighting/shadows, airline-specific detail |
 | Runway surfaces from published KSFO thresholds, procedural centreline/threshold/aiming-point paint, edge lights | Survey-grade airport modelling, real ICAO paint plans |
 | Taxiway ribbons + centreline, aprons from visual dataset, 5 dataset buildings or 6 procedural placeholders, building roof lights / point lights / light runs | Real terminal architecture, traffic, texturing |
 | Terrain height-field grid using the same deterministic platform+hills function as `world::terrain` | Real DEM/LiDAR terrain, spatial streaming/LOD switching |
@@ -77,7 +77,7 @@ and `SceneStats` records the same draw-call structure.
 | Fallback buildings/apron and all aircraft body contours except span/wheelbase/track | **estimated** visual approximation; A320 length ~37.6 m, station radii, wing chords and engine/fin proportions are not Airbus geometry |
 | Verified aircraft figures used | wing span 34.1 m, wheelbase 12.64 m, main-gear track 7.59 m from `data/aircraft/a320/aircraft.json` |
 | Cockpit dimensions, panel colours and screen sizes | **estimated** visual approximations, not Airbus data; no verified cockpit geometry is shipped |
-| Cockpit texture slots | **placeholder** descriptors only: named UV targets, zero pixel bytes (see `cockpit::TEXTURE_PLACEHOLDER_STATUS`) |
+| Cockpit texture slots | **placeholder** descriptors only: stable ids `pfd`/`nd`/`ecam` at 768 x 768 for the real DUs (other atlas slots are smaller); zero pixel bytes (see `cockpit::TEXTURE_PLACEHOLDER_STATUS`) |
 
 ## Lighting and shadows
 
@@ -94,20 +94,24 @@ renders a shadow pass; no shadow is visible in any image.
 
 ## Tests actually run
 
-`cargo test -p rendering` → 73 passed, 0 failed at final check
-(includes 8 new A2 tests; other counts may move as concurrent agents land):
-geometry sanity for every mesh (finite vertices/normals/UV/colour, normals
-normalised to 1e-3, no zero-area triangles, indices in range), deterministic
-mesh/scene/upload output (bit-identical repeat builds), KSFO + `ksfo_visual.json`
-JSON parsing, aircraft transform heading/position, sun cardinal directions and
-night/fog attenuation, shadow-descriptor sanity, draw-command validity, and
-upload buffers' stride/coverage/determinism. New tests cover the cockpit
-element inventory, mesh validity, pilot-facing display quads and UV extent,
-placeholder texture slots vs. used slots, body-transform attachment, and
-hook-path upload of a cockpit-only `Scene`.
+`cargo test -p rendering` → 77 passed, 0 failed at final check
+(includes 12 A2 cockpit/slot tests; other counts may move as concurrent agents
+land): geometry sanity for every mesh (finite vertices/normals/UV/colour,
+normals normalised to 1e-3, no zero-area triangles, indices in range),
+deterministic mesh/scene/upload output (bit-identical repeat builds), KSFO +
+`ksfo_visual.json` JSON parsing, aircraft transform heading/position, sun
+cardinal directions and night/fog attenuation, shadow-descriptor sanity,
+draw-command validity, and upload buffers' stride/coverage/determinism. A2
+tests cover the cockpit element inventory, mesh validity, pilot-facing square
+display quads with full UVs, placeholder texture slots vs. used slots, stable
+`pfd`/`nd`/`ecam` ids at 768 x 768, per-quad slot identity (one-to-one, exact-id
+lookup, no cross-wiring, stability across states and build paths),
+body-transform attachment, and hook-path upload of a cockpit-only `Scene`.
 
-`cargo test -p rendering --features gpu` → 79 passed, 0 failed, 1 ignored at
-final check (A1's backend/wiring is compiled and unit-tested headlessly).
+`cargo test -p rendering --features gpu` could not be verified at this check:
+concurrent A1 backend work in `backend/cockpit_textures.rs` failed to compile
+against wgpu 30 (`ImageDataLayout`/`MipmapFilterMode` API errors). This is
+outside A2's owned paths (`scene/**`, `mesh/**`); re-run after A1 lands.
 
 No test opens a GPU window or proves a pixel was rasterised. See `mesh/README.md`
 and the `rendering` crate README for the rest of the system's honest status.

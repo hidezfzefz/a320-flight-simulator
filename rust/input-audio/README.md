@@ -63,6 +63,16 @@ verifies that `Cockpit::apply_action` updates `CockpitControls` and leaves
   Also re-exported as `input_audio::InputHub`.
 - Existing `InputMapper`, `ControlState`, audio pipeline and `InputAudio`
   facade are unchanged and still pass their original tests.
+- **C1 state-driven facade:** `InputAudio::update_audio_from_state(&AircraftState)`
+  (also `AudioSystem::update_from_state`) refreshes continuous voices once per
+  frame from read-only aircraft data. With default `NullAudio` it is a no-op;
+  with the `audio` feature a `CpalMixer` forwards through the new
+  `AudioMixer::update_from_state` default method to
+  `CpalHandle::update_from_state` (per-engine running/N1 and airborne wind).
+  No new dependency and no change to the `audio` feature gating. The facade can
+  wrap an existing `AudioSystem` with `InputAudio::with_audio_system()`.
+  `CpalHandle` also has `detached()` for headless testing and
+  `CpalMixer::control_handle()`.
 - `synth::Synth`: deterministic, asset-free mono synthesis (std only, always
   compiled). `play`/`stop` implement engine/wind continuous voices and
   engine-start, warning, caution, gear, click, stall and overspeed one-shots;
@@ -171,7 +181,11 @@ in the local Cargo cache; no rodio and no audio samples are used.
   tests, calibration save/load regressions, public-API tests (1 ignored
   gamepad probe).
 - `cargo test -p input-audio --features audio` — additionally compiles the
-  cpal backend; the only extra test is an ignored hardware probe.
+  cpal backend; adds hardware-free `CpalHandle::detached()` tests and a facade
+  → handle integration test, plus an ignored hardware probe.
+- Facade coverage: `tests/public_api.rs` asserts the default `NullAudio`
+  no-op and that the facade delegates to the active mixer (custom counting
+  mixer); `tests/cpal_audio.rs` asserts the cpal handle path without a device.
 - `cargo build --workspace` / `cargo test --workspace` stay green with default
   features; `cargo build --workspace --features input-audio/audio` checks the
   real backend across the workspace.

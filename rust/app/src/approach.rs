@@ -68,7 +68,7 @@ impl ApproachController {
         self.pre_step_sink_m_s = state.physics.velocity_ned[2];
         match self.primary {
             PrimaryAction::Pitch => CockpitAction::Sidestick {
-                roll: roll_stick(&cmd),
+                roll: roll_stick(&cmd, state),
                 pitch: pitch_stick(&cmd, state),
             },
             PrimaryAction::Brake => CockpitAction::BrakePedals {
@@ -97,10 +97,10 @@ impl ApproachController {
             }),
             CockpitAction::FlapHandle(FlapDetent::Full),
             CockpitAction::Sidestick {
-                roll: roll_stick(&cmd),
+                roll: roll_stick(&cmd, state),
                 pitch: pitch_stick(&cmd, state),
             },
-            CockpitAction::RudderPedal((cmd.rudder_rad / 0.30).clamp(-1.0, 1.0)),
+            CockpitAction::RudderPedal(rudder_pedal(&cmd, state)),
             CockpitAction::BrakePedals { left: cmd.brake, right: cmd.brake },
             CockpitAction::ThrottleLever(EngineId::One, cmd.throttle),
             CockpitAction::ThrottleLever(EngineId::Two, cmd.throttle),
@@ -120,21 +120,52 @@ impl ApproachController {
     }
 }
 
-/// Convert the guidance roll demand into a normalised sidestick axis.
-/// Adapter gain only: the control law stays in `LandingGuidance`.
-fn roll_stick(cmd: &LandingCommand) -> f64 {
-    (cmd.aileron_rad / AIR_AILERON_ADAPTER_LIMIT_RAD).clamp(-1.0, 1.0)
+/* FBW normal-law adapter constants (read-only copies of the documented
+ * gains in `fbw::limits`; these crates cannot depend on each other without a
+ * workspace change, which the principal owns). The adapter reproduces the
+ * guidance's surface demand through a stick input; it is not a new control
+ * law and it never writes a physics field. */
+const FBW_PITCH_RATE_MAX_RAD_S: f64 = 15.0 * std::f64::consts::PI / 180.0;
+const FBW_ROLL_RATE_MAX_RAD_S: f64 = 30.0 * std::f64::consts::PI / 180.0;
+const FBW_YAW_RATE_MAX_RAD_S: f64 = 12.0 * std::f64::consts::PI / 180.0;
+const FBW_PITCH_RATE_GAIN: f64 = 0.60;
+const FBW_ROLL_RATE_GAIN: f64 = 0.50;
+const FBW_YAW_RATE_GAIN: f64 = 0.50;
+/// Guidance elevator gain `ELEVATOR_KQ` in `hydraulics::landing`.
+const GUIDANCE_PITCH_RATE_GAIN: f64 = 1.2;
+/// Guidance rudder gain `AIR_K_R` in `hydraulics::landing`.
+const GUIDANCE_YAW_RATE_GAIN: f64 = 1.2;
+
+/// Convert the guidance roll demand (C++ aileron sign convention) into a
+/// normalised sidestick axis. FBW inverts the stick to aileron
+/// (`aileron = -K * (stick * p_max - p)`), so the sign MUST be inverted here;
+/// feeding the aileron value straight in made bank diverge instead of
+/// levelling the wings.
+fn roll_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    let stick = (state.physics.pqr[0] - cmd.aileron_rad / FBW_ROLL_RATE_GAIN)
+        / FBW_ROLL_RATE_MAX_RAD_S;
+    stick.clamp(-1.0, 1.0)
 }
 
-/// Adapter scale matching the guidance aileron limit (~17 deg).
-const AIR_AILERON_ADAPTER_LIMIT_RAD: f64 = 0.30;
-
-/// Convert the guidance pitch-attitude demand into a normalised sidestick
-/// input for the FBW rate path. This is an adapter gain, not a new control law.
+/// Convert the bounded pitch-rate demand into a normalised sidestick input
+/// for the FBW normal-law rate path. FBW trim supplies the flap trim term, so
+/// only the rate term is mapped (otherwise the trim would be applied twice).
+/// The gain ratio matches the guidance elevator loop to the FBW rate loop.
 fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
-    let (_, theta_deg, _) = hydraulics::landing::euler_deg(&state.physics.quat);
-    let err = cmd.target_pitch_rad - theta_deg.to_radians();
-    (1.5 * err - 0.5 * state.physics.pqr[1]).clamp(-1.0, 1.0)
+    let gain = GUIDANCE_PITCH_RATE_GAIN / FBW_PITCH_RATE_GAIN;
+    let stick = (gain * cmd.pitch_rate_cmd_rad_s
+        - (gain - 1.0) * state.physics.pqr[1])
+        / FBW_PITCH_RATE_MAX_RAD_S;
+    stick.clamp(-1.0, 1.0)
+}
+
+/// Map the guidance rudder demand to a rudder pedal. FBW already adds a
+/// sideslip term, so only the rate part is converted here.
+fn rudder_pedal(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    let gain = GUIDANCE_YAW_RATE_GAIN / FBW_YAW_RATE_GAIN;
+    let stick = (gain * cmd.rudder_rad + state.physics.pqr[2])
+        / FBW_YAW_RATE_MAX_RAD_S;
+    stick.clamp(-1.0, 1.0)
 }
 
 #[cfg(test)]
@@ -190,5 +221,147 @@ mod tests {
             CockpitAction::Sidestick { pitch, .. } => assert!(pitch > 0.0, "{}", pitch),
             other => panic!("expected sidestick, got {:?}", other),
         }
+    }
+}
+
+/// End-to-end verification that the PRODUCTION controller flies the exact CLI
+/// `land --seconds 140` scenario (KSFO, Powered start, 155 kt / 2 m/s sink at
+/// 120 m, real integrated Simulator with FBW/hydraulics/C++ physics). The CLI
+/// binary is owned by the principal and still carries an inline demonstrator;
+/// this test is the contract evidence the principal can wire to. Every input
+/// below is a `CockpitAction` (or the documented steering setter on the owning
+/// hydraulics subsystem) -- no physics field is written by the controller.
+#[cfg(test)]
+#[path = "simulation.rs"]
+mod sim_integration;
+
+#[cfg(test)]
+mod cli_scenario_tests {
+    use super::sim_integration::Simulator;
+    use super::*;
+    use cockpit::{EngineId, FlapDetent, GearLeverPosition};
+    use sim_types::units::kt_to_m_s;
+    use ui::{FlightSetup, StartMode};
+
+    const STEPS_140_S: usize = 140 * 120;
+    const MAX_CROSS_TRACK_M: f64 = 25.0;
+    const STOP_SPEED_M_S: f64 = 1.0;
+
+    /// Reproduce main.rs `land`'s initial condition exactly (the approach fix
+    /// is scenario setup, not an in-flight control intervention).
+    fn setup_land_sim() -> Simulator {
+        let mut sim = Simulator::new().expect("simulator");
+        let mut setup = FlightSetup::new();
+        setup.set_airport_icao("KSFO").expect("KSFO");
+        setup.set_start_mode(StartMode::Powered).expect("powered");
+        sim.configure(setup).expect("configure");
+        sim.apply_action(CockpitAction::ExternalPower(true)).ok();
+        for e in EngineId::ALL {
+            for _ in 0..3 {
+                sim.apply_action(CockpitAction::EngineStartSelector(e, 1)).ok();
+            }
+        }
+        for _ in 0..14 * 120 { sim.step().expect("engine start step"); }
+        for e in EngineId::ALL {
+            sim.apply_action(CockpitAction::ThrottleLever(e, 0.45)).ok();
+        }
+        sim.apply_action(CockpitAction::PitchTrim(1.0)).ok();
+        sim.apply_action(CockpitAction::FlapHandle(FlapDetent::Full)).ok();
+        sim.apply_action(CockpitAction::GearLever(GearLeverPosition::Down)).ok();
+        let psi = sim.state.nav.heading_true_deg.to_radians();
+        {
+            let p = &mut sim.state.physics;
+            p.position_ned = [psi.cos() * 2000.0, psi.sin() * 2000.0, -120.0];
+            p.velocity_ned = [psi.cos() * kt_to_m_s(155.0),
+                              psi.sin() * kt_to_m_s(155.0), 2.0];
+            p.on_ground = 0;
+            p.gear_position = 1.0;
+            p.pqr = [0.0; 3];
+            p.quat = [(psi * 0.5).cos(), 0.0, 0.0, (psi * 0.5).sin()];
+        }
+        sim.physics.reset(&sim.state).expect("reset at approach fix");
+        sim
+    }
+
+    struct CliOutcome {
+        touchdown_step: usize,
+        touchdown_sink_m_s: f64,
+        touchdown_contact: i32,
+        final_ground_speed_m_s: f64,
+        on_ground: bool,
+        report: LandingReport,
+        all_finite: bool,
+    }
+
+    /// Drive the full Simulator with the production controller for 140 s.
+    fn run_cli_landing() -> CliOutcome {
+        let mut sim = setup_land_sim();
+        let mut ctl = ApproachController::new();
+        let mut td: Option<(usize, f64, i32)> = None;
+        let mut all_finite = true;
+        for i in 0..STEPS_140_S {
+            let pre_step_sink = sim.state.physics.velocity_ned[2];
+            // Nosewheel steering has no CockpitAction variant: it is routed to
+            // its owning subsystem, exactly as the Phase 4 contract states.
+            sim.hydraulics.set_steering(ctl.steering_command_rad(&sim.state));
+            for action in ctl.commands(&sim.state) {
+                sim.apply_action(action).expect("apply approach command");
+            }
+            sim.step().expect("step");
+            ctl.observe(&sim.state, sim.env.dt);
+            all_finite &= sim.state.physics.position_ned.iter().all(|v| v.is_finite())
+                && sim.state.physics.velocity_ned.iter().all(|v| v.is_finite())
+                && ctl.telemetry().last().map(|t| t.elevator_rad.is_finite()
+                    && t.rudder_rad.is_finite() && t.throttle.is_finite()).unwrap_or(true);
+            if sim.state.physics.on_ground != 0 && td.is_none() {
+                td = Some((i, pre_step_sink, sim.state.physics.contact));
+            }
+            let gs = sim.state.physics.velocity_ned[0]
+                .hypot(sim.state.physics.velocity_ned[1]);
+            if td.is_some() && gs < STOP_SPEED_M_S { break; }
+        }
+        let (touchdown_step, touchdown_sink_m_s, touchdown_contact) =
+            td.expect("production controller must touch down");
+        let p = &sim.state.physics;
+        CliOutcome {
+            touchdown_step,
+            touchdown_sink_m_s,
+            touchdown_contact,
+            final_ground_speed_m_s: p.velocity_ned[0].hypot(p.velocity_ned[1]),
+            on_ground: p.on_ground != 0,
+            report: ctl.report(),
+            all_finite,
+        }
+    }
+
+    #[test]
+    fn cli_land_scenario_touches_down_and_stops() {
+        let o = run_cli_landing();
+        println!("CLI land: touchdown step={} (t={:.1}s) sink={:.3} m/s contact={} \
+                  final gs={:.3} m/s phase-samples={}",
+            o.touchdown_step, o.touchdown_step as f64 / 120.0,
+            o.touchdown_sink_m_s, o.touchdown_contact,
+            o.final_ground_speed_m_s, o.report.samples);
+        println!("CLI land report: {:?}", o.report);
+
+        // Physical contact from the C++ gear model, never a scripted event.
+        assert_ne!(o.touchdown_contact & 6, 0,
+            "a main gear must contact first: {}", o.touchdown_contact);
+        assert!(o.touchdown_sink_m_s < 5.0,
+            "unstable touchdown sink: {:.3} m/s", o.touchdown_sink_m_s);
+        // The frozen CLI setup leaves the aircraft on the 118 deg KSFO runway
+        // heading; the production guidance must calibrate its runway frame
+        // (NED x/y alone would put it ~1.8 km off centreline).
+        assert!(o.report.max_cross_track_m <= MAX_CROSS_TRACK_M,
+            "left the runway centreline: {:.1} m", o.report.max_cross_track_m);
+        // The flare must still reduce the observed sink rate.
+        assert!(o.report.min_flare_sink_m_s < o.report.max_approach_sink_m_s,
+            "flare did not reduce sink: {:.3} >= {:.3}",
+            o.report.min_flare_sink_m_s, o.report.max_approach_sink_m_s);
+        // Brakes / spoilers / throttle idle bring it to rest on the gear.
+        assert!(o.on_ground, "aircraft left the ground after touchdown");
+        assert!(o.final_ground_speed_m_s < STOP_SPEED_M_S,
+            "aircraft did not stop: {:.3} m/s", o.final_ground_speed_m_s);
+        assert!(o.all_finite, "non-finite state or command during the landing");
     }
 }

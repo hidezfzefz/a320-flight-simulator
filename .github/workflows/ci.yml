@@ -29,6 +29,13 @@ jobs:
         run: cargo test --workspace --features gpu -- --skip gate_d_gpu_bounded_window_presents_frames --skip integrated_gpu_simulation_full_profile
       - name: Gate H new-wave tests
         run: cargo test -p a320-sim --test gates_h_new_wave -- --nocapture
+      - name: Gate I wave-2 tests (default features)
+        run: cargo test -p a320-sim --test gates_i_wave2 -- --nocapture
+      # The GPU half of Gate I uses only pure helpers (no device/window), so it
+      # is safe on headless CI. The real Queue::write_texture path stays in the
+      # rendering crate / bounded GPU window gate, never claimed as a pass here.
+      - name: Gate I GPU cockpit raster upload (gpu feature, headless-safe)
+        run: cargo test -p a320-sim --features gpu --test gates_i_wave2 -- --nocapture
 
   cpp:
     name: C++ native tests (CTest)

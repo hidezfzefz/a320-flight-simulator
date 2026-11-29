@@ -6,7 +6,9 @@
 //! hook for role 2 (`rust/rendering/src/scene/**`) to add draw calls.
 //! [`scene_hook`] routes A2's scene parts by camera mode (cockpit interior
 //! shell vs aircraft/scenery outside), and the optional [`timer`] module
-//! (`gpu-timer-query` feature) exposes render-pass GPU timings.
+//! (`gpu-timer-query` feature) exposes render-pass GPU timings. With `gpu`,
+//! [`cockpit_textures`] uploads B1's per-frame screen textures and exposes the
+//! textured pipeline bound to those cockpit scene slots.
 //!
 //! Fidelity: the built-in scene renders **only** a flat ground quad and a
 //! simple aircraft marker (see [`geometry`]). It is an honest first pass;
@@ -21,6 +23,8 @@ pub mod geometry;
 pub mod uniforms;
 
 #[cfg(feature = "gpu")]
+pub mod cockpit_textures;
+#[cfg(feature = "gpu")]
 pub mod device;
 #[cfg(feature = "gpu")]
 pub mod event_loop;
@@ -31,6 +35,11 @@ pub mod scene_hook;
 #[cfg(feature = "gpu-timer-query")]
 pub mod timer;
 
+#[cfg(feature = "gpu")]
+pub use cockpit_textures::{
+    rasterize_screen_upload, CockpitScreenSlot, CockpitTextures, ScreenUpload,
+    COCKPIT_SCREEN_FORMAT, COCKPIT_SCREEN_TEXTURE_SIZE,
+};
 #[cfg(feature = "gpu")]
 pub use device::GpuContext;
 #[cfg(feature = "gpu")]

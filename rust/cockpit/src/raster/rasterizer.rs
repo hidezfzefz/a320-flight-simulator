@@ -17,11 +17,18 @@ use super::font::{glyph, GLYPH_H, GLYPH_W};
 use super::texture::RgbaTexture;
 use crate::pfd::display_list::{Color, DisplayItem, DisplayList, Screen, Shape, TextItem};
 
-/// Texture edge used when the caller does not specify a size.
+/// Texture edge used by the one-shot helpers and `Rasterizer::default()`.
+///
+/// This is a square texture, so the normalised `[0,1]` display view is drawn
+/// without aspect distortion. Callers that need a different size (for example
+/// to match a panel's own aspect ratio) should use [`render_screen_texture`]
+/// or [`Rasterizer::new`] instead.
 pub const DEFAULT_TEXTURE_SIZE: u32 = 1024;
 /// Upper bound for a single texture dimension (memory-safety guard).
 pub const MAX_TEXTURE_DIMENSION: u32 = 4096;
-/// Row alignment required by `wgpu` for multi-row texture uploads.
+/// Row alignment in **bytes** required by `wgpu::Queue::write_texture` for a
+/// multi-row upload. Pass this to [`RgbaTexture::padded_rgba`] and use the
+/// returned stride as `bytes_per_row`; it is always a multiple of 256.
 pub const GPU_ROW_ALIGNMENT: usize = 256;
 
 /// Semantic-colour to RGBA8 mapping. This is a presentation choice, not a
@@ -159,7 +166,11 @@ pub fn render_display(list: &DisplayList, width: u32, height: u32) -> RgbaTextur
     Rasterizer::new(width, height).render(list)
 }
 
-/// Convenience: rasterise the requested screen from a state snapshot.
+/// Rasterise the requested screen from a state snapshot at an explicit size.
+///
+/// This is the sized counterpart of the one-shot helpers below. Dimensions are
+/// clamped by [`Rasterizer::new`] to `1..=MAX_TEXTURE_DIMENSION`; non-square
+/// sizes stretch the square display view.
 pub fn render_screen_texture(
     state: &AircraftState,
     screen: Screen,
@@ -169,16 +180,23 @@ pub fn render_screen_texture(
     Rasterizer::new(width, height).render_data(&instruments::compute_instruments(state), screen)
 }
 
-pub fn render_pfd_texture(state: &AircraftState, width: u32, height: u32) -> RgbaTexture {
-    render_screen_texture(state, Screen::Pfd, width, height)
+/// Stable one-shot PFD entry point: state in, opaque RGBA8 texture out.
+///
+/// The texture is `DEFAULT_TEXTURE_SIZE` square and is a pure function of
+/// `state`. This exact signature is part of the Phase 4 integration contract;
+/// callers wanting a custom size should use [`render_screen_texture`].
+pub fn render_pfd_texture(state: &AircraftState) -> RgbaTexture {
+    render_screen_texture(state, Screen::Pfd, DEFAULT_TEXTURE_SIZE, DEFAULT_TEXTURE_SIZE)
 }
 
-pub fn render_nd_texture(state: &AircraftState, width: u32, height: u32) -> RgbaTexture {
-    render_screen_texture(state, Screen::Nd, width, height)
+/// Stable one-shot ND entry point. See [`render_pfd_texture`] for the contract.
+pub fn render_nd_texture(state: &AircraftState) -> RgbaTexture {
+    render_screen_texture(state, Screen::Nd, DEFAULT_TEXTURE_SIZE, DEFAULT_TEXTURE_SIZE)
 }
 
-pub fn render_ecam_texture(state: &AircraftState, width: u32, height: u32) -> RgbaTexture {
-    render_screen_texture(state, Screen::Ecam, width, height)
+/// Stable one-shot ECAM entry point. See [`render_pfd_texture`] for the contract.
+pub fn render_ecam_texture(state: &AircraftState) -> RgbaTexture {
+    render_screen_texture(state, Screen::Ecam, DEFAULT_TEXTURE_SIZE, DEFAULT_TEXTURE_SIZE)
 }
 
 // --- Geometry helpers -------------------------------------------------------

@@ -10,16 +10,27 @@
 //! for a fixed 1/120 s step.
 //!
 //! Usage by the control path (`fbw`):
-//! 1. call `Subsystem::update` once per step (after electrical, before nav),
-//! 2. read `state.autoflight` for engagement and FMA mode codes,
-//! 3. call `Autoflight::guidance(state)` for roll/pitch/throttle targets and
-//!    blend them with sidestick input according to `autoflight.engaged`.
+//! 1. forward the FCU mode-button **levels** through
+//!    [`Autoflight::apply_fcu_latches`] once per step (it applies rising edges
+//!    only), or call the owning setters on a deliberate pilot action,
+//! 2. call `Subsystem::update` once per step (after electrical, before nav),
+//! 3. read `state.autoflight` for engagement and FMA mode codes,
+//! 4. call `Autoflight::guidance(state)` for roll/pitch/throttle targets and
+//!    convert them to FBW stick demands with [`attitude_to_fbw_stick`].
+//!
+//! **Mode-latch contract (C2):** FCU HDG/ALT are level latches in
+//! `CockpitControls`; a held latch must never re-select a mode or override a
+//! captured `LOC` / `G/S`. `apply_fcu_latches` enforces rising-edge semantics,
+//! and the raw `select_heading` / `select_alt_hold` selectors also refuse to
+//! override a captured approach axis. Deliberately leaving approach requires
+//! [`Autoflight::release_approach`]. See `src/latch.rs` and `README.md`.
 
 #![forbid(unsafe_code)]
 
 mod approach;
 mod fms;
 mod guidance;
+mod latch;
 mod modes;
 
 pub use approach::{
@@ -29,11 +40,14 @@ pub use approach::{
 pub use fms::{active_waypoint, bearing_to_active, distance_nm, initial_bearing_deg, Waypoint};
 pub use guidance::{
     agl_ft, altitude_ft, attitude_from_quat, attitude_to_fbw_stick, clamp, heading_deg,
-    horizontal_speed_m_s, speed_kt, vertical_speed_fpm, wrap_deg, wrap_rad, GLIDE_PATH_DEG,
-    K_ALT_CAPTURE_VS, K_ALT_VS, K_BANK_HDG, K_BANK_LOC, K_BANK_NAV, K_PITCH_VS, K_ROLL_DAMP,
-    K_THRUST_PER_KT, MAX_BANK_LOC_RAD, MAX_BANK_RAD, MAX_PITCH_FLARE_RAD, MAX_PITCH_RAD,
-    MAX_VS_CAPTURE_FPM, MAX_VS_FPM, THRUST_IDLE, THRUST_TRIM,
+    horizontal_speed_m_s, speed_kt, vertical_speed_fpm, wrap_deg, wrap_rad, AP_PITCH_ERR_CLAMP_RAD,
+    AP_PITCH_RATE_DAMP, AP_PITCH_STICK_GAIN, AP_ROLL_ERR_CLAMP_RAD, AP_ROLL_RATE_DAMP,
+    AP_ROLL_STICK_GAIN, AP_STICK_LIMIT, GLIDE_PATH_DEG, K_ALT_CAPTURE_VS, K_ALT_VS, K_BANK_HDG,
+    K_BANK_LOC, K_BANK_NAV, K_PITCH_VS, K_ROLL_DAMP, K_THRUST_PER_KT, MAX_BANK_LOC_RAD,
+    MAX_BANK_RAD, MAX_PITCH_FLARE_RAD, MAX_PITCH_RAD, MAX_VS_CAPTURE_FPM, MAX_VS_FPM, THRUST_IDLE,
+    THRUST_TRIM,
 };
+pub use latch::{FcuModeLatches, LatchOutcome};
 pub use modes::{
     lateral_mode_name, vertical_mode_name, LateralMode, VerticalMode, LAT_APPR, LAT_HDG, LAT_LOC,
     LAT_NAV, LAT_NONE, VERT_ALT, VERT_ALT_STAR, VERT_FLARE, VERT_GLIDE, VERT_NONE, VERT_VS,
@@ -108,6 +122,9 @@ pub struct Autoflight {
     armed_lateral: LateralMode,
     armed_vertical: VerticalMode,
 
+    // --- last FCU latch word (mode-latch contract, see latch.rs) ---
+    fcu_latches: FcuModeLatches,
+
     // --- FMS route (see fms.rs for approximation) ---
     route: Vec<Waypoint>,
 
@@ -142,6 +159,7 @@ impl Autoflight {
             active_vertical: VerticalMode::None,
             armed_lateral: LateralMode::None,
             armed_vertical: VerticalMode::None,
+            fcu_latches: FcuModeLatches::default(),
             route: Vec::new(),
             last_roll_rad: 0.0,
             last_pitch_rad: 0.0,
@@ -265,9 +283,17 @@ impl Autoflight {
 
     // ------------------------------------------------------------ mode select
     /// Select HDG: lateral mode becomes active immediately.
-    pub fn select_heading(&mut self) {
+    ///
+    /// Returns `false` and leaves the mode untouched when `LOC` is captured:
+    /// a level FCU latch must not undo an approach capture. Use
+    /// [`Autoflight::release_approach`] first for a deliberate mode change.
+    pub fn select_heading(&mut self) -> bool {
+        if self.approach_lateral_captured() {
+            return false;
+        }
         self.active_lateral = LateralMode::Hdg;
         self.armed_lateral = LateralMode::None;
+        true
     }
 
     /// Arm NAV. It becomes active on a later step once a valid active waypoint
@@ -322,9 +348,56 @@ impl Autoflight {
     }
 
     /// Select ALT hold (active vertical mode).
-    pub fn select_alt_hold(&mut self) {
+    ///
+    /// Returns `false` and leaves the mode untouched when `G/S` or `FLARE` is
+    /// captured: a level FCU latch must not undo an approach capture. Use
+    /// [`Autoflight::release_approach`] first for a deliberate mode change.
+    pub fn select_alt_hold(&mut self) -> bool {
+        if self.approach_vertical_captured() {
+            return false;
+        }
         self.active_vertical = VerticalMode::Alt;
         self.armed_vertical = VerticalMode::None;
+        true
+    }
+
+    /// Release captured approach modes so FCU modes can be selected again.
+    ///
+    /// This is an explicit, pilot-initiated escape from the sticky approach
+    /// contract, not something a held latch can trigger. It clears both
+    /// captured and armed approach modes; the caller then selects HDG / ALT
+    /// (or arms APPR again) through the normal setters. Returns `true` when a
+    /// captured mode was actually released.
+    pub fn release_approach(&mut self) -> bool {
+        let had_lateral = self.approach_lateral_captured();
+        let had_vertical = self.approach_vertical_captured();
+        if had_lateral {
+            self.active_lateral = LateralMode::None;
+        }
+        if had_vertical {
+            self.active_vertical = VerticalMode::None;
+        }
+        self.armed_lateral = LateralMode::None;
+        self.armed_vertical = VerticalMode::None;
+        had_lateral || had_vertical
+    }
+
+    /// True while `LOC` (or `APPR` after capture) owns the lateral axis.
+    pub fn approach_lateral_captured(&self) -> bool {
+        self.active_lateral == LateralMode::Loc
+    }
+
+    /// True while `G/S` or `FLARE` owns the vertical axis.
+    pub fn approach_vertical_captured(&self) -> bool {
+        matches!(
+            self.active_vertical,
+            VerticalMode::Glide | VerticalMode::Flare
+        )
+    }
+
+    /// True while both approach axes are captured.
+    pub fn approach_captured(&self) -> bool {
+        self.approach_lateral_captured() && self.approach_vertical_captured()
     }
 
     /// Select V/S (active vertical mode). ALT* capture arms itself from V/S.

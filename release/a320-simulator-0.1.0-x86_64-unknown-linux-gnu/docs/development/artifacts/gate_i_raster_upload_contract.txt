@@ -1,0 +1,11 @@
+# Gate I: B1 cockpit raster -> GPU-upload-ready RGBA8 (CPU contract only)
+STATUS: PASS
+screens=pfd,nd,ecam
+sizes=768,100
+alignment=256
+opaque=true
+deterministic=true
+state_sensitive=true
+gpu_feature_enabled=true
+device_upload_verified=false
+note=CPU bytes are ready for Queue::write_texture; the feature-gated half verifies the pure A1 upload helper, a real device upload needs a wgpu adapter and is not claimed here

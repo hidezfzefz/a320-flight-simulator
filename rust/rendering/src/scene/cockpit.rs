@@ -13,7 +13,9 @@
 //!
 //! Dimensions are **estimated visual approximations**, not Airbus engineering
 //! data: no verified cockpit geometry is present in this repository. Screen
-//! quads carry real `[0,0]..[1,1]` UVs and named texture slots, but the slots
+//! quads carry real `[0,0]..[1,1]` UVs and **stable texture-slot ids**
+//! [`SLOT_PFD`], [`SLOT_ND`], [`SLOT_ECAM`], each backed by a square
+//! 768 x 768 descriptor (see [`PRIMARY_DISPLAY_TEXTURE_SIZE_PX`]). The slots
 //! are explicit **texture-data stubs** with zero pixel bytes (see
 //! [`TextureDataStub`]); live PFD/ND/ECAM content comes from role B1 display
 //! lists, not from this geometry. Interior lighting is baked/unlit so panels
@@ -79,6 +81,29 @@ pub mod materials {
 pub const TEXTURE_PLACEHOLDER_STATUS: &str =
     "PLACEHOLDER: no pixel bytes supplied; UVs only, asset data not available";
 
+/// Stable texture-slot id of the captain's PFD screen.
+pub const SLOT_PFD: &str = "pfd";
+/// Stable texture-slot id of the captain's ND screen.
+pub const SLOT_ND: &str = "nd";
+/// Stable texture-slot id of the ECAM system display.
+pub const SLOT_ECAM: &str = "ecam";
+
+/// Pixel size of each primary display unit raster: square 768 x 768 RGBA8.
+///
+/// B1's `cockpit::raster::Rasterizer` can produce exactly this size; a backend
+/// can bind one 768 x 768 texture per slot without resampling.
+pub const PRIMARY_DISPLAY_TEXTURE_SIZE_PX: u32 = 768;
+
+/// The three real display units: `(stable slot id, destination semantic)`.
+///
+/// Single source of truth for both the stub descriptors and the screen quads,
+/// so the id used by a quad cannot drift from the id a backend looks up.
+pub const PRIMARY_DISPLAY_SLOTS: [(&str, &str); 3] = [
+    (SLOT_PFD, "Captain PFD screen"),
+    (SLOT_ND, "Captain ND screen"),
+    (SLOT_ECAM, "ECAM system display"),
+];
+
 /// A named texture slot with UVs ready but **no pixel data**.
 ///
 /// `bytes` is always empty. The stub exists so a backend can see which slot a
@@ -110,11 +135,16 @@ fn stub(slot: &'static str, semantic: &'static str, width_px: u32, height_px: u3
 }
 
 /// Fixed, deterministic list of all cockpit texture slots.
+///
+/// The first three entries are the real display units and always carry the
+/// stable ids from [`PRIMARY_DISPLAY_SLOTS`] at
+/// [`PRIMARY_DISPLAY_TEXTURE_SIZE_PX`].
 pub fn texture_data_stubs() -> Vec<TextureDataStub> {
-    vec![
-        stub("pfd", "Captain PFD screen", 768, 768),
-        stub("nd", "Captain ND screen", 768, 768),
-        stub("ecam", "ECAM system display", 768, 768),
+    let mut stubs = PRIMARY_DISPLAY_SLOTS.iter()
+        .map(|(slot, semantic)| stub(slot, semantic,
+            PRIMARY_DISPLAY_TEXTURE_SIZE_PX, PRIMARY_DISPLAY_TEXTURE_SIZE_PX))
+        .collect::<Vec<_>>();
+    stubs.extend([
         stub("fcu", "FCU faceplate", 512, 128),
         stub("glareshield-labels", "Glareshield label atlas (4 cells)", 512, 128),
         stub("overhead-labels", "Overhead panel label atlas", 512, 512),
@@ -122,7 +152,25 @@ pub fn texture_data_stubs() -> Vec<TextureDataStub> {
         stub("throttle-labels", "Throttle quadrant label atlas", 256, 128),
         stub("windshield-tint", "Windshield tint / smudge map", 512, 512),
         stub("display-symbols", "Display symbol strip atlas", 256, 256),
-    ]
+    ]);
+    stubs
+}
+
+/// Exact-id lookup for a cockpit texture slot.
+///
+/// Returns `None` for unknown ids; ids are matched byte-for-byte, never by
+/// prefix or case, so a display can never silently bind to a different slot.
+pub fn texture_stub(slot: &str) -> Option<TextureDataStub> {
+    texture_data_stubs().into_iter().find(|s| s.slot == slot)
+}
+
+/// Resolve a cockpit draw-command name (e.g. `cockpit/screen/pfd/quad`) to its
+/// stable primary-display slot id, or `None` for any other part.
+///
+/// Backends can call this instead of re-hardcoding the id/part-name mapping.
+pub fn slot_for_quad_name(part_name: &str) -> Option<&'static str> {
+    let id = part_name.strip_prefix("cockpit/screen/")?.strip_suffix("/quad")?;
+    PRIMARY_DISPLAY_SLOTS.iter().map(|(slot, _)| *slot).find(|slot| *slot == id)
 }
 
 /// One cockpit draw part plus the (placeholder) texture slot its UVs address.
@@ -156,11 +204,11 @@ impl CockpitPart {
 }
 
 fn part(
-    name: &'static str, mesh: Mesh, material: Material, transform: Transform,
+    name: impl Into<String>, mesh: Mesh, material: Material, transform: Transform,
     slot: Option<&'static str>,
 ) -> CockpitPart {
     CockpitPart {
-        name: name.to_owned(), mesh, material, transform,
+        name: name.into(), mesh, material, transform,
         casts_shadow: true, receives_shadow: true, texture_slot: slot,
     }
 }
@@ -250,6 +298,37 @@ fn screen_quad_mesh(name: &str, y: f32, z: f32, w: f32, h: f32) -> Mesh {
     panel_into(&mut m, [1.063, y, z], [0.0, w * 0.5, 0.0],
         [0.0, 0.0, -h * 0.5], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 1.0], WHITE);
     m
+}
+
+/// Body-axis `[y, z]` centre and placeholder tint of each DU face.
+/// Positions/size are estimated; the slot ids are the stable contract.
+const PRIMARY_DISPLAY_LAYOUT: [(&str, f32, f32, [f32; 3]); 3] = [
+    (SLOT_PFD, -0.46, -0.66, [0.04, 0.16, 0.15]),
+    (SLOT_ND, 0.46, -0.66, [0.08, 0.14, 0.18]),
+    (SLOT_ECAM, 0.0, -0.92, [0.12, 0.13, 0.08]),
+];
+
+/// Square DU face (metres): a 768 x 768 raster maps 1:1 without stretching.
+const PRIMARY_DISPLAY_QUAD_M: f32 = 0.40;
+
+/// Build the framed PFD/ND/ECAM screen quads from the canonical slot ids.
+///
+/// Part name, material name and `texture_slot` all derive from the same `slot`
+/// constant, so an id cannot be swapped between displays without changing the
+/// single source of truth.
+fn primary_display_parts(transform: Transform) -> Vec<CockpitPart> {
+    let mut out = Vec::with_capacity(6);
+    for (slot, y, z, tint) in PRIMARY_DISPLAY_LAYOUT {
+        let frame_name = format!("cockpit/screen/{slot}/frame");
+        let quad_name = format!("cockpit/screen/{slot}/quad");
+        out.push(part(frame_name.clone(),
+            screen_frame_mesh(&frame_name, y, z, PRIMARY_DISPLAY_QUAD_M, PRIMARY_DISPLAY_QUAD_M),
+            materials::trim(), transform, None));
+        out.push(part(quad_name.clone(),
+            screen_quad_mesh(&quad_name, y, z, PRIMARY_DISPLAY_QUAD_M, PRIMARY_DISPLAY_QUAD_M),
+            materials::screen(slot, tint, 0.55), transform, Some(slot)).no_shadow());
+    }
+    out
 }
 
 /// Small procedural symbol strips for each display. They are geometry-only
@@ -345,7 +424,7 @@ fn overhead_controls_mesh() -> Mesh {
 /// place the interior in scene coordinates. Pure and deterministic.
 pub fn build_cockpit_parts(transform: Transform) -> Vec<CockpitPart> {
     let t = transform;
-    let mut parts = Vec::with_capacity(21);
+    let mut parts = Vec::with_capacity(25);
 
     parts.push(part("cockpit/panes/windshield", windshield_mesh(), materials::glass(), t, Some("windshield-tint")).no_shadow());
     parts.push(part("cockpit/panes/mullions", mullion_mesh(), materials::trim(), t, None));
@@ -358,12 +437,7 @@ pub fn build_cockpit_parts(transform: Transform) -> Vec<CockpitPart> {
     parts.push(part("cockpit/fcu/face", fcu_face_mesh(), materials::screen("fcu-face", [0.10, 0.22, 0.16], 0.35), t, Some("fcu")).no_shadow());
     parts.push(part("cockpit/fcu/knobs", fcu_knobs_mesh(), materials::metal(), t, None));
 
-    parts.push(part("cockpit/screen/pfd/frame", screen_frame_mesh("cockpit/screen/pfd/frame", -0.46, -0.66, 0.50, 0.40), materials::trim(), t, None));
-    parts.push(part("cockpit/screen/pfd/quad", screen_quad_mesh("cockpit/screen/pfd/quad", -0.46, -0.66, 0.50, 0.40), materials::screen("pfd", [0.04, 0.16, 0.15], 0.55), t, Some("pfd")).no_shadow());
-    parts.push(part("cockpit/screen/nd/frame", screen_frame_mesh("cockpit/screen/nd/frame", 0.46, -0.66, 0.50, 0.40), materials::trim(), t, None));
-    parts.push(part("cockpit/screen/nd/quad", screen_quad_mesh("cockpit/screen/nd/quad", 0.46, -0.66, 0.50, 0.40), materials::screen("nd", [0.08, 0.14, 0.18], 0.55), t, Some("nd")).no_shadow());
-    parts.push(part("cockpit/screen/ecam/frame", screen_frame_mesh("cockpit/screen/ecam/frame", 0.0, -0.92, 0.38, 0.40), materials::trim(), t, None));
-    parts.push(part("cockpit/screen/ecam/quad", screen_quad_mesh("cockpit/screen/ecam/quad", 0.0, -0.92, 0.38, 0.40), materials::screen("ecam", [0.12, 0.13, 0.08], 0.55), t, Some("ecam")).no_shadow());
+    parts.extend(primary_display_parts(t));
     parts.push(part("cockpit/screens/symbol-overlay", display_overlay_mesh(), materials::screen("display-symbols", [0.18, 0.85, 0.70], 0.8), t, Some("display-symbols")).no_shadow());
 
     parts.push(part("cockpit/pedestal", pedestal_mesh(), materials::panel(), t, None));
@@ -517,6 +591,100 @@ mod tests {
         // Atlas/screen UVs must stay inside the unit texture square.
         for p in c.parts() {
             assert!(p.mesh.vertices.iter().all(|v| v.uv.iter().all(|u| (0.0..=1.0).contains(u))), "{}", p.name);
+        }
+    }
+
+    #[test]
+    fn primary_display_slot_ids_are_stable_and_square_768px() {
+        assert_eq!(SLOT_PFD, "pfd");
+        assert_eq!(SLOT_ND, "nd");
+        assert_eq!(SLOT_ECAM, "ecam");
+        assert_eq!(PRIMARY_DISPLAY_TEXTURE_SIZE_PX, 768);
+        assert_eq!(PRIMARY_DISPLAY_SLOTS.len(), 3);
+        let canonical: BTreeSet<&str> = [SLOT_PFD, SLOT_ND, SLOT_ECAM].into_iter().collect();
+        let declared: BTreeSet<&str> = PRIMARY_DISPLAY_SLOTS.iter().map(|(id, _)| *id).collect();
+        assert_eq!(declared, canonical, "stable primary ids must not drift");
+        for (id, semantic) in PRIMARY_DISPLAY_SLOTS {
+            let stub = texture_stub(id).unwrap_or_else(|| panic!("no texture stub for {id}"));
+            assert_eq!(stub.slot, id);
+            assert_eq!(stub.semantic, semantic);
+            assert_eq!(stub.width_px, PRIMARY_DISPLAY_TEXTURE_SIZE_PX, "{id} width");
+            assert_eq!(stub.height_px, PRIMARY_DISPLAY_TEXTURE_SIZE_PX, "{id} height");
+            assert_eq!(stub.channels, 4);
+            assert!(stub.is_placeholder(), "{id} must stay an honest placeholder");
+        }
+        assert!(texture_stub("PFD").is_none(), "slot ids are case-sensitive");
+        assert!(texture_stub("pfd-extra").is_none(), "slot ids match exactly");
+    }
+
+    #[test]
+    fn each_display_quad_binds_to_its_own_stable_slot() {
+        let c = cockpit();
+        for (slot, _, _, _) in PRIMARY_DISPLAY_LAYOUT {
+            let name = format!("cockpit/screen/{slot}/quad");
+            let p = named(&c, &name);
+            assert_eq!(p.texture_slot, Some(slot), "{name} bound to a different slot");
+            assert_eq!(p.material.name, slot, "{name} material name must mirror the slot id");
+            assert_eq!(slot_for_quad_name(&name), Some(slot), "{name}: name->slot lookup");
+            let stub = texture_stub(slot).expect("canonical display slot");
+            assert_eq!((stub.width_px, stub.height_px), (768, 768), "{name} resolution");
+            // Square face: the square 768x768 raster is not stretched.
+            let (lo, hi) = p.mesh.bounds();
+            let width_m = hi[1] - lo[1];
+            let height_m = hi[2] - lo[2];
+            assert!((width_m - height_m).abs() < 1e-6, "{name}: {width_m} x {height_m} m");
+            assert_eq!(p.mesh.triangle_count(), 2, "{name}");
+            for axis in [0, 1] {
+                let u_lo = p.mesh.vertices.iter().map(|v| v.uv[axis]).fold(f32::INFINITY, f32::min);
+                let u_hi = p.mesh.vertices.iter().map(|v| v.uv[axis]).fold(f32::NEG_INFINITY, f32::max);
+                assert!((u_lo - 0.0).abs() < 1e-6 && (u_hi - 1.0).abs() < 1e-6,
+                    "{name}: UV axis {axis} must cover the full screen raster");
+            }
+        }
+    }
+
+    #[test]
+    fn slot_bindings_are_one_to_one_and_not_cross_wired() {
+        let c = cockpit();
+        let actual: BTreeSet<(String, &str)> = c.parts().iter()
+            .filter(|p| p.name.starts_with("cockpit/screen/") && p.name.ends_with("/quad"))
+            .filter_map(|p| p.texture_slot.map(|slot| (p.name.clone(), slot)))
+            .collect();
+        let expected: BTreeSet<(String, &str)> = PRIMARY_DISPLAY_SLOTS.iter()
+            .map(|(slot, _)| (format!("cockpit/screen/{slot}/quad"), *slot))
+            .collect();
+        assert_eq!(actual.len(), 3, "exactly three primary display quads");
+        assert_eq!(actual, expected, "a quad is missing or bound to the wrong slot id");
+        assert_eq!(slot_for_quad_name("cockpit/screen/pfd/frame"), None);
+        assert_eq!(slot_for_quad_name("cockpit/screen/PFD/quad"), None);
+        assert_eq!(slot_for_quad_name("cockpit/pedestal"), None);
+    }
+
+    #[test]
+    fn slot_identity_survives_state_changes_and_all_build_paths() {
+        let mut moved = AircraftState::default();
+        moved.physics.quat = yaw_quat(0.6);
+        moved.physics.position_ned = [10.0, -20.0, 300.0];
+        let scenes = [
+            cockpit(),
+            CockpitScene::new(&moved),
+            CockpitScene::with_position_offset(&moved, [4.0, 5.0, 6.0]),
+        ];
+        assert_ne!(scenes[0].transform(), scenes[1].transform(), "test state must move the cockpit");
+        for c in &scenes {
+            for (slot, _, _, _) in PRIMARY_DISPLAY_LAYOUT {
+                assert_eq!(named(c, &format!("cockpit/screen/{slot}/quad")).texture_slot, Some(slot));
+            }
+        }
+        // Part names (and therefore bound slot ids) survive the scene/upload path.
+        let standalone = Scene::from_cockpit(&moved);
+        let combined = crate::scene::SceneBuilder::new().set_cockpit(true).build(&moved).unwrap();
+        for (slot, _, _, _) in PRIMARY_DISPLAY_LAYOUT {
+            let quad = format!("cockpit/screen/{slot}/quad");
+            for scene in [&standalone, &combined] {
+                assert_eq!(scene.draw_commands().iter().filter(|cmd| cmd.name == quad).count(), 1,
+                    "{quad} must appear exactly once under its stable id");
+            }
         }
     }
 

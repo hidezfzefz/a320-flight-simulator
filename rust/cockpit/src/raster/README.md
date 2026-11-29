@@ -10,27 +10,39 @@ ASCII fallback and a future GPU backend consume) into an opaque, packed RGBA8
 `RgbaTexture`. It is dependency-free (`std` only), deterministic and
 `#![forbid(unsafe_code)]`; it never mutates `AircraftState` and performs no I/O.
 
-Three equivalent integration paths are exposed:
+## Stable API for A1 (frozen integration contract)
+
+These are the supported entry points. All three one-shot helpers take exactly
+one argument — a read-only `&AircraftState` — and return an opaque, square
+`DEFAULT_TEXTURE_SIZE` (1024x1024) `RgbaTexture`. They compute
+`instruments::compute_instruments(state)` internally and never mutate state:
 
 ```rust
-use cockpit::raster::{render_pfd_texture, Rasterizer, RgbaTexture};
-use sim_types::state::AircraftState;
+use cockpit::raster::{
+    render_ecam_texture, render_nd_texture, render_pfd_texture,
+    RgbaTexture, DEFAULT_TEXTURE_SIZE, GPU_ROW_ALIGNMENT,
+};
+use sim_types::AircraftState;
 
 fn screen_textures(state: &AircraftState) -> [RgbaTexture; 3] {
-    let r = Rasterizer::new(1024, 1024); // or 512x512 for a small panel
-    [r.render_pfd(state), r.render_nd(state), r.render_ecam(state)]
+    [render_pfd_texture(state), render_nd_texture(state), render_ecam_texture(state)]
 }
 
-// One-shot helpers compute compute_instruments(state) internally:
-let pfd = render_pfd_texture(state, 1024, 1024);
-let bytes: &[u8] = pfd.as_rgba(); // width * height * 4, top-to-bottom, RGBA
+let screens = screen_textures(&AircraftState::default());
+let pfd = &screens[0];
+assert_eq!(pfd.dimensions(), (DEFAULT_TEXTURE_SIZE, DEFAULT_TEXTURE_SIZE));
+let tight: &[u8] = pfd.as_rgba();       // width * height * 4, top-to-bottom, RGBA
+let gpu_bytes: Vec<u8> = pfd.padded_rgba(GPU_ROW_ALIGNMENT); // 256-byte row stride
 ```
 
-`render_screen_texture(state, Screen::Nd, w, h)` and
-`Rasterizer::render_data(&InstrumentData, Screen)` dispatch to the same three
-renderers. The stable handles `PfdView`, `NdView` and `EcamView` expose
-`new()` / `render(&InstrumentData) -> DisplayList` as required by
-`docs/architecture/PHASE4_INTERFACES.md`.
+Do not add size parameters to these three functions: the one-argument
+signature is the contract A1 integrates against. For a different size use
+`render_screen_texture(&state, Screen::Nd, w, h)`, and for custom palettes or
+reuse across frames use `Rasterizer::new(w, h)` / `Rasterizer::render`.
+`Rasterizer::render_data(&InstrumentData, Screen)` and the stable handles
+`PfdView`, `NdView` and `EcamView` (`new()` /
+`render(&InstrumentData) -> DisplayList`, required by
+`docs/architecture/PHASE4_INTERFACES.md`) dispatch to the same three renderers.
 
 ## GPU upload contract
 
@@ -38,9 +50,12 @@ renderers. The stable handles `PfdView`, `NdView` and `EcamView` expose
   first row at the top, alpha always 255. Compatible with
   `Rgba8Unorm` / `Rgba8UnormSrgb` textures.
 - `bytes_per_row()` is the tight stride. `wgpu::Queue::write_texture` requires
-  a 256-byte-aligned row stride for multi-row uploads, so call
-  `padded_rgba(256)` (or the exported `GPU_ROW_ALIGNMENT`) and pass that stride.
-- Dimensions are clamped to `1..=4096`; zero-sized requests become 1x1.
+  a 256-byte-aligned row stride for multi-row uploads: call
+  `padded_rgba(GPU_ROW_ALIGNMENT)` (the exported constant equals 256 **bytes**)
+  and pass the returned stride as `ImageDataLayout::bytes_per_row`.
+  `padded_rgba` returns a fresh `Vec<u8>`; `as_rgba()` remains borrowed/tight.
+- Dimensions are clamped to `1..=4096`; zero-sized requests become 1x1. The
+  one-shot helpers always use `DEFAULT_TEXTURE_SIZE` (1024) square.
 - Non-square textures stretch the square `[0,1]` view; the caller should pick
   the panel aspect ratio it wants (a square texture is undistorted).
 
@@ -71,8 +86,11 @@ no new state fields and no new approximation to the readings themselves.
 `cargo test -p cockpit raster` covers: RGBA layout and padded upload rows,
 palette and font completeness, every primitive (including arcs and text
 alignment), non-finite geometry safety, determinism and resize, dispatch /
-view-handle agreement, and — for each of PFD, ND and ECAM — an assertion that
-mutating aircraft state changes pixel bytes.
+view-handle agreement, the one-shot helpers' default size / opacity / GPU
+padding contract, and — for each of PFD, ND and ECAM — assertions that
+mutating aircraft state changes pixel bytes **both** through `Rasterizer` and
+through the one-shot `render_*_texture(&state)` entry points (including the
+padded upload bytes).
 
 No performance numbers are claimed. Integration into a visible cockpit screen
 requires the principal to wire these textures into the rendering backend;

@@ -31,6 +31,11 @@
 //! [`run_gui_with_parts`] with A2's CPU-side [`SceneParts`] (cockpit interior
 //! shell vs aircraft/scenery). The backend builds the GPU hook once its device
 //! exists, so callers never need a wgpu device of their own.
+//!
+//! With the `gpu` feature, the renderer uploads B1's `cockpit::raster` PFD/ND/
+//! ECAM textures from each cockpit [`FrameData::state`] and binds them to the
+//! matching A2 screen-quad slots. No separate call is needed: supplying a
+//! cockpit scene through [`SceneParts::with_cockpit`] is enough.
 
 use std::time::Duration;
 
@@ -275,6 +280,14 @@ impl WindowTestConfig {
         self
     }
 
+    /// Camera mode driven by the test's `CameraRig`. This, not the
+    /// [`FrameSource`]'s own mode, decides which A2 scene layer is drawn and
+    /// whether the cockpit screen textures are uploaded.
+    pub fn with_camera_mode(mut self, mode: CameraMode) -> Self {
+        self.camera_mode = mode;
+        self
+    }
+
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
         self
@@ -309,6 +322,10 @@ pub struct WindowTestReport {
     pub backend: String,
     /// Human-readable wgpu adapter description, for the acceptance artifact.
     pub adapter: String,
+    /// Individual B1 cockpit screen textures uploaded during the self-test
+    /// (three per cockpit frame). Zero when the source never uses cockpit
+    /// mode; this is evidence, not an extra pass condition.
+    pub cockpit_texture_uploads: u64,
 }
 
 impl WindowTestReport {
@@ -346,9 +363,11 @@ pub use crate::backend::SceneParts;
 
 /// Bounded window self-test that also installs A2's mode-aware scene layers.
 ///
-/// A cockpit source exercises the interior-shell path; external/chase sources
-/// exercise the aircraft + scenery path. The same bounds and honesty rules as
-/// [`run_window_test`] apply (no stub, no ASCII fallback, no false pass).
+/// The event loop's `CameraRig` follows `WindowTestConfig::camera_mode`, which
+/// selects the cockpit interior shell or the aircraft + scenery layer (and
+/// therefore whether cockpit screen textures are uploaded). The same bounds
+/// and honesty rules as [`run_window_test`] apply (no stub, no ASCII fallback,
+/// no false pass).
 pub fn run_window_test_with_parts(
     config: WindowTestConfig,
     source: Box<dyn FrameSource>,
@@ -559,6 +578,7 @@ mod tests {
         WindowTestConfig::default()
             .with_frames(3)
             .with_size(320, 240)
+            .with_camera_mode(CameraMode::Cockpit)
             .with_timeout(std::time::Duration::from_secs(30))
     }
 
@@ -571,6 +591,10 @@ mod tests {
         let report = run_window_test_with_parts(parts_window_config(), Box::new(source), Some(a2_scene_parts()))
             .expect("cockpit interior scene must present real frames");
         assert!(report.satisfied(), "{report:?}");
+        assert!(
+            report.cockpit_texture_uploads >= 3 * report.frames_presented,
+            "B1 screen textures were not uploaded for every cockpit frame: {report:?}"
+        );
     }
 
 }

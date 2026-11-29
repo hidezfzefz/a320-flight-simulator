@@ -38,9 +38,11 @@ Fallback reasons are copied verbatim from the instruments notes.
 `PfdView::new().render(&InstrumentData) -> DisplayList` is the stable handle
 required by `PHASE4_INTERFACES.md`; the free `render_pfd` / `render_pfd_data`
 functions remain unchanged. `cockpit::raster::Rasterizer::render_pfd` maps the
-same list to an RGBA8 texture, and `render_pfd_texture(state, w, h)` is the
-one-shot equivalent. The rasteriser is a schematic 2D renderer with a bundled
-5x7 font and a presentation colour palette; see `src/raster/README.md`.
+same list to an RGBA8 texture, and `render_pfd_texture(&state) -> RgbaTexture`
+is the stable one-shot equivalent (1024x1024, no size argument). Custom sizes
+go through `render_screen_texture(&state, Screen::Pfd, w, h)`. The rasteriser
+is a schematic 2D renderer with a bundled 5x7 font and a presentation colour
+palette; see `src/raster/README.md`.
 
 ## Tests
 

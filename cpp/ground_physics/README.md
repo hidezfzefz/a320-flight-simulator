@@ -106,6 +106,12 @@ the runway, and centreline deviation below 10 m. Anti-skid continues to be
 computed in Rust from the wheel speeds written here; only the commanded
 pedal arrives in `brake[2]`.
 
+The D1 CLI-scenario investigation (140 s KSFO approach with the production
+`ApproachController`) found no defect in this module: the low-thrust arrival is
+an initial-condition/engine-relight effect, and contact, braking and rollout
+here remain physical for both the aligned range and the rotated KSFO runway
+frame. No ground-model constants were changed.
+
 ## Tests
 
 Verification is through the workspace build (`cargo build --workspace`,

@@ -192,6 +192,43 @@ fn main() {
             println!("Physics timestep: {:.6} s", DT);
             println!("Scenarios: parked, start, takeoff, cruise");
         }
+        "setup" => {
+            // Headless application of the real UI flow: menu -> A320 ->
+            // airport/runway/weather/time/start mode -> validated FlightSetup
+            // -> integrated Simulator. The GUI consumes the same AppFlow.
+            let mut flow = ui::AppFlow::new();
+            let steps: Result<(), sim_types::SimError> = (|| {
+                flow.navigate(ui::Screen::AircraftSelection)?;
+                flow.select_a320()?;
+                flow.navigate(ui::Screen::FlightSetup)?;
+                flow.select_airport("KSFO")?;
+                flow.select_runway("10L")?;
+                flow.configure_weather(ui::WeatherPreset::Clear)?;
+                flow.configure_time(ui::TimeOfDay::Day)?;
+                flow.configure_start_mode(ui::StartMode::Powered)?;
+                flow.configure_speed(1.0)?;
+                flow.enter_cockpit()
+            })();
+            if let Err(e) = steps {
+                eprintln!("flow failed: {e}");
+                std::process::exit(1);
+            }
+            let setup = match flow.validated_setup() {
+                Ok(s) => s,
+                Err(e) => { eprintln!("setup invalid: {e}"); std::process::exit(1); }
+            };
+            let mut sim = match simulation::Simulator::new() {
+                Ok(s) => s,
+                Err(e) => { eprintln!("init failed: {e}"); std::process::exit(1); }
+            };
+            if let Err(e) = sim.configure(setup.clone()) {
+                eprintln!("configure failed: {e}"); std::process::exit(1);
+            }
+            println!("# flow screen={:?} airport={} runway={} start={:?}",
+                flow.screen(), setup.airport_icao, setup.runway_id, setup.start_mode);
+            println!("# simulator configured: steps={} heading={:.1}",
+                sim.step_count(), sim.heading_deg());
+        }
         "gui" => {
             let mut setup = ui::FlightSetup::new();
             let _ = setup.set_airport_icao("KSFO");

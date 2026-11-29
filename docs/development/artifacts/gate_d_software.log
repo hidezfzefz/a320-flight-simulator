@@ -50,23 +50,71 @@ warning: multiple associated items are never used
 117 |     pub fn observe(&mut self, state: &AircraftState, dt: f64) {
     |            ^^^^^^^
 
-warning: function `roll_stick` is never used
-   --> rust/app/src/approach.rs:125:4
+warning: constant `FBW_PITCH_RATE_MAX_RAD_S` is never used
+   --> rust/app/src/approach.rs:128:7
     |
-125 | fn roll_stick(cmd: &LandingCommand) -> f64 {
-    |    ^^^^^^^^^^
+128 | const FBW_PITCH_RATE_MAX_RAD_S: f64 = 15.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^
 
-warning: constant `AIR_AILERON_ADAPTER_LIMIT_RAD` is never used
+warning: constant `FBW_ROLL_RATE_MAX_RAD_S` is never used
+   --> rust/app/src/approach.rs:129:7
+    |
+129 | const FBW_ROLL_RATE_MAX_RAD_S: f64 = 30.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_YAW_RATE_MAX_RAD_S` is never used
    --> rust/app/src/approach.rs:130:7
     |
-130 | const AIR_AILERON_ADAPTER_LIMIT_RAD: f64 = 0.30;
-    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+130 | const FBW_YAW_RATE_MAX_RAD_S: f64 = 12.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_PITCH_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:131:7
+    |
+131 | const FBW_PITCH_RATE_GAIN: f64 = 0.60;
+    |       ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_ROLL_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:132:7
+    |
+132 | const FBW_ROLL_RATE_GAIN: f64 = 0.50;
+    |       ^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_YAW_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:133:7
+    |
+133 | const FBW_YAW_RATE_GAIN: f64 = 0.50;
+    |       ^^^^^^^^^^^^^^^^^
+
+warning: constant `GUIDANCE_PITCH_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:135:7
+    |
+135 | const GUIDANCE_PITCH_RATE_GAIN: f64 = 1.2;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `GUIDANCE_YAW_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:137:7
+    |
+137 | const GUIDANCE_YAW_RATE_GAIN: f64 = 1.2;
+    |       ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `roll_stick` is never used
+   --> rust/app/src/approach.rs:144:4
+    |
+144 | fn roll_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    |    ^^^^^^^^^^
 
 warning: function `pitch_stick` is never used
-   --> rust/app/src/approach.rs:134:4
+   --> rust/app/src/approach.rs:154:4
     |
-134 | fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+154 | fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
     |    ^^^^^^^^^^^
+
+warning: function `rudder_pedal` is never used
+   --> rust/app/src/approach.rs:164:4
+    |
+164 | fn rudder_pedal(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    |    ^^^^^^^^^^^^
 
 warning: associated constant `ALL` is never used
   --> rust/app/src/manual_flight.rs:46:15
@@ -143,9 +191,9 @@ help: if you wish to disregard this recommendation, use `let _ = ...` to ignore 
 111 |     let _ = setup.set_weather(WeatherPreset::Clear);
     |     +++++++
 
-warning: `a320-sim` (bin "a320-sim") generated 11 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 1 suggestion)
+warning: `a320-sim` (bin "a320-sim") generated 19 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 1 suggestion)
 warning: `a320-sim` (test "gates_d_renderer") generated 3 warnings (run `cargo fix --test "gates_d_renderer" -p a320-sim` to apply 1 suggestion)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
      Running tests/gates_d_renderer.rs (target/debug/build/a320-sim/d41d965eca9ad7f7/out/gates_d_renderer-d41d965eca9ad7f7)
 
 running 3 tests
@@ -154,5 +202,5 @@ test gate_d_window_entry_point_requires_gpu_feature ... ok
 test gate_d_display_capability_report ... ok
 test gate_d_software_renderer_produces_a_real_state_derived_scene ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 

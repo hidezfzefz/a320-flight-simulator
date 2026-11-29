@@ -12,8 +12,9 @@
 
 #![forbid(unsafe_code)]
 
-// Diagnostic-only audit of the APPR/LOC/G-S FMA path and its FBW hand-off.
-// Its `#[cfg(test)]` checks are discovered through the bridge in
+// Diagnostic-only audit of the APPR/LOC/G-S FMA path, its FBW hand-off and
+// the FCU mode-latch contract (held HDG/ALT latches must not override captured
+// LOC/G-S). Its `#[cfg(test)]` checks are discovered through the bridge in
 // `rust/fbw/tests/diagnostics_tests.rs`.
 mod approach_audit;
 

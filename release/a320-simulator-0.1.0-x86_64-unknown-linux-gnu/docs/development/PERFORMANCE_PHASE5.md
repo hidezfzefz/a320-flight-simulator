@@ -1,43 +1,36 @@
-# Phase 5 — complete integrated simulator **with the `gpu` feature**: performance & resource profile (MEASURED)
+# Phase 5 / Wave 3 — final performance report: complete integrated simulator **with the `gpu` feature** (MEASURED)
 
-Owner: **TEAM E / ROLE 2 (E2)**. Snapshot taken **2026-11-28**. Every number below
-was produced by actually running the command shown; nothing is estimated,
-projected or copied from a data sheet.
+Owner: **TEAM E / ROLE 2 (E2)**. Final wave-3 snapshot taken **2026-11-29, 20:31:53–20:32:28 UTC**. Every number below was produced by actually running the command shown; nothing is estimated, projected or copied from a data sheet. All five runs passed **3 passed, 0 failed**.
+
+Code identity of the measured tree: HEAD `4c53a92` plus the wave-3 working-tree changes, diff SHA-256 `d0b13c12b25d240dc8ac916b303bd7dafe71c4bfd0de632f484331ef5318ad14` (stable for ~2 minutes before the run, so the source stopped changing underneath the benchmark). Only the two files owned by this role were changed by this role.
 
 Two result sets live in this file and **must not be mixed**:
 
-- **§2–§6: Phase 5, GPU-feature profile.** Real wgpu/winit window, real GPU
-  submission, displayed frames. All lines are prefixed `[gpu-perf]`.
-- **§7: earlier Phase 4, headless profile.** CPU iterations with an ASCII HUD
-  and no GPU work, prefixed `[perf]`. Kept separately, with its original
-  values, for comparison. Its "FPS" is CPU throughput, **not** displayed FPS.
+- **§2–§6: Wave 3 final, GPU-feature profile.** Real wgpu/winit window, real GPU submission, displayed frames. All lines are prefixed `[gpu-perf]`.
+- **§7: Headless profile.** CPU iterations with an ASCII HUD and no GPU work, prefixed `[perf]`. Its "FPS" is CPU throughput, **not** displayed FPS.
 
-Host identity (CPU model, kernel, RAM) is printed by the benchmark itself and
-was already recorded in `PERFORMANCE_PHASE4.md §1`; it is not repeated here.
+Host identity (CPU model, kernel, RAM) is printed by the benchmark itself and was already recorded in `PERFORMANCE_PHASE4.md §1`; it is not repeated here.
 
 ## 1. What was measured, and how
 
 Benchmark source: `rust/app/tests/performance.rs`, test
 `integrated_gpu_simulation_full_profile` (`#[cfg(feature = "gpu")]`). The two
-Phase 4 tests in the same file are unchanged except for a clarifying header;
-they remain the headless guard rail and headless full profile.
+Phase 4 tests in the same file are unchanged; they remain the headless guard
+rail and headless full profile.
 
 Commands (from the repository root). `--test-threads=1` keeps the window test
 from running concurrently with the headless tests:
 
 ```bash
-cargo test --features gpu -p a320-sim --test performance -- --nocapture --test-threads=1
 cargo test --release --features gpu -p a320-sim --test performance -- --nocapture --test-threads=1
-# headless comparison (Phase 4 numbers):
+cargo test --features gpu -p a320-sim --test performance -- --nocapture --test-threads=1
 cargo test --release -p a320-sim --test performance -- --nocapture --test-threads=1
 ```
 
-Measurement was taken from a clean detached worktree at the committed Phase 4
-HEAD (`cef03b5`), because the live working tree contained unrelated,
-in-progress edits in other crates that did not compile. Only the two files
-owned by this role were added to that worktree; no other agent's file was
-changed. The benchmark includes `rust/app/src/simulation.rs` via `#[path]` —
-the same orchestrator source used by `a320-sim` — so no frozen file was touched.
+Five runs were taken: three identical Release+GPU runs (R0 headline, R1/R2
+repeatability), one Debug+GPU run (D0), and one dedicated headless Release run.
+The benchmark includes `rust/app/src/simulation.rs` via `#[path]` — the same
+orchestrator source used by `a320-sim` — so no frozen file was touched.
 
 ### Workload — the shipped GUI integration, not a text fallback
 
@@ -55,15 +48,18 @@ the same orchestrator source used by `a320-sim` — so no frozen file was touche
    borrows the snapshot and never mutates simulation state.
 
 KSFO / `StartMode::InFlight` / zero wind, with 600 warm-up steps, the same
-starting point as the Phase 4 profile. A bounded window is used because the
+starting point as the headless profile. A bounded window is used because the
 interactive `run_gui` loop never terminates; `run_window_test_with_source`
 returns a report **only** when real frames were submitted, and it fails loudly
 (no ASCII fallback, no `NotImplemented` GpuRenderer stub) if no display or GPU
 adapter is available. winit 0.30 permits only one event loop per process and
 the bounded API caps frames at 120, so each run is one window with **120 real
-presented frames** at a 60 fps target (≈2 displayed seconds). The compositor
-resized the requested 320×240 window to roughly 897–900×1036; the report shows
-the actual size.
+presented frames**. The compositor resized the requested 320×240 window to
+**948×1036**; that is the actual size reported. The configured target is
+60 fps, but the bounded driver re-requests redraws each cycle and **did not
+pace to 60 fps on this host**: measured wall presentation throughput was
+168–280 fps. All frame-time numbers below are the measured intervals, not the
+nominal target.
 
 ### Metric definitions
 
@@ -72,99 +68,94 @@ the actual size.
 | **Average frame time** | Mean wall interval between successive `next_frame()` calls = displayed frame interval, including GPU presentation and pacing |
 | **1% low frame time** | 99th percentile (nearest rank) of those intervals. n = 119 samples ⇒ the **2nd-slowest** frame: real, but statistically noisy |
 | **FPS avg / 1% low** | `1 / mean` and `1 / p99` frame time |
-| **Physics step time** | Mean of 10 000 raw `a320_ffi::FlightModel::step` calls (warm engines, full throttle), after 1 000 warm-ups — identical method to Phase 4 |
+| **Physics step time** | Mean of 10 000 raw `a320_ffi::FlightModel::step` calls (warm engines, full throttle), after 1 000 warm-ups — identical method to the headless profile |
 | **Integrated update time** | Mean `InputHub` poll + **all** `Simulator::step()` calls in one displayed frame; a per-sim-step figure is derived from the measured steps/frame |
 | **CPU usage** | `(utime+stime)` delta from `/proc/self/stat` ÷ wall time ÷ `CLK_TCK` (100 Hz), as % of one core and of the machine |
 | **Memory** | `VmRSS` start→end and `VmHWM` peak from `/proc/self/status` |
 | **GPU usage** | **Honest:** real backend, real adapter, real frames presented and measured wall presentation throughput. Utilization **percent unavailable** — see §5. Not 0 %, not invented |
 
-## 2. Results — Release profile (headline, stable worktree, first run)
+## 2. Wave 3 final — Release profile (headline, R0)
 
-`cargo test --release --features gpu -p a320-sim --test performance -- --exact integrated_gpu_simulation_full_profile --nocapture`.
-Raw report lines are quoted verbatim.
+`cargo test --release --features gpu -p a320-sim --test performance -- --exact integrated_gpu_simulation_full_profile --nocapture`. Raw report lines are quoted verbatim.
 
 | Metric | Measured value | Report line |
 |---|---|---|
-| Average frame time | **11 449.046 µs** (11.45 ms) | `frame.avg_us = 11449.046` |
-| 1% low frame time | **181 539.736 µs** (181.54 ms) | `frame.p99_us = 181539.736` |
-| Average displayed FPS | **87.3** | `fps.avg = 87.3` |
-| 1% low displayed FPS | **5.5** | `fps.1pct_low = 5.5` |
-| CPU work per displayed frame | 394.389 µs (p99 6 352.335 µs) | `work.avg_us` / `work.p99_us` |
-| Physics update time (raw C++ step) | **3.230 µs** | `physics.avg_us = 3.230` |
-| Integrated sim step (all steps/frame) | 233.712 µs | `sim_step.avg_us = 233.712` |
-| Integrated sim step per sim step | **149.178 µs** (1.57 steps/frame) | `sim_step.per_step_us` |
-| InputHub poll | 90.562 µs | `input.avg_us = 90.562` |
-| **Integrated simulation update time** | **324.274 µs** (input + all steps, per displayed frame) | `integrated.avg_us = 324.274` |
-| ASCII PFD text | 70.116 µs | `hud.avg_us = 70.116` |
-| CPU usage (one core) | **12.1 %** | `cpu.pct_one_core = 12.1%` |
-| CPU usage (whole machine) | **1.5 %** | `cpu.pct_machine = 1.5%` |
-| Memory (resident) | 6.1 → 41.9 MiB | `mem.rss_mib` |
-| Memory (peak resident) | **61.5 MiB** | `mem.peak_rss_mib = 61.5` |
+| Average frame time | **3 704.873 µs** (3.70 ms) | `frame.avg_us = 3704.873` |
+| 1% low frame time | **48 112.807 µs** (48.11 ms) | `frame.p99_us = 48112.807` |
+| Average displayed FPS | **269.9** | `fps.avg = 269.9` |
+| 1% low displayed FPS | **20.8** | `fps.1pct_low = 20.8` |
+| CPU work per displayed frame | 98.066 µs (p99 206.703 µs) | `work.avg_us` / `work.p99_us` |
+| Physics update time (raw C++ step) | **2.185 µs** | `physics.avg_us = 2.185` |
+| Integrated sim step (all steps/frame) | 12.055 µs (0.53 steps/frame) | `sim_step.avg_us` |
+| Integrated sim step per sim step | 12.055 µs | `sim_step.per_step_us` |
+| InputHub poll | 58.160 µs | `input.avg_us = 58.160` |
+| **Integrated simulation update time** | **70.215 µs** (input + all steps, per displayed frame) | `integrated.avg_us = 70.215` |
+| ASCII PFD text | 27.851 µs | `hud.avg_us = 27.851` |
+| CPU usage (one core) | **57.5 %** | `cpu.pct_one_core = 57.5%` |
+| CPU usage (whole machine) | **7.2 %** | `cpu.pct_machine = 7.2%` |
+| Memory (resident) | 6.2 → 42.0 MiB | `mem.rss_mib` |
+| Memory (peak resident) | **63.5 MiB** | `mem.peak_rss_mib = 63.5` |
 | GPU backend / adapter | `gpu-wgpu-30` / real integrated Vulkan adapter | `gpu.backend`, `gpu.adapter` |
 | GPU frames presented | **120 / 120** | `gpu.frames_presented = 120` |
-| GPU wall presentation throughput | **26.9 fps** (includes window/GPU setup) | `gpu.present_fps_wall = 26.9` |
+| GPU wall presentation throughput | **168.3 fps** (presented frames / 0.713 s wall incl. window setup) | `gpu.present_fps_wall = 168.3` |
 | GPU utilization % | **unavailable** (not fabricated) | `gpu.usage = unavailable: ...` |
-| Integrated steps executed | 188 (plus 600 warm-up) | `steps.executed` |
+| Integrated steps executed | 63 (plus 600 warm-up) | `steps.executed` |
 
-The process is not CPU-bound during presentation: the winit loop sleeps
-between redraws, hence ~12 % of one core even though the simulator itself is
+The process is not CPU-bound during presentation: the winit loop waits between
+redraws, hence ~57 % of one core even though the simulator itself is
 single-threaded. Peak RSS (~60 MiB) is an order of magnitude above the headless
-profile (~5 MiB) because the real wgpu device, surface, swap chain and pipelines
-are allocated.
+profile (~5 MiB) because the real wgpu device, surface, swap chain and
+pipelines are allocated.
 
 ## 3. Repeatability and variance (honesty about noise)
 
-Five Release runs and three Debug runs on the same shared host (R4 was an
-additional verification run after the host became quieter):
+Three identical Release runs and one Debug run on the same shared host, back
+to back:
 
 | Run | frame avg (ms) | frame p99 (ms) | fps avg | 1% low fps | physics (µs) | integrated (µs) | CPU % one core | peak RSS (MiB) | present fps (wall) |
 |---|---|---|---|---|---|---|---|---|---|
-| R0 (headline) | 11.45 | 181.54 | 87.3 | 5.5 | 3.230 | 324 | 12.1 | 61.5 | 26.9 |
-| R1 | 20.71 | 330.86 | 48.3 | 3.0 | 7.923 | 196 | 10.3 | 56.3 | 29.5 |
-| R2 | 33.11 | 198.67 | 30.2 | 5.0 | 15.385 | 1 618 | 7.7 | 56.2 | 25.7 |
-| R3 | 15.51 | 214.20 | 64.5 | 4.7 | 3.512 | 204 | 10.9 | 59.8 | 30.5 |
-| R4 | 12.37 | 114.83 | 80.8 | 8.7 | 2.659 | 200 | 14.9 | 59.3 | 42.6 |
-| D0 | 13.05 | 152.52 | 76.7 | 6.6 | 5.706 | 770 | 32.1 | 68.7 | 46.3 |
-| D1 | 13.51 | 146.38 | 74.0 | 6.8 | 6.775 | 804 | 30.1 | 67.8 | 50.1 |
-| D2 | 11.93 | 83.75 | 83.8 | 11.9 | 8.491 | 849 | 32.8 | 67.8 | 55.5 |
+| R0 (headline) | 3.70 | 48.11 | 269.9 | 20.8 | 2.185 | 70 | 57.5 | 63.5 | 168.3 |
+| R1 | 2.59 | 32.01 | 385.8 | 31.2 | 2.365 | 67 | 65.3 | 59.8 | 280.0 |
+| R2 | 2.63 | 30.86 | 380.0 | 32.4 | 1.547 | 65 | 73.4 | 60.1 | 259.1 |
+| D0 (debug) | 6.05 | 34.11 | 165.3 | 29.3 | 1.895 | 308 | 70.5 | 67.6 | 124.4 |
 
 Interpretation: the *displayed* frame time is dominated by compositor/window
 scheduling and by concurrent activity on this shared development host, not by
-simulation work. One more Release run (host briefly idle) reached a 6.44 ms
-mean displayed frame time; only its frame lines were retained, so it is noted
-here rather than tabulated. Across the tabulated runs, average frame time ranged
-11–33 ms and the 1% low 84–331 ms;
-the physics step (~3–15 µs) and integrated update (~0.2–1.6 ms) stayed far below
-a 16.7 ms display budget. The 1% low uses only 119 intervals (2nd-slowest
-frame) and must be read as a host-noise indicator, not a guaranteed worst case.
-This is the honest reason the headline FPS figures are not a stable "simulator
-frame rate".
+simulation work. Average frame time ranged 2.59–3.70 ms in Release; the 1%
+low ranged 30.86–48.11 ms — roughly an order of magnitude above the mean,
+because with only 119 intervals the p99 is the 2nd-slowest frame and catches a
+single scheduling spike. The physics step (~1.5–2.4 µs) and integrated update
+(~65–70 µs per displayed frame) stayed far below both the 8 333 µs 120 Hz
+budget and the 16 667 µs 60 Hz display budget. This is the honest reason the
+headline FPS figures are not a stable "simulator frame rate"; they must be read
+as measured throughput on this host, not an intrinsic capability.
 
 ## 4. Debug profile (for comparison)
 
-First Debug run (D0), same clean worktree and workload:
+D0, same workload:
 
-| Metric | Debug | Release |
+| Metric | Debug (D0) | Release (R0) |
 |---|---|---|
-| Average frame time | 13 045.586 µs | 11 449.046 µs |
-| 1% low frame time | 152 515.049 µs | 181 539.736 µs |
-| Average displayed FPS | 76.7 | 87.3 |
-| 1% low displayed FPS | 6.6 | 5.5 |
-| Physics update time | 5.706 µs | 3.230 µs |
-| Integrated update time | 769.561 µs | 324.274 µs |
-| CPU (one core / machine) | 32.1 % / 4.0 % | 12.1 % / 1.5 % |
-| Peak RSS | 68.7 MiB | 61.5 MiB |
+| Average frame time | 6 048.430 µs | 3 704.873 µs |
+| 1% low frame time | 34 110.710 µs | 48 112.807 µs |
+| Average displayed FPS | 165.3 | 269.9 |
+| 1% low displayed FPS | 29.3 | 20.8 |
+| Physics update time | 1.895 µs | 2.185 µs |
+| Integrated update time | 307.592 µs | 70.215 µs |
+| CPU (one core / machine) | 70.5 % / 8.8 % | 57.5 % / 7.2 % |
+| Peak RSS | 67.6 MiB | 63.5 MiB |
 
-The C++ physics is Release in both cases (build-script contract). Displayed
-frame times are too noisy for a clean debug-vs-release conclusion; the CPU-work
-lines are the meaningful comparison (unoptimised Rust input/HUD orchestration
-is ~2× slower in Debug).
+The C++ physics is Release in both cases (build-script contract), so its numbers
+are comparable. Displayed frame times are too noisy for a clean debug-vs-release
+conclusion; the CPU-work lines are the meaningful comparison (unoptimised Rust
+input/HUD orchestration is ~4× slower in Debug: 350.967 µs vs 98.066 µs per
+displayed frame).
 
 ## 5. GPU usage — honest accounting
 
 **Real, measured GPU work:** `gpu-wgpu-30` backend presented 120/120 frames in a
-real window on a real integrated Vulkan adapter; wall throughput 26.9 fps
-(headline run, including window setup). That is direct evidence of GPU
+real window on a real integrated Vulkan adapter; wall throughput 168.3 fps in
+the headline run (including window setup). That is direct evidence of GPU
 submission from the same bounded entry point used by Gate D
 (`docs/development/artifacts/gate_d_gpu_window.txt`).
 
@@ -189,15 +180,15 @@ counter or timestamp query with the necessary permission, and record it here.
 
 Do prove:
 
-- The **complete integrated simulator runs with the real GPU backend**: 600
-  warm-up steps + 188 measured steps in the headline run, 120 real frames
-  presented, finite final physics state (`common::assert_finite` passes), and
-  no renderer mutation of simulation state.
-- The physics core costs ~3–15 µs/step, far below both the 8 333 µs 120 Hz
+- The **complete integrated simulator runs with the real GPU backend** in the
+  wave-3 tree: 600 warm-up steps + 63 measured steps in the headline run, 120
+  real frames presented, finite final physics state (`common::assert_finite`
+  passes), and no renderer mutation of simulation state.
+- The physics core costs ~1.5–2.4 µs/step, far below both the 8 333 µs 120 Hz
   budget and the 16 667 µs 60 Hz display budget.
 - Integrated simulation update (real input poll + all subsystem steps) is
-  ~0.2–1.6 ms per displayed frame in Release, i.e. not the frame-time limiter.
-- Memory and CPU cost of the real GPU path is measurable (~60 MiB peak, ~12 %
+  ~65–70 µs per displayed frame in Release, i.e. not the frame-time limiter.
+- Memory and CPU cost of the real GPU path is measurable (~60 MiB peak, ~57 %
   of one core in the headline run).
 
 Do **not** prove:
@@ -208,43 +199,61 @@ Do **not** prove:
   counter (§5).
 - Handling qualities, model fidelity or certification (see `docs/LIMITATIONS.md`
   and `docs/data-sources/PERFORMANCE.md`).
-- Long-duration stability or AP correctness: this is ~2 displayed seconds;
-  the in-flight preset's experimental AP is not validated
+- Long-duration stability or AP correctness: this is ~0.7 wall seconds for 120
+  presented frames; the in-flight preset's experimental AP is not validated
   (`docs/development/EXPERIMENTAL_AP.md`).
 
-## 7. Earlier **HEADLESS** numbers — Phase 4, kept separately (NOT Phase 5 results)
+## 7. Earlier **HEADLESS** numbers — kept separately (NOT GPU results)
 
-The following are the original Phase 4 **headless CPU-iteration** results,
-reproduced unchanged from `PERFORMANCE_PHASE4.md` for continuity. They were
-measured with **no window, no vsync and no GPU work** — a "frame" was one CPU
-loop (demonstrator controller + one `Simulator::step()` + one ASCII HUD). The
-`[perf]` prefix distinguishes them from every `[gpu-perf]` number above. Their
-"FPS" is CPU throughput and must never be compared directly with the displayed
-FPS in §2–§4.
+The following are **headless CPU-iteration** results, taken in the same wave-3
+session with the dedicated command
+`cargo test --release -p a320-sim --test performance -- --nocapture --test-threads=1`.
+They were measured with **no window, no vsync and no GPU work** — a "frame" was
+one CPU loop (demonstrator controller + one `Simulator::step()` + one ASCII
+HUD). The `[perf]` prefix distinguishes them from every `[gpu-perf]` number
+above. Their "FPS" is CPU throughput and must never be compared directly with
+the displayed FPS in §2–§4.
 
-| Phase 4 headless metric (Release) | Value |
-|---|---|
-| Average frame time | 44.362 µs |
-| 1% low frame time | 151.964 µs |
-| Average "FPS" (CPU throughput) | 22 541.8 |
-| 1% low "FPS" | 6 580.5 |
-| Physics update time | 2.331 µs |
-| Integrated sim step | 12.206 µs |
-| Integrated simulation update (controller + step) | 12.742 µs |
-| CPU (one core / machine) | 83.5 % / 10.4 % |
-| Peak RSS | 5.2 MiB |
-| GPU usage | unavailable — no GPU backend was linked |
+| Headless metric (Release, wave 3) | Value | Report line |
+|---|---|---|
+| Average frame time | 41.908 µs | `frame.avg_us = 41.908` |
+| 1% low frame time | 92.662 µs | `frame.p99_us = 92.662` |
+| Average "FPS" (CPU throughput) | 23 861.9 | `fps.avg = 23861.9` |
+| 1% low "FPS" | 10 791.9 | `fps.1pct_low = 10791.9` |
+| Physics update time | 2.735 µs | `physics.avg_us = 2.735` |
+| Integrated sim step | 12.028 µs | `sim_step.avg_us = 12.028` |
+| Integrated simulation update (controller + step) | 12.415 µs | `integrated.avg_us = 12.415` |
+| ASCII HUD render | 29.493 µs | `hud.avg_us = 29.493` |
+| CPU (one core / machine) | 98.8 % / 12.3 % | `cpu.pct_one_core`, `cpu.pct_machine` |
+| Memory RSS / peak | 5.0 → 5.1 MiB / **5.1 MiB** | `mem.rss_mib`, `mem.peak_rss_mib` |
+| GPU usage | unavailable — no GPU backend was linked | `gpu.usage` |
+| Steps executed | 3 000 (600 warm-up + 2 400 measured) | `steps_executed` |
 
-Debug headless comparison: average frame time 182.039 µs, 1% low 279.107 µs,
-5 493.3 / 3 582.9 "FPS", integrated update 41.374 µs, peak RSS 5.5 MiB.
+Debug headless (inside the `--features gpu` Debug run, same CPU-iteration
+method): average frame time 166.627 µs, 1% low 350.904 µs, 6 001.4 / 2 849.8
+"FPS", integrated update 36.576 µs, peak RSS 67.6 MiB. The `[perf]` lines
+printed inside a GPU-feature run share the process with the window test, so
+their RSS reflects the wgpu allocations; use the dedicated headless run above
+for the clean ~5 MiB headless footprint.
 
-## 8. Sources / reproduction
+## 8. Previous snapshot (2026-11-28), superseded — for continuity only
+
+The earlier Phase 5 snapshot was measured at the committed Phase 4 HEAD
+(`cef03b5`) because the live tree then contained unrelated, non-compiling
+edits. Its Release headline was: 11 449.046 µs average frame time,
+181 539.736 µs 1% low, 87.3 / 5.5 FPS, 3.230 µs physics, 324.274 µs integrated
+update, 12.1 % / 1.5 % CPU, 61.5 MiB peak RSS, 26.9 fps wall presentation.
+Those numbers are **not** wave-3 results and are superseded by §2–§4; they are
+retained only so a reader comparing documents can see what changed.
+
+## 9. Sources / reproduction
 
 - Benchmark: `rust/app/tests/performance.rs` (all three tests; only the new
-  Phase 5 test is `#[cfg(feature = "gpu")]`).
+  Phase 5 test is `#[cfg(feature = "gpu")]`). This role changed only this file
+  and this document.
 - Results document: `docs/development/PERFORMANCE_PHASE5.md` (this file).
-- Commands: see §1. Both configurations pass with `--test-threads=1`:
-  headless **3 passed, 0 failed**; `--features gpu` **3 passed, 0 failed**.
+- Commands: see §1. All configurations pass with `--test-threads=1`: GPU
+  **3 passed, 0 failed** (each of R0/R1/R2/D0); headless **3 passed, 0 failed**.
 - Workload bridge mirrors `rust/app/src/gui.rs::LiveFrameSource`; the bounded
   window entry point is `rendering::app::run_window_test_with_source`.
-- Headless numbers: `docs/development/PERFORMANCE_PHASE4.md` (§3 and §5).
+- Headless methodology baseline: `docs/development/PERFORMANCE_PHASE4.md`.

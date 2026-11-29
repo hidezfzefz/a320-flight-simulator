@@ -9,9 +9,9 @@ use input_audio::keyboard::{KeyboardEvent, VirtualKey};
 use input_audio::mouse::MouseEvent;
 use input_audio::{
     calibrate_axis, calibrate_throttle, deadzone, exponential, Action, AudioEventQueue, AudioMixer,
-    AudioSystem, Binding, ControlState, InputMapper, InputSource, NullAudio, SoundEvent,
+    AudioSystem, Binding, ControlState, InputAudio, InputMapper, InputSource, NullAudio, SoundEvent,
 };
-use sim_types::{AircraftState, Environment};
+use sim_types::{AircraftState, Environment, Subsystem};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -246,6 +246,73 @@ fn audio_system_generates_and_stops_continuous_events() {
     let stopped = stops.borrow().clone();
     assert!(stopped.contains(&SoundEvent::Stall));
     assert!(stopped.contains(&SoundEvent::EngineRunning));
+}
+
+/// The C1 facade must be callable in the default (audio-free) build and must
+/// not produce sound events or touch state when NullAudio is the backend.
+#[test]
+fn facade_update_audio_from_state_is_a_no_op_with_null_audio() {
+    let mut unit = InputAudio::new();
+    let mut state = AircraftState::default();
+    state.engines[0].running = true;
+    state.engines[0].n1 = 0.91;
+    state.engines[1].n1 = 0.5;
+    state.weather.wind_speed_kt = 70.0;
+    state.physics.on_ground = 0;
+    let before = state.clone();
+
+    unit.update_audio_from_state(&state);
+    unit.update_audio_from_state(&state);
+
+    assert!(unit.audio().queue().is_empty());
+    assert_eq!(state, before);
+    // The normal event path still works after a state refresh.
+    assert!(unit.update(&mut state, &env()).is_ok());
+    assert!(unit.audio().queue().is_empty());
+}
+
+/// Verifies the facade actually delegates to its mixer rather than hard-coding
+/// a no-op. Hardware-free: a custom recorder counts the calls in every build.
+#[test]
+fn facade_update_audio_from_state_delegates_to_the_active_mixer() {
+    struct CountingMixer(Rc<RefCell<(usize, Vec<AircraftState>)>>);
+
+    impl AudioMixer for CountingMixer {
+        fn play(&mut self, _: SoundEvent) {}
+        fn update_from_state(&self, state: &AircraftState) {
+            let mut guard = self.0.borrow_mut();
+            guard.0 += 1;
+            guard.1.push(*state);
+        }
+    }
+
+    let calls = Rc::new(RefCell::new((0usize, Vec::new())));
+    let mixer = CountingMixer(Rc::clone(&calls));
+    let unit = InputAudio::with_mixer(Box::new(mixer));
+
+    let mut state = AircraftState::default();
+    state.engines[0].n1 = 0.77;
+    unit.update_audio_from_state(&state);
+    unit.update_audio_from_state(&state);
+
+    let (count, seen) = calls.borrow().clone();
+    assert_eq!(count, 2);
+    assert_eq!(seen, vec![state, state]);
+
+    // Wrapping a pre-built AudioSystem keeps the same delegation path.
+    let wrapped_calls = Rc::new(RefCell::new(0usize));
+    struct WrapMixer(Rc<RefCell<usize>>);
+    impl AudioMixer for WrapMixer {
+        fn play(&mut self, _: SoundEvent) {}
+        fn update_from_state(&self, _: &AircraftState) {
+            *self.0.borrow_mut() += 1;
+        }
+    }
+    let wrapped = InputAudio::with_audio_system(AudioSystem::new(Box::new(WrapMixer(
+        Rc::clone(&wrapped_calls),
+    ))));
+    wrapped.update_audio_from_state(&state);
+    assert_eq!(*wrapped_calls.borrow(), 1);
 }
 
 #[test]

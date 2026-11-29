@@ -57,11 +57,35 @@ impl RgbaTexture {
         self.width as usize * BYTES_PER_PIXEL
     }
 
-    /// Copy into a buffer whose row stride is rounded up to `alignment`.
+    /// Copy into a buffer whose row stride (in **bytes**) is rounded up to
+    /// `alignment`.
     ///
-    /// `wgpu::Queue::write_texture` requires `bytes_per_row` to be a multiple
-    /// of 256 when more than one row is written; call this with `256` for that
-    /// case and upload the returned slice with the padded stride.
+    /// This is the GPU-upload form of the texture. `wgpu::Queue::write_texture`
+    /// requires `bytes_per_row` to be a multiple of 256 when more than one row
+    /// is written, so pass [`GPU_ROW_ALIGNMENT`](super::GPU_ROW_ALIGNMENT) (256)
+    /// for that case and upload the returned slice with the padded stride:
+    ///
+    /// ```ignore
+    /// let bytes = tex.padded_rgba(GPU_ROW_ALIGNMENT);
+    /// let bytes_per_row = ((tex.bytes_per_row() + GPU_ROW_ALIGNMENT - 1)
+    ///     / GPU_ROW_ALIGNMENT) * GPU_ROW_ALIGNMENT;
+    /// queue.write_texture(
+    ///     wgpu::ImageCopyTexture {
+    ///         texture: &gpu_tex, mip_level: 0,
+    ///         origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All,
+    ///     },
+    ///     &bytes,
+    ///     wgpu::ImageDataLayout {
+    ///         offset: 0, bytes_per_row: Some(bytes_per_row as u32), rows_per_image: None,
+    ///     },
+    ///     wgpu::Extent3d {
+    ///         width: tex.width(), height: tex.height(), depth_or_array_layers: 1,
+    ///     },
+    /// );
+    /// ```
+    ///
+    /// The tight (unpadded) bytes remain available through [`Self::as_rgba`]
+    /// and are preferable for a single-row or already-aligned upload.
     pub fn padded_rgba(&self, alignment: usize) -> Vec<u8> {
         let alignment = alignment.max(1);
         let tight = self.bytes_per_row();

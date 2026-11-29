@@ -29,6 +29,10 @@ pub const LAT_LOC: u8 = 3;
 pub const LAT_APPR: u8 = 4;
 /// FMA code: no vertical mode.
 pub const VERT_NONE: u8 = 0;
+/// FMA code: ALT hold (may be a held FCU latch).
+pub const VERT_ALT: u8 = 1;
+/// FMA code: ALT* capture.
+pub const VERT_ALT_STAR: u8 = 3;
 /// FMA code: G/S (captured).
 pub const VERT_GLIDE: u8 = 4;
 /// FMA code: FLARE.
@@ -132,6 +136,82 @@ pub fn audit_approach_sequence(snapshots: &[FmaSnapshot]) -> Result<(), Approach
     Ok(())
 }
 
+// ---------------------------------------------------------------------------
+// Mode-latch contract audit (level FCU latches vs captured approach modes).
+// ---------------------------------------------------------------------------
+
+/// One telemetry sample of the FCU latch levels and the announced modes.
+///
+/// This mirrors `autoflight::FcuModeLatches` and `sim_types::ApState` mode
+/// codes; this crate deliberately does not depend on `autoflight`.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct FcuLatchSnapshot {
+    /// `cockpit::FcuControls::heading_mode` level (true while held).
+    pub hdg_latch: bool,
+    /// `cockpit::FcuControls::altitude_hold` level (true while held).
+    pub alt_latch: bool,
+    /// `ApState::active_lateral_mode` code.
+    pub active_lateral: u8,
+    /// `ApState::active_vertical_mode` code.
+    pub active_vertical: u8,
+}
+
+impl FcuLatchSnapshot {
+    pub const fn new(
+        hdg_latch: bool,
+        alt_latch: bool,
+        active_lateral: u8,
+        active_vertical: u8,
+    ) -> Self {
+        Self {
+            hdg_latch,
+            alt_latch,
+            active_lateral,
+            active_vertical,
+        }
+    }
+}
+
+/// Why a recorded FCU latch trace violated the autoflight mode-latch contract.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum LatchAuditError {
+    /// A held/raised HDG latch replaced a previously captured LOC mode.
+    HdgLatchOverrodeLoc,
+    /// A held/raised ALT latch replaced a previously captured G/S or FLARE mode.
+    AltLatchOverrodeApproachVertical,
+}
+
+/// Audit that level FCU latches never overrode captured approach modes.
+///
+/// The contract (`rust/autoflight/src/latch.rs`) says: once `LOC` is captured,
+/// HDG must not become the active lateral mode; once `G/S`/`FLARE` is captured,
+/// ALT/ALT* must not become the active vertical mode. A deliberate
+/// `release_approach()` is not visible in telemetry, so this audit is strict:
+/// any later override is reported. It reads telemetry only and never drives
+/// any mode.
+pub fn audit_fcu_mode_latches(samples: &[FcuLatchSnapshot]) -> Result<(), LatchAuditError> {
+    let mut loc_captured = false;
+    let mut approach_vertical_captured = false;
+    for s in samples {
+        if s.active_lateral == LAT_LOC {
+            loc_captured = true;
+        }
+        if matches!(s.active_vertical, VERT_GLIDE | VERT_FLARE) {
+            approach_vertical_captured = true;
+        }
+        if s.hdg_latch && loc_captured && s.active_lateral == LAT_HDG {
+            return Err(LatchAuditError::HdgLatchOverrodeLoc);
+        }
+        if s.alt_latch
+            && approach_vertical_captured
+            && matches!(s.active_vertical, VERT_ALT | VERT_ALT_STAR)
+        {
+            return Err(LatchAuditError::AltLatchOverrodeApproachVertical);
+        }
+    }
+    Ok(())
+}
+
 /// Mirrored AP course-correction stick for a signed heading/course error in
 /// degrees, using the shipped LOC gain and stick adapter. Positive error
 /// (course to the right) must produce a positive roll stick.
@@ -194,6 +274,42 @@ mod tests {
                 FmaSnapshot::new(LAT_HDG, VERT_NONE, LAT_APPR, VERT_GLIDE)
             ]),
             Err(ApproachAuditError::NeverCapturedLoc)
+        );
+    }
+
+    #[test]
+    fn latch_audit_accepts_held_latches_and_rejects_capture_overrides() {
+        let held = [
+            FcuLatchSnapshot::new(true, true, LAT_HDG, VERT_ALT),
+            FcuLatchSnapshot::new(true, true, LAT_APPR, VERT_GLIDE),
+            FcuLatchSnapshot::new(true, true, LAT_LOC, VERT_GLIDE),
+            FcuLatchSnapshot::new(true, true, LAT_LOC, VERT_FLARE),
+        ];
+        assert_eq!(audit_fcu_mode_latches(&held), Ok(()));
+
+        let hdg_override = [
+            FcuLatchSnapshot::new(true, true, LAT_LOC, VERT_GLIDE),
+            FcuLatchSnapshot::new(true, true, LAT_HDG, VERT_GLIDE),
+        ];
+        assert_eq!(
+            audit_fcu_mode_latches(&hdg_override),
+            Err(LatchAuditError::HdgLatchOverrodeLoc)
+        );
+        let alt_override = [
+            FcuLatchSnapshot::new(false, true, LAT_LOC, VERT_GLIDE),
+            FcuLatchSnapshot::new(false, true, LAT_LOC, VERT_ALT),
+        ];
+        assert_eq!(
+            audit_fcu_mode_latches(&alt_override),
+            Err(LatchAuditError::AltLatchOverrodeApproachVertical)
+        );
+        // HDG before any capture is a normal selection, not a violation.
+        assert_eq!(
+            audit_fcu_mode_latches(&[
+                FcuLatchSnapshot::new(true, true, LAT_HDG, VERT_ALT),
+                FcuLatchSnapshot::new(true, true, LAT_APPR, VERT_GLIDE),
+            ]),
+            Ok(())
         );
     }
 

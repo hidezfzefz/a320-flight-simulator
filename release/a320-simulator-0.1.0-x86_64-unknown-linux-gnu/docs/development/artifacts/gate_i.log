@@ -1,0 +1,197 @@
+warning: unused variable: `parts`
+  --> rust/app/src/gui.rs:98:9
+   |
+98 |     let parts: rendering::ScenePartsHandle = None;
+   |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_parts`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: enum `PrimaryAction` is never used
+  --> rust/app/src/approach.rs:25:10
+   |
+25 | pub enum PrimaryAction {
+   |          ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: struct `ApproachController` is never constructed
+  --> rust/app/src/approach.rs:36:12
+   |
+36 | pub struct ApproachController {
+   |            ^^^^^^^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+   --> rust/app/src/approach.rs:48:12
+    |
+ 47 | impl ApproachController {
+    | ----------------------- associated items in this implementation
+ 48 |     pub fn new() -> Self {
+    |            ^^^
+...
+ 56 |     pub fn with_primary_action(primary: PrimaryAction) -> Self {
+    |            ^^^^^^^^^^^^^^^^^^^
+...
+ 60 |     pub fn phase(&self) -> LandingPhase { self.guidance.phase() }
+    |            ^^^^^
+ 61 |     pub fn telemetry(&self) -> &[LandingTelemetry] { self.guidance.telemetry() }
+    |            ^^^^^^^^^
+ 62 |     pub fn report(&self) -> LandingReport { self.guidance.report() }
+    |            ^^^^^^
+...
+ 66 |     pub fn command(&mut self, state: &AircraftState) -> CockpitAction {
+    |            ^^^^^^^
+...
+ 89 |     pub fn commands(&mut self, state: &AircraftState) -> Vec<CockpitAction> {
+    |            ^^^^^^^^
+...
+112 |     pub fn steering_command_rad(&self, state: &AircraftState) -> f64 {
+    |            ^^^^^^^^^^^^^^^^^^^^
+...
+117 |     pub fn observe(&mut self, state: &AircraftState, dt: f64) {
+    |            ^^^^^^^
+
+warning: constant `FBW_PITCH_RATE_MAX_RAD_S` is never used
+   --> rust/app/src/approach.rs:128:7
+    |
+128 | const FBW_PITCH_RATE_MAX_RAD_S: f64 = 15.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_ROLL_RATE_MAX_RAD_S` is never used
+   --> rust/app/src/approach.rs:129:7
+    |
+129 | const FBW_ROLL_RATE_MAX_RAD_S: f64 = 30.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_YAW_RATE_MAX_RAD_S` is never used
+   --> rust/app/src/approach.rs:130:7
+    |
+130 | const FBW_YAW_RATE_MAX_RAD_S: f64 = 12.0 * std::f64::consts::PI / 180.0;
+    |       ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_PITCH_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:131:7
+    |
+131 | const FBW_PITCH_RATE_GAIN: f64 = 0.60;
+    |       ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_ROLL_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:132:7
+    |
+132 | const FBW_ROLL_RATE_GAIN: f64 = 0.50;
+    |       ^^^^^^^^^^^^^^^^^^
+
+warning: constant `FBW_YAW_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:133:7
+    |
+133 | const FBW_YAW_RATE_GAIN: f64 = 0.50;
+    |       ^^^^^^^^^^^^^^^^^
+
+warning: constant `GUIDANCE_PITCH_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:135:7
+    |
+135 | const GUIDANCE_PITCH_RATE_GAIN: f64 = 1.2;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `GUIDANCE_YAW_RATE_GAIN` is never used
+   --> rust/app/src/approach.rs:137:7
+    |
+137 | const GUIDANCE_YAW_RATE_GAIN: f64 = 1.2;
+    |       ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `roll_stick` is never used
+   --> rust/app/src/approach.rs:144:4
+    |
+144 | fn roll_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    |    ^^^^^^^^^^
+
+warning: function `pitch_stick` is never used
+   --> rust/app/src/approach.rs:154:4
+    |
+154 | fn pitch_stick(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    |    ^^^^^^^^^^^
+
+warning: function `rudder_pedal` is never used
+   --> rust/app/src/approach.rs:164:4
+    |
+164 | fn rudder_pedal(cmd: &LandingCommand, state: &AircraftState) -> f64 {
+    |    ^^^^^^^^^^^^
+
+warning: associated constant `ALL` is never used
+  --> rust/app/src/manual_flight.rs:46:15
+   |
+45 | impl ManualScenario {
+   | ------------------- associated constant in this implementation
+46 |     pub const ALL: [Self; 8] = [
+   |               ^^^
+
+warning: associated items `csv_header`, `csv_row`, and `is_finite` are never used
+   --> rust/app/src/manual_flight.rs:105:12
+    |
+104 | impl TelemetrySample {
+    | -------------------- associated items in this implementation
+105 |     pub fn csv_header() -> &'static str {
+    |            ^^^^^^^^^^
+...
+112 |     pub fn csv_row(&self) -> String {
+    |            ^^^^^^^
+...
+131 |     pub fn is_finite(&self) -> bool {
+    |            ^^^^^^^^^
+
+warning: methods `to_csv`, `write_csv`, and `all_finite` are never used
+   --> rust/app/src/manual_flight.rs:153:12
+    |
+152 | impl ScenarioReport {
+    | ------------------- methods in this implementation
+153 |     pub fn to_csv(&self) -> String {
+    |            ^^^^^^
+...
+168 |     pub fn write_csv(&self, path: &Path) -> io::Result<()> {
+    |            ^^^^^^^^^
+...
+172 |     pub fn all_finite(&self) -> bool {
+    |            ^^^^^^^^^^
+
+warning: function `run_experimental_ap` is never used
+   --> rust/app/src/manual_flight.rs:390:8
+    |
+390 | pub fn run_experimental_ap(
+    |        ^^^^^^^^^^^^^^^^^^^
+
+warning: unused `Result` that must be used
+   --> rust/app/tests/gates_common/mod.rs:110:5
+    |
+110 |     setup.set_start_mode(mode);
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: this `Result` may be an `Err` variant, which should be handled
+    = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
+help: if you wish to disregard this recommendation, use `let _ = ...` to ignore the value
+    |
+110 |     let _ = setup.set_start_mode(mode);
+    |     +++++++
+
+warning: unused `Result` that must be used
+   --> rust/app/tests/gates_common/mod.rs:111:5
+    |
+111 |     setup.set_weather(WeatherPreset::Clear);
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: this `Result` may be an `Err` variant, which should be handled
+help: if you wish to disregard this recommendation, use `let _ = ...` to ignore the value
+    |
+111 |     let _ = setup.set_weather(WeatherPreset::Clear);
+    |     +++++++
+
+warning: `a320-sim` (bin "a320-sim") generated 19 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 1 suggestion)
+warning: `a320-sim` (test "gates_i_wave2") generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/gates_i_wave2.rs (target/debug/build/a320-sim/230aefac11bbbd3d/out/gates_i_wave2-230aefac11bbbd3d)
+
+running 3 tests
+test gate_i_audio_state_update_is_edge_driven_read_only_and_deterministic ... ok
+test gate_i_appr_button_arms_then_captures_loc_and_gs_and_stays_sticky ... ok
+test gate_i_cockpit_raster_is_gpu_upload_ready_from_real_state ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+

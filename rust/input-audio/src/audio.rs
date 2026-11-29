@@ -39,6 +39,17 @@ pub trait AudioMixer {
     fn set_master_gain(&mut self, gain: f64) {
         let _ = gain;
     }
+
+    /// Advance continuous, state-driven voices from a read-only snapshot.
+    ///
+    /// The default implementation is a **no-op**: `NullAudio` and any custom
+    /// recorder do not need aircraft data. The optional cpal backend overrides
+    /// this and forwards to `CpalHandle::update_from_state`, refining the
+    /// event-driven engine/wind cues with per-engine N1 and airborne wind.
+    /// Never writes `AircraftState`.
+    fn update_from_state(&self, state: &AircraftState) {
+        let _ = state;
+    }
 }
 
 /// Backend that records everything instead of producing sound.
@@ -210,6 +221,16 @@ impl AudioSystem {
         self.mixer = mixer;
     }
 
+    /// Feed a read-only state snapshot to the active backend for continuous
+    /// parameter updates (per-engine N1/running and airborne wind).
+    ///
+    /// This is a no-op with `NullAudio`; with the `audio` feature and a
+    /// `CpalMixer` it forwards to `CpalHandle::update_from_state`. Safe to call
+    /// every frame; it does not touch `AircraftState` or emit discrete events.
+    pub fn update_from_state(&self, state: &AircraftState) {
+        self.mixer().update_from_state(state);
+    }
+
     pub fn queue(&self) -> &AudioEventQueue {
         &self.queue
     }
@@ -342,5 +363,47 @@ mod tests {
         assert!(queue.is_empty());
         assert_eq!(null.events(), &[SoundEvent::Click, SoundEvent::Gear]);
         assert_eq!(queue.drain_into(&mut null), 0);
+    }
+
+    #[test]
+    fn null_audio_update_from_state_is_a_no_op() {
+        let mut state = AircraftState::default();
+        state.engines[0].running = true;
+        state.engines[0].n1 = 0.85;
+        state.weather.wind_speed_kt = 60.0;
+        state.physics.on_ground = 0;
+        let before = state.clone();
+
+        let null = NullAudio::new();
+        null.update_from_state(&state);
+        assert!(null.events().is_empty());
+        assert!(null.stopped().is_empty());
+
+        let audio = AudioSystem::default();
+        audio.update_from_state(&state);
+        assert!(audio.queue().is_empty(), "no discrete cue for a state refresh");
+        assert_eq!(state, before);
+    }
+
+    #[test]
+    fn audio_system_forwards_update_from_state_to_its_mixer() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        struct CountingMixer(Rc<Cell<usize>>);
+        impl AudioMixer for CountingMixer {
+            fn play(&mut self, _: SoundEvent) {}
+            fn update_from_state(&self, _: &AircraftState) {
+                self.0.set(self.0.get() + 1);
+            }
+        }
+
+        let calls = Rc::new(Cell::new(0));
+        let mixer = CountingMixer(Rc::clone(&calls));
+        let audio = AudioSystem::new(Box::new(mixer));
+        let state = AircraftState::default();
+        audio.update_from_state(&state);
+        audio.update_from_state(&state);
+        assert_eq!(calls.get(), 2);
     }
 }

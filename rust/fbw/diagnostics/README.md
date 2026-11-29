@@ -48,6 +48,7 @@ section:
 | `FmaSnapshot`, `audit_approach_sequence` | Validates recorded `ApState` mode codes against the explicit `APPR armed → LOC active → G/S active` path; later FLARE is allowed. It reads telemetry only and never drives modes. |
 | `ap_course_correction_stick` | Mirrored autoflight LOC gain + disclosed AP→FBW stick adapter, to check that a course correction is signed, bounded and finite. |
 | `ap_course_stick_reaches_the_surfaces_with_the_documented_sign` | Test-only probe through the real `fbw::FlyByWire` setter/update path: a right-turn demand yields negative aileron, which produces a positive right-wing-down roll moment in the shipped aero derivative model. FBW writes only the three surfaces it owns; no physics state is written by the test. |
+| `FcuLatchSnapshot`, `audit_fcu_mode_latches` | Telemetry-only audit of the **mode-latch contract**: a held/raised HDG latch must not replace captured LOC, and an ALT latch must not replace captured G/S/FLARE. Strict (no explicit release is visible in telemetry). The owned contract itself is `rust/autoflight/src/latch.rs`. |
 
 The mode codes are simulator-defined copies of `autoflight`'s stable `u8`
 codes (no new dependency between the crates). The approach capture surrogate

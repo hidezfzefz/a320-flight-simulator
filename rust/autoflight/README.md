@@ -15,7 +15,60 @@ and safe at a fixed 1/120 s step.
   caches the guidance outputs for telemetry and writes the `ApState` summary.
 - The control path calls `Autoflight::guidance(state)` for
   `(target_roll_rad, target_pitch_rad, target_throttle)` and applies it
-  according to `state.autoflight.engaged`.
+  according to `state.autoflight.engaged`. Target attitudes are turned into
+  FBW rate-demand sticks by the public, disclosed adapter
+  `autoflight::attitude_to_fbw_stick(state, target_roll_rad, target_pitch_rad)`
+  (returns `(pitch_stick, roll_stick)`, bounded to `AP_STICK_LIMIT`).
+- FCU mode buttons are forwarded through `apply_fcu_latches(FcuModeLatches)`;
+  see the mode-latch contract below.
+
+## Mode-latch contract (C2 APPR integration)
+
+`cockpit::CockpitControls::fcu` holds the FCU mode buttons as **level latches**.
+A held `heading_mode` / `altitude_hold` therefore reads `true` on *every* step:
+calling a selector from the level would repeatedly re-select HDG / ALT and
+silently kick out a captured `LOC` / `G/S`. The contract enforced by this crate
+is:
+
+1. **Rising edges only.** Forward latch *levels* once per step via
+   `Autoflight::apply_fcu_latches(FcuModeLatches { .. })`. It applies a mode on
+   the `false -> true` edge; a held latch returns `LatchOutcome::NoEdge`. The
+   previous latch word is stored inside `Autoflight` (no global state).
+2. **Captured approach axes are sticky.** A rising HDG latch cannot replace a
+   captured `LOC`; a rising ALT latch cannot replace captured `G/S` / `FLARE`.
+   `apply_fcu_latches` reports `LatchOutcome::SuppressedByApproachCapture`.
+   As defence in depth, the raw `select_heading()` / `select_alt_hold()`
+   selectors also return `false` without changing state when their axis is
+   captured, so naive level forwarding cannot undo a capture either.
+3. **Leaving approach is deliberate.** `Autoflight::release_approach()` clears
+   captured and armed approach modes; a subsequent FCU rising edge can then
+   select HDG / ALT. Falling `APPR` / `LOC` latches only cancel *arms*
+   (`cancel_approach`), never a captured mode.
+4. **Other modes unchanged.** `NAV`, `V/S` and the value knobs keep their
+   existing explicit-selector semantics. Non-latch cockpit actions must still
+   go through `CockpitAction -> CockpitControls -> Autoflight` setter.
+
+Integration mapping for the principal (`Simulator::forward_controls`):
+
+```rust
+let fcu = self.controls.fcu;
+self.autoflight.request_ap(fcu.ap1_engaged || fcu.ap2_engaged);
+self.autoflight.request_fd(fcu.flight_director_on);
+let _ = self.autoflight.set_selected_heading_deg(fcu.selected_heading_deg);
+let _ = self.autoflight.set_selected_altitude_ft(fcu.selected_altitude_ft);
+let _ = self.autoflight.set_selected_speed_kt(fcu.selected_speed_kt);
+let _outcome = self.autoflight.apply_fcu_latches(autoflight::FcuModeLatches {
+    heading_mode: fcu.heading_mode,
+    altitude_hold: fcu.altitude_hold,
+    nav_mode: fcu.nav_mode,
+    approach_armed: fcu.approach_armed,
+    loc_armed: fcu.loc_armed, // app does not forward LOC yet
+});
+```
+
+The frozen `rust/app/src/simulation.rs` currently uses its own `prev_fcu_*`
+edge flags and an inline copy of the stick adapter; this contract is the
+documented API those two pieces should call when the principal integrates it.
 
 ## Engagement rules
 
@@ -49,8 +102,9 @@ Explicit armed → active transitions implemented:
   `ALT` hold inside 20 ft and 150 ft/min.
 - `FLARE` arms at 50 ft AGL on `G/S` and activates at 20 ft AGL.
 
-`HDG` and `ALT` select directly to active (no arming delay), as on the FCU.
-`ApproachSurrogate::evaluate()` (see `src/approach.rs`) is a read-only helper
+`HDG` and `ALT` select directly to active (no arming delay), as on the FCU,
+unless their axis is captured by an approach mode — see the mode-latch contract
+above. `ApproachSurrogate::evaluate()` (see `src/approach.rs`) is a read-only helper
 that exposes the exact capture inputs for telemetry and tests; it never writes
 state.
 
@@ -142,8 +196,15 @@ and bit-for-bit deterministic repeatability. New coverage:
   disclosed `attitude_to_fbw_stick` adapter (same constants as the app). There
   are **no direct physics writes in the loop** — only FBW surface writes and
   the physics integrator. Tests assert arming, LOC/G/S capture order through
-  FLARE, finite/bounded flight, LOC-only arm never capturing G/S, and the
-  no-route fallback.
+  FLARE, finite/bounded flight, LOC-only arm never capturing G/S, the
+  no-route fallback, and that held HDG/ALT latches cannot override captured
+  LOC/G/S through the full FBW + C++ loop.
+- `src/latch.rs` unit tests: edge-only forwarding, suppression on captured
+  axes, raw-selector defence in depth, deliberate release/reselect, falling
+  edges cancelling arms only, and bit-for-bit determinism.
+- `src/guidance.rs` unit tests: the exposed stick adapter matches the app's
+  inline formula exactly, is bounded/damped and maps non-finite inputs to a
+  centred stick.
 
 The AP is still **experimental**: these tests demonstrate capture and bounded
 flight in this simulator, not a certified approach or a successful landing.

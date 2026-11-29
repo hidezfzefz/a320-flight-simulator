@@ -32,8 +32,10 @@ geometry only.
 `NdView::new().render(&InstrumentData) -> DisplayList` is the stable handle
 required by `PHASE4_INTERFACES.md`; the free `render_nd` / `render_nd_data`
 functions remain unchanged. `cockpit::raster::Rasterizer::render_nd` maps the
-same list to an RGBA8 texture, and `render_nd_texture(state, w, h)` is the
-one-shot equivalent. See `src/raster/README.md` for fidelity limits.
+same list to an RGBA8 texture, and `render_nd_texture(&state) -> RgbaTexture`
+is the stable one-shot equivalent (1024x1024, no size argument). Custom sizes
+go through `render_screen_texture(&state, Screen::Nd, w, h)`. See
+`src/raster/README.md` for fidelity limits.
 
 ## Tests
 

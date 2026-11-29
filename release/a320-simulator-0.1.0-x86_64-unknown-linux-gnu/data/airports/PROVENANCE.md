@@ -116,6 +116,20 @@ survey-grade" meaning as for KSFO above.
 | `terrain.*` | **placeholder / estimated** | Procedural knobs (flat platform + deterministic hills), **not real elevation data**. |
 | `notes` | textual | Documents the above limitations inside the dataset itself. |
 
+## Shipped-airport catalogue — `catalogue.json` (D2)
+
+| File | Purpose | Classification |
+|---|---|---|
+| `catalogue.json` | Authoritative catalogue of shipped airports: runway counts, end counts and exact published lengths | **verified** — every value transcribed from `ksfo.json` / `egll.json` (same Unlicense source rows), no independent numbers |
+
+The catalogue is the reconciliation source for selection/UI catalogues, which
+are hand-written display hints and not authoritative. It records EGLL as
+**2 physical runways / 4 threshold ends**, with lengths `3901.1352 m`
+(09L/27R) and `3657.9048 m` (09R/27L) — the exact unit-converted OurAirports
+values, not the rounded `3902 m` / `3658 m` hints in the placeholder UI
+catalogue. `world::AirportCatalogue::validate_against_embedded()` checks every
+catalogue value against the base datasets and fails on any drift.
+
 ## Accuracy limits / Do NOT use for
 
 Applies to both `ksfo.json` and `egll.json`:

@@ -277,4 +277,70 @@ mod tests {
         assert!((psi - 0.7).abs() < 1e-9);
         assert!(attitude_from_quat(&[0.0, 0.0, 0.0, 0.0]).is_none());
     }
+
+    fn adapter_state() -> sim_types::AircraftState {
+        let mut s = sim_types::AircraftState::default();
+        s.physics.quat = euler_to_quat(0.1, 0.05, 0.0);
+        s.physics.pqr = [0.2, -0.1, 0.0];
+        s
+    }
+
+    #[test]
+    fn attitude_to_fbw_stick_matches_the_app_formula_and_is_bounded() {
+        let s = adapter_state();
+        let target_roll = 0.2;
+        let target_pitch = -0.05;
+        let (pitch, roll) = attitude_to_fbw_stick(&s, target_roll, target_pitch);
+        // Same expression as `rust/app/src/simulation.rs::step` (the frozen
+        // integration file). Keeping this test here lets owned tests detect a
+        // divergence between the exposed adapter and the app's copy.
+        let expected_pitch = ((target_pitch - 0.05).clamp(-0.2, 0.2) * 1.2
+            - s.physics.pqr[1] * 0.9)
+            .clamp(-0.7, 0.7);
+        let expected_roll =
+            ((target_roll - 0.1).clamp(-0.3, 0.3) * 1.0 - s.physics.pqr[0] * 0.9).clamp(-0.7, 0.7);
+        assert!(
+            (pitch - expected_pitch).abs() < 1e-12,
+            "{pitch} vs {expected_pitch}"
+        );
+        assert!(
+            (roll - expected_roll).abs() < 1e-12,
+            "{roll} vs {expected_roll}"
+        );
+        assert!(pitch.abs() <= AP_STICK_LIMIT && roll.abs() <= AP_STICK_LIMIT);
+    }
+
+    #[test]
+    fn adapter_signs_damping_and_non_finite_inputs() {
+        let s = adapter_state();
+        // Nose-up demand from a level attitude with no rate is positive.
+        let level = sim_types::AircraftState {
+            physics: sim_types::state::A320PhysicsState {
+                quat: [1.0, 0.0, 0.0, 0.0],
+                pqr: [0.0; 3],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let (pitch, roll) = attitude_to_fbw_stick(&level, 0.1, 0.1);
+        assert!(
+            pitch > 0.0 && roll > 0.0,
+            "positive demand -> positive stick"
+        );
+        let mut still = s.clone();
+        still.physics.pqr = [0.0; 3];
+        let mut pitching = s.clone();
+        pitching.physics.pqr = [0.0, 0.1, 0.0];
+        let (pitch_still, _) = attitude_to_fbw_stick(&still, 0.1, 0.1);
+        let (pitch_damped, _) = attitude_to_fbw_stick(&pitching, 0.1, 0.1);
+        assert!(
+            pitch_damped < pitch_still,
+            "positive pitch rate must be damped"
+        );
+        assert_eq!(attitude_to_fbw_stick(&s, f64::NAN, 0.0), (0.0, 0.0));
+        assert_eq!(attitude_to_fbw_stick(&s, 0.0, f64::INFINITY), (0.0, 0.0));
+        let mut degenerate = s.clone();
+        degenerate.physics.quat = [0.0, 0.0, 0.0, 0.0];
+        assert_eq!(attitude_to_fbw_stick(&degenerate, 0.1, 0.1), (0.0, 0.0));
+    }
 }

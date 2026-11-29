@@ -7,11 +7,15 @@
 //! This crate is data-only: it parses schema_version 1 JSON datasets from
 //! `data/airports/`, converts geodetic positions to a local NED tangent
 //! plane, samples a deterministic procedural terrain, and produces LOD patch
-//! descriptions. It performs no rendering and writes a single summary field,
+//! descriptions. It also exposes the authoritative shipped-airport catalogue
+//! (`data/airports/catalogue.json`, reconciled to the base datasets) so display
+//! catalogues can be checked against real runway counts and lengths. It
+//! performs no rendering and writes a single summary field,
 //! `AircraftState::physics::ground_elevation_m`.
 
 #![forbid(unsafe_code)]
 
+pub mod catalogue;
 pub mod geo;
 pub mod json;
 pub mod lod;
@@ -27,6 +31,7 @@ use geo::{ned_to_geodetic, GeoOrigin};
 use model::{airport_from_json, Airport, TerrainPatch};
 use terrain::TerrainProvider;
 
+pub use catalogue::{AirportCatalogue, CatalogueEntry, CatalogueRunway, CatalogueRunwayEnd};
 pub use lod::{AirportLodIndex, LodSelection};
 
 /// Stable subsystem name.

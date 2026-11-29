@@ -19,6 +19,10 @@ use sim_types::AircraftState;
 use std::fmt;
 use std::sync::{Arc, Mutex};
 
+/// Sample rate used by a detached (stream-less) handle. Matches
+/// [`Synth::default`] and is never sent to an audio device.
+const DETACHED_SAMPLE_RATE: f32 = 48_000.0;
+
 /// Failure to initialise real audio playback. No device is touched at crate
 /// load time; construction is explicit and all failures are recoverable by
 /// falling back to `NullAudio`.
@@ -67,6 +71,20 @@ pub struct CpalHandle {
 }
 
 impl CpalHandle {
+    /// Build a control handle with **no output stream** (headless/testing).
+    ///
+    /// Every setter and [`CpalHandle::snapshot`] work exactly as with a live
+    /// handle, and [`CpalHandle::update_from_state`] drives the same
+    /// deterministic synth, but nothing is rendered to a device. This lets the
+    /// `audio` feature and the whole state-to-audio path be tested on hosts
+    /// without a sound card; production code should use
+    /// [`AudioSystem::with_cpal`](crate::AudioSystem::with_cpal) instead.
+    pub fn detached() -> Self {
+        Self {
+            synth: Arc::new(Mutex::new(Synth::new(DETACHED_SAMPLE_RATE))),
+        }
+    }
+
     /// Master gain in `[0, 1]`.
     pub fn set_master_gain(&self, gain: f64) {
         if let Ok(mut synth) = self.synth.lock() {
@@ -116,6 +134,8 @@ pub struct CpalMixer {
     // synthesiser the callback borrows.
     _stream: Stream,
     synth: Arc<Mutex<Synth>>,
+    // Cloneable control side used by `update_from_state`; shares `synth`.
+    handle: CpalHandle,
     device_name: String,
     sample_rate: u32,
     channels: u16,
@@ -164,6 +184,9 @@ impl CpalMixer {
         let sample_rate = config.sample_rate.0;
         let channels = config.channels;
         let synth = Arc::new(Mutex::new(Synth::new(sample_rate as f32)));
+        let handle = CpalHandle {
+            synth: Arc::clone(&synth),
+        };
         let callback_state = Arc::clone(&synth);
 
         let stream = match sample_format {
@@ -186,6 +209,7 @@ impl CpalMixer {
         Ok(Self {
             _stream: stream,
             synth,
+            handle,
             device_name: name,
             sample_rate,
             channels,
@@ -215,6 +239,12 @@ impl CpalMixer {
     /// Read-only synthesiser snapshot (also available through the handle).
     pub fn snapshot(&self) -> Option<SynthSnapshot> {
         self.handle().snapshot()
+    }
+
+    /// The control side already owned by this mixer. Kept for callers that
+    /// want to drive synthesis directly instead of through the mixer trait.
+    pub fn control_handle(&self) -> &CpalHandle {
+        &self.handle
     }
 }
 
@@ -254,6 +284,12 @@ where
 }
 
 impl crate::AudioMixer for CpalMixer {
+    /// The only bridge from read-only `AircraftState` to the live stream: the
+    /// same `CpalHandle::update_from_state` an application can call directly.
+    fn update_from_state(&self, state: &AircraftState) {
+        self.handle.update_from_state(state);
+    }
+
     fn play(&mut self, event: crate::SoundEvent) {
         if let Ok(mut synth) = self.synth.lock() {
             synth.play(event);
@@ -270,5 +306,56 @@ impl crate::AudioMixer for CpalMixer {
         if let Ok(mut synth) = self.synth.lock() {
             synth.set_master_gain(gain);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detached_handle_update_from_state_drives_synthesis_without_a_device() {
+        let mut state = AircraftState::default();
+        state.engines[0].running = true;
+        state.engines[0].n1 = 0.9;
+        state.engines[1].n1 = 0.4;
+        state.weather.wind_speed_kt = 55.0;
+        state.physics.on_ground = 0;
+        let before = state.clone();
+
+        let handle = CpalHandle::detached();
+        handle.update_from_state(&state);
+
+        let snap = handle.snapshot().expect("detached handle is always live");
+        assert_eq!(snap.sample_rate, DETACHED_SAMPLE_RATE);
+        assert_eq!(snap.engine_running, [true, false]);
+        assert!(snap.wind_active);
+        assert_eq!(snap.samples_rendered, 0, "no stream renders detached audio");
+        assert_eq!(state, before, "audio must never write AircraftState");
+
+        // Grounded wind is silenced on the next refresh.
+        state.physics.on_ground = 1;
+        handle.update_from_state(&state);
+        assert!(!handle.snapshot().unwrap().wind_active);
+    }
+
+    #[test]
+    fn detached_handle_snapshot_and_setters_are_independent_of_a_stream() {
+        let a = CpalHandle::detached();
+        let b = a.clone();
+        a.set_master_gain(0.25);
+        a.set_engine_running([true, true]);
+        a.set_engine_n1([0.3, 0.6]);
+        let snap = b.snapshot().unwrap();
+        assert_eq!(snap.master_gain, 0.25);
+        assert_eq!(snap.engine_running, [true, true]);
+
+        // `set_wind_speed_kt` only sets intensity; the voice is enabled by a
+        // state refresh (airborne wind), which a detached handle supports.
+        let mut state = AircraftState::default();
+        state.weather.wind_speed_kt = 42.0;
+        state.physics.on_ground = 0;
+        a.update_from_state(&state);
+        assert!(b.snapshot().unwrap().wind_active);
     }
 }

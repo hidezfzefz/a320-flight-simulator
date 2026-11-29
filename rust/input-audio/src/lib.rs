@@ -24,6 +24,11 @@
 //! `InputHub` never writes `AircraftState`. The design is deterministic and
 //! `std`-only in its core: no randomness, no wall-clock reads and no global
 //! mutable state.
+//!
+//! For frame-rate audio state refresh use
+//! [`InputAudio::update_audio_from_state`]: a no-op with [`NullAudio`], and a
+//! forwarder to `CpalHandle::update_from_state` when the optional `audio`
+//! feature provides a real backend.
 
 #![forbid(unsafe_code)]
 
@@ -86,9 +91,18 @@ impl InputAudio {
 
     /// Build with a specific mixer backend.
     pub fn with_mixer(mixer: Box<dyn AudioMixer>) -> Self {
-        let mut this = Self::new();
-        this.audio = AudioSystem::new(mixer);
-        this
+        Self::with_audio_system(AudioSystem::new(mixer))
+    }
+
+    /// Wrap an already-configured audio system (e.g. the application's
+    /// cpal-with-NullAudio-fallback setup) in the facade. This keeps the state
+    /// refresh available without rebuilding the mixer or losing queued cues.
+    pub fn with_audio_system(audio: AudioSystem) -> Self {
+        Self {
+            mapper: InputMapper::default(),
+            audio,
+            control: ControlState::default(),
+        }
     }
 
     pub fn mapper(&self) -> &InputMapper {
@@ -121,6 +135,22 @@ impl InputAudio {
         self.mapper
             .apply_raw(axis_values, buttons, keys, &mut self.control);
         self.audio.notify_control_changes(&before, &self.control);
+    }
+
+    /// Refresh state-driven audio once per frame from read-only aircraft data.
+    ///
+    /// This is the stable C1 facade entry point for the application. With the
+    /// default `NullAudio` backend it is a **no-op** (it compiles and runs with
+    /// no audio dependency at all). With the optional `audio` feature and a
+    /// `CpalMixer` — whether created by `AudioSystem::with_cpal()` or by
+    /// `AudioSystem::new(Box::new(CpalMixer::new()?))` — it forwards through
+    /// `AudioMixer::update_from_state` to `CpalHandle::update_from_state`,
+    /// driving per-engine N1/running and airborne wind intensity.
+    ///
+    /// It never mutates `AircraftState`, emits discrete cues, or reads the
+    /// clock; call it at frame rate alongside `Subsystem::update`.
+    pub fn update_audio_from_state(&self, state: &AircraftState) {
+        self.audio.update_from_state(state);
     }
 }
 

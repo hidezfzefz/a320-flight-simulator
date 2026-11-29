@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "catalogue": {
+    "id": "shipped_airports_v1",
+    "description": "Authoritative catalogue of the airports shipped with the simulator. Runway counts, end counts and lengths are transcribed verbatim from the schema_version 1 base datasets in this directory; no independent numbers are invented here.",
+    "licence": "Derived from public-domain OurAirports data (Unlicense); see PROVENANCE.md. Provided AS IS, without warranty.",
+    "entries": [
+      {
+        "icao": "KSFO",
+        "name": "San Francisco International Airport",
+        "source_dataset": "data/airports/ksfo.json",
+        "runway_count": 4,
+        "runway_end_count": 8,
+        "runways": [
+          {
+            "id": "10L/28R",
+            "length_m": 3617.976,
+            "ends": [
+              { "id": "10L", "heading_true_deg": 118.0 },
+              { "id": "28R", "heading_true_deg": 298.0 }
+            ]
+          },
+          {
+            "id": "10R/28L",
+            "length_m": 3468.9288,
+            "ends": [
+              { "id": "10R", "heading_true_deg": 118.0 },
+              { "id": "28L", "heading_true_deg": 298.0 }
+            ]
+          },
+          {
+            "id": "1L/19R",
+            "length_m": 2331.72,
+            "ends": [
+              { "id": "1L", "heading_true_deg": 28.0 },
+              { "id": "19R", "heading_true_deg": 208.0 }
+            ]
+          },
+          {
+            "id": "1R/19L",
+            "length_m": 2639.568,
+            "ends": [
+              { "id": "1R", "heading_true_deg": 28.0 },
+              { "id": "19L", "heading_true_deg": 208.0 }
+            ]
+          }
+        ]
+      },
+      {
+        "icao": "EGLL",
+        "name": "London Heathrow Airport",
+        "source_dataset": "data/airports/egll.json",
+        "runway_count": 2,
+        "runway_end_count": 4,
+        "runways": [
+          {
+            "id": "09L/27R",
+            "length_m": 3901.1352,
+            "ends": [
+              { "id": "09L", "heading_true_deg": 90.0 },
+              { "id": "27R", "heading_true_deg": 270.0 }
+            ]
+          },
+          {
+            "id": "09R/27L",
+            "length_m": 3657.9048,
+            "ends": [
+              { "id": "09R", "heading_true_deg": 90.0 },
+              { "id": "27L", "heading_true_deg": 270.0 }
+            ]
+          }
+        ],
+        "reconciliation_note": "EGLL has two physical runways (four threshold ends). Authoritative lengths are 3901.1352 m (09L/27R) and 3657.9048 m (09R/27L), exactly as published in egll.json. The placeholder hints in rust/ui/src/airport.rs count four threshold ends and round these to 3902 m / 3658 m; the 3902 m values should be corrected to 3901 m (or taken from this catalogue) by the owning agent."
+      }
+    ]
+  }
+}

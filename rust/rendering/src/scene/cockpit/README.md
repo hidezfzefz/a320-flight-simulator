@@ -9,7 +9,7 @@ Deterministic CPU-side meshes and material descriptors for:
 - `cockpit/panes/*`: two slanted windshield panes, two side windows, mullions
 - `cockpit/glareshield` + 4 label quads addressing a label-atlas UV sub-rectangle
 - `cockpit/fcu/*`: body, face quad and two knobs
-- `cockpit/screen/pfd|nd|ecam/*`: framed **screen quads** with full `[0,0]..[1,1]` UVs, unlit emissive materials
+- `cockpit/screen/pfd|nd|ecam/*`: framed **square screen quads** with full `[0,0]..[1,1]` UVs, unlit emissive materials and stable texture-slot ids
 - `cockpit/screens/symbol-overlay`: small procedural bars addressing a symbol atlas (not real display content)
 - `cockpit/pedestal/*`, `cockpit/throttle-*`, two `cockpit/sidestick/*`, `cockpit/overhead/*`
 
@@ -33,6 +33,14 @@ without backend changes.
   dimensions/channel counts and `bytes: Vec::new()`; every stub's `status` is
   `TEXTURE_PLACEHOLDER_STATUS`. UVs are ready, pixels are not. Live PFD/ND/ECAM
   content belongs to role B1's `DisplayList`, not to this geometry.
+- **Primary display slot contract:** the real display units are bound to the
+  stable ids `SLOT_PFD = "pfd"`, `SLOT_ND = "nd"`, `SLOT_ECAM = "ecam"`
+  (`PRIMARY_DISPLAY_SLOTS`) at `PRIMARY_DISPLAY_TEXTURE_SIZE_PX = 768` (square,
+  4 channels). Part name, material name and `CockpitPart::texture_slot` all
+  derive from the same id constant, so the binding cannot drift or be swapped.
+  The quads are square so a 768 x 768 raster maps 1:1 without stretching.
+  `texture_stub(id)` looks up a descriptor by exact id; `slot_for_quad_name()`
+  maps a draw-command name back to its canonical slot id for backends.
 - No interaction: clicking a cockpit control still goes through `CockpitAction`
   → `CockpitControls` → owning subsystem (PHASE4 invariant 2).
 
@@ -54,8 +62,10 @@ when the physics NED origin differs from the airport reference.
 
 ## Tests
 
-`cargo test -p rendering` includes six cockpit tests: required element
+`cargo test -p rendering` includes ten cockpit tests: required element
 inventory, per-mesh `validate_mesh` sanity, pilot-facing display quads with
-full UVs and sane layout, placeholder stub/slot consistency, transform
-attachment at heading 90°, and deterministic standalone scene + upload-buffer
-coverage. No GPU window or pixel is exercised.
+full UVs and sane layout, placeholder stub/slot consistency, stable 768 x 768
+primary ids, per-quad slot identity (including one-to-one, non-cross-wired
+bindings), id stability across states/build paths, transform attachment at
+heading 90°, and deterministic standalone scene + upload-buffer coverage.
+No GPU window or pixel is exercised.

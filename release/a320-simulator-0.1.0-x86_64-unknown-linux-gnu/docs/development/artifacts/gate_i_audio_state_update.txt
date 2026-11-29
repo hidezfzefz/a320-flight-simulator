@@ -1,0 +1,8 @@
+# Gate I: state-derived audio cues + read-only continuous state refresh
+STATUS: PASS
+played=[Stall, Overspeed, Wind, Warning, Warning, Caution, EngineRunning]
+stopped=[Stall, Overspeed, Wind, EngineRunning]
+voice_snapshots=1
+read_only_state=true
+deterministic=true
+note=recording mixer only; real cpal output needs an audio device and is not claimed here

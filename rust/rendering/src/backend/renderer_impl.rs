@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use sim_types::SimError;
 
+use crate::backend::cockpit_textures::{screens_visible, CockpitTextures};
 use crate::backend::device::{create_depth_texture, create_msaa_texture, surface_configuration};
 use crate::backend::geometry::{clear_scene_vertices, clear_scene_vertex_count, VERTEX_STRIDE};
 use crate::backend::uniforms::CameraUniform;
@@ -31,6 +32,9 @@ pub struct SceneContext<'a, 'f> {
     pub queue: &'a wgpu::Queue,
     /// The camera uniform bind group from this renderer (group 0).
     pub camera_bind_group: &'a wgpu::BindGroup,
+    /// B1 screen textures for this frame, updated by the renderer before the
+    /// pass. Scene hooks bind them to A2's cockpit screen-quad slots.
+    pub cockpit_textures: &'a CockpitTextures,
     pub frame: &'f FrameData<'f>,
     pub width: u32,
     pub height: u32,
@@ -74,6 +78,8 @@ pub struct WgpuRenderer {
     uniform_buffer: wgpu::Buffer,
     camera_bind_group_layout: wgpu::BindGroupLayout,
     camera_bind_group: wgpu::BindGroup,
+    /// Per-frame B1 cockpit display textures and their sampling pipeline.
+    cockpit_textures: CockpitTextures,
     vertex_buffer: wgpu::Buffer,
     vertex_count: u32,
     pipeline: wgpu::RenderPipeline,
@@ -157,6 +163,15 @@ impl WgpuRenderer {
                 resource: uniform_buffer.as_entire_binding(),
             }],
         });
+
+        // B1's PFD/ND/ECAM textures share this group-0 camera layout; the
+        // backend owns them so a scene hook never needs a device of its own.
+        let cockpit_textures = CockpitTextures::new(
+            &device,
+            &camera_bind_group_layout,
+            config.format,
+            sample_count,
+        );
 
         let vertices = clear_scene_vertices();
         let vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
@@ -261,6 +276,7 @@ impl WgpuRenderer {
             uniform_buffer,
             camera_bind_group_layout,
             camera_bind_group,
+            cockpit_textures,
             vertex_buffer,
             vertex_count: clear_scene_vertex_count(),
             pipeline,
@@ -307,6 +323,12 @@ impl WgpuRenderer {
 
     pub fn camera_bind_group_layout(&self) -> &wgpu::BindGroupLayout {
         &self.camera_bind_group_layout
+    }
+
+    /// Read-only view of the per-frame cockpit screen textures (diagnostics
+    /// and bounded-window evidence).
+    pub fn cockpit_textures(&self) -> &CockpitTextures {
+        &self.cockpit_textures
     }
 
     pub fn device(&self) -> &wgpu::Device {
@@ -435,6 +457,13 @@ impl WgpuRenderer {
     pub fn present_frame(&mut self, frame: &FrameData<'_>) -> Result<(), SimError> {
         self.update_uniform(frame);
 
+        // B1 display textures are a pure function of the read-only frame
+        // state. Upload every cockpit frame before the pass, so the A2 quads
+        // always sample the newest readings. Exterior modes skip the work.
+        if screens_visible(frame.camera_mode) {
+            self.cockpit_textures.upload_frame(&self.queue, &frame.state)?;
+        }
+
         // Collect completed timestamp readbacks without waiting on the GPU.
         #[cfg(feature = "gpu-timer-query")]
         if let Some(timer) = self.timer.as_mut() {
@@ -525,6 +554,7 @@ impl WgpuRenderer {
                     device: &self.device,
                     queue: &self.queue,
                     camera_bind_group: &self.camera_bind_group,
+                    cockpit_textures: &self.cockpit_textures,
                     frame,
                     width: self.width,
                     height: self.height,

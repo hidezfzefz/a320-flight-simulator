@@ -209,6 +209,58 @@ fi
 log "Gate H: $H_DECISION"
 
 # ---------------------------------------------------------------------------
+# Gate I (wave 2): GPU cockpit raster upload, APPR mode capture, audio-state
+# update. The default-feature run covers the CPU upload contract, the FCU latch
+# capture path and the state->audio event pipeline. The GPU half uses only pure
+# helpers (no device, no window) so it is safe on headless CI; like Gate D's
+# window, it is only recorded when a real wgpu backend and feature wiring exist.
+run_recorded gate_i "Gate I wave-2 capabilities (raster upload contract, APPR capture, audio state update)" \
+    cargo test -p a320-sim --test gates_i_wave2 -- --nocapture
+
+log ""
+log "=== Gate I: GPU cockpit raster upload (pure helper, --features gpu) ==="
+GPU_UPLOAD_DECISION="IGNORED"
+if ! gpu_backend_real || ! gpu_feature_wired; then
+    log "RESULT gate_i_gpu_upload: IGNORED -- reason: no real wgpu/winit backend or gpu feature wiring"
+elif grep -q 'pub fn rasterize_screen_upload' rust/rendering/src/backend/cockpit_textures.rs \
+     && grep -q 'fn gate_i_gpu_cockpit_textures_upload_pipeline_is_headless_verified' rust/app/tests/gates_i_wave2.rs; then
+    run_recorded gate_i_gpu_upload "A1 cockpit screen upload helper (CPU path, --features gpu; no device)" \
+        cargo test -p a320-sim --features gpu --test gates_i_wave2 -- --nocapture
+    if grep -q '^RESULT gate_i_gpu_upload: PASS' "$SUMMARY"; then
+        GPU_UPLOAD_DECISION="PASSED"
+    else
+        GPU_UPLOAD_DECISION="FAILED"
+    fi
+else
+    log "RESULT gate_i_gpu_upload: IGNORED -- reason: no public raster->upload helper / Gate I GPU test found"
+fi
+
+log ""
+log "=== Gate I: artifact-based decision (never a silent pass) ==="
+I_DECISION="IGNORED"
+I_REASONS=""
+if grep -q '^RESULT gate_i: FAIL' "$SUMMARY"; then
+    I_DECISION="FAILED"
+else
+    for area in raster_upload_contract appr_mode_capture audio_state_update; do
+        artifact="$ARTIFACTS/gate_i_$area.txt"
+        if [[ ! -f "$artifact" ]]; then
+            I_REASONS="$I_REASONS $area:no-artifact"
+        elif ! grep -q '^STATUS: PASS' "$artifact"; then
+            I_REASONS="$I_REASONS $area:no-pass-status"
+        fi
+    done
+    if [[ -n "$I_REASONS" ]]; then
+        I_DECISION="IGNORED"
+        log "RESULT gate_i: IGNORED -- reasons:$I_REASONS"
+    else
+        I_DECISION="PASSED"
+        log "RESULT gate_i: PASSED (raster upload contract, APPR capture, audio state update)"
+    fi
+fi
+log "Gate I: $I_DECISION; GPU upload helper: $GPU_UPLOAD_DECISION (pure CPU path; real Queue::write_texture needs a device and is not claimed here)"
+
+# ---------------------------------------------------------------------------
 log ""
 log "=== Ignored tests (with reasons from source) ==="
 grep -h -A1 '#\[ignore' rust/app/tests/gates_*.rs 2>/dev/null | tee -a "$SUMMARY" || true
@@ -219,6 +271,8 @@ log "Rust/CTest test outcomes counted across all recorded runs: $PASS_TOTAL pass
 log "Gate command failures: $GATE_FAILURES"
 log "Gate D window: $WINDOW_DECISION"
 log "Gate H new wave: $H_DECISION"
+log "Gate I wave 2: $I_DECISION"
+log "Gate I GPU upload helper: $GPU_UPLOAD_DECISION"
 if [[ $GATE_FAILURES -eq 0 && $FAIL_TOTAL -eq 0 ]]; then
     log "PHASE 4 ACCEPTANCE: PASS"
 else

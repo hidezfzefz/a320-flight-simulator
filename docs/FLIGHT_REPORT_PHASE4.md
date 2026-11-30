@@ -8,6 +8,21 @@ are **simulation outputs**, not flight-test data and not evidence of A320
 handling qualities. This report deliberately separates real simulation from
 demo scripts, temporary controllers and the experimental autopilot.
 
+## 0c. Wave-5 addendum (2026-11-30)
+
+- **Production landing CLI:** `cargo run -q -p a320-sim -- land --seconds 140`
+  now uses `ApproachController` (not the labelled Gate C demonstrator).
+  Measured: touchdown sink **1.84 m/s**, cross-track **4.85 m**,
+  `touchdown_on_runway: true`, final ground speed **1.0 m/s**. The 8 s
+  relight outage was removed by not calling `a320_reset` at the approach fix.
+- **Fourth airport:** KSEA added to world datasets and the UI airport
+  catalogue alongside KSFO, EGLL and LFPG.
+- **GUI window on this host:** the renderer now selects the X11 backend when
+  both X11 and Wayland are present. `timeout 12 cargo run -p a320-sim --features
+  gpu -- gui` stayed alive until the timeout with no surface error.
+- **Gate K** covers the production land CLI and fourth-airport dataset; all
+  earlier gates remain green.
+
 ## 0. Post-fix addendum (principal, 2026-11-23) — SUPERSEDES §5 divergence results
 
 The FBW sideslip-feedback sign was corrected (see

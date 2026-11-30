@@ -106,9 +106,10 @@ Each item below is an absence or an unverified approximation, not a success.
 - Still absent: textured/liveried aircraft models, a full 3D cockpit interior
   mesh, ground traffic, PBR materials/shadow maps beyond descriptors, and any
   visual fidelity validation against a real A320.
-- The GPU window test is `#[ignore]`d and is NOT counted as a pass without a
-  real display and a bounded self-test entry point; see
-  `scripts/acceptance_phase4.sh`.
+- The bounded GPU window self-test **runs and passes** with an interactive
+  display and `--features gpu` (Gate D: 1 passed, 0 failed — real Vulkan wgpu
+  frames). Only the separate capability **probe** is `#[ignore]`d and is never
+  counted as a pass; see `docs/development/artifacts/gate_d_gpu_window.txt`.
 - `rust/rendering` intentionally does not implement `Subsystem`: it is a
   frame-rate read-only consumer (documented waiver).
 
@@ -142,7 +143,10 @@ Each item below is an absence or an unverified approximation, not a success.
 
 ### 2.4 Avionics / ECAM / navigation
 - `rust/instruments` produces ASCII/read-only display products (FMA, alerts,
-  data views), not graphical PFD/ND.
+  data views); `cockpit::raster` additionally rasterises real state into
+  graphical RGBA8 PFD/ND/ECAM screens (wave 3), whose CPU byte-upload contract
+  is verified. This is a prototype display path, **not** a validated avionics
+  suite, and a real ILS state is still absent from the frozen contract.
 - No **full ECAM**: no electronic centralised aircraft monitoring with alert
   messages, procedures and system page diagrams.
 - No MCDU/FCU graphical interfaces.
@@ -169,10 +173,12 @@ Each item below is an absence or an unverified approximation, not a success.
   despite persistence/replay code existing in `sim-core`.
 - No integrated flight-behaviour regression test that asserts *stability* or
   track keeping (the existing suite asserts finiteness/determinism only).
-- **Performance is now profiled** (`docs/development/PERFORMANCE_PHASE4.md`),
-  but only as headless CPU work over 20 s of simulated time. There is **no
-  graphical frame-rate validation, no GPU timing, and no long-duration
-  performance/stability run**.
+- **Performance is profiled in two separate regimes**: headless CPU iterations
+  (`PERFORMANCE_PHASE4.md`) and real wgpu/winit displayed frames with
+  1% low, physics/update, CPU and memory (`PERFORMANCE_PHASE5.md`). They must
+  not be mixed. **Still absent:** GPU utilization percent / per-frame GPU time
+  (no counter or timer query), a paced long-run frame-time test, and a
+  long-duration performance/stability run.
 
 ### 2.7 Safety / certification
 - Not certified, not validated, not suitable for training credit. No DO-178C /
@@ -201,16 +207,22 @@ The CLI's `# integrated flight: OK` message only means the run ended with a
 `docs/FLIGHT_REPORT_PHASE4.md`).
 
 ### 2.10 Performance and GPU limitations
-- Profiled workload is headless: controller + fixed-step update + ASCII HUD.
-  There is no display, vsync or 3D scene. Reported "FPS" is CPU throughput,
+- **Headless** profiling (`PERFORMANCE_PHASE4.md`): controller + fixed-step
+  update + ASCII HUD, no display/vsync/3D scene. Its "FPS" is CPU throughput,
   **not** graphical frames per second.
-- GPU usage is **not measured**: the `gpu` feature links a real wgpu backend,
-  but no GPU timer queries or frame-time capture were run on a display. The
-  published performance numbers are from the headless build. Do not report
-  "0 % GPU" as a simulator result.
-- The 1% low frame time is sensitive to host noise (other agents compiling);
-  observed Release p99 ranged 88–715 µs across four runs. See
-  `docs/development/PERFORMANCE_PHASE4.md` §4.
+- **Real-window** profiling (`PERFORMANCE_PHASE5.md`): a bounded wgpu/winit
+  window presents 120 real frames and records displayed frame interval, 1% low,
+  physics and integrated update, CPU and memory. Its target of 60 fps is
+  nominal — the bounded driver does not pace to 60 fps and measured wall
+  throughput was 96–251 fps. This proves presentation, not a stable display
+  rate.
+- **GPU usage percent is not measured**: real frames are submitted on a real
+  adapter, but `intel_gpu_top` lacks the required permission, no sysfs
+  `gpu_busy_percent` is exposed and there is no GPU timer-query instrumentation.
+  Report **unavailable**, never "0 %" and never an invented value.
+- The 1% low is the 2nd-slowest of only 119 intervals and is dominated by
+  compositor/shared-host scheduling. It is a noise indicator, not a guaranteed
+  worst case. See `PERFORMANCE_PHASE5.md` §3.
 
 ## 3. What IS present (so the limitations are not misread)
 
@@ -231,8 +243,11 @@ The CLI's `# integrated flight: OK` message only means the run ended with a
   Historical divergence (evidence below) was caused by a sign error in the
   FBW sideslip feedback, not by gain tuning. After the fix the integrated AP
   passes a real 120 s closed-loop regression (max bank 0.011°, max beta
-  0.0145°). The AP remains **EXPERIMENTAL** because the 30-minute / multi-case
-  exit criteria are not met: `docs/development/EXPERIMENTAL_AP.md`.
+  0.0145°) and a 30-minute multi-case gate (1 800 s, max bank 20.75°, max beta
+  0.25°, ≤ 1.07 g, AP engaged at end; `ap_30min_regression.txt`). Those are
+  finite simulation outputs, **not** certification or handling-quality
+  validation. The AP remains **experimental**; see
+  `docs/development/EXPERIMENTAL_AP.md` for the exit criteria.
 - **Historical measured divergence (TEAM E / ROLE 2, 2026-11-22, before the
   sign fix; exact telemetry in `docs/FLIGHT_REPORT_PHASE4.md` §5):**
   - `fly --scenario flight --seconds 60 --wind-kt 0` ended at

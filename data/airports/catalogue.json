@@ -113,6 +113,40 @@
           }
         ],
         "reconciliation_note": "LFPG has four paved physical runways (eight ends) transcribed exactly from lfpg.json. True headings are 85-86 / 265-266 degrees, not the round 80/90/260/270 values in the placeholder UI catalogue; the unlit GRASS strip 08H/26H is intentionally omitted because OurAirports publishes no threshold elevations for it."
+      },
+      {
+        "icao": "KSEA",
+        "name": "Seattle–Tacoma International Airport",
+        "source_dataset": "data/airports/extra/ksea.json",
+        "runway_count": 3,
+        "runway_end_count": 6,
+        "runways": [
+          {
+            "id": "16C/34C",
+            "length_m": 2873.0448,
+            "ends": [
+              { "id": "16C", "heading_true_deg": 180.0 },
+              { "id": "34C", "heading_true_deg": 0.0 }
+            ]
+          },
+          {
+            "id": "16L/34R",
+            "length_m": 3627.4248,
+            "ends": [
+              { "id": "16L", "heading_true_deg": 180.0 },
+              { "id": "34R", "heading_true_deg": 0.0 }
+            ]
+          },
+          {
+            "id": "16R/34L",
+            "length_m": 2590.8,
+            "ends": [
+              { "id": "16R", "heading_true_deg": 180.0 },
+              { "id": "34L", "heading_true_deg": 0.0 }
+            ]
+          }
+        ],
+        "reconciliation_note": "KSEA has three paved physical runways (six ends). OurAirports publishes heading 360 for the 34C/34R/34L ends; these are normalised to 0 degrees in [0,360) by world::model, matching the dataset. The closed 'lower'/'high' record with no coordinates is intentionally omitted. KSEA is not yet in the selectable UI catalogue (rust/ui/src/airport.rs, owned by another agent): integration need for the principal, which must also move the dataset to data/airports/ksea.json for the auto-discovery gates."
       }
     ]
   }

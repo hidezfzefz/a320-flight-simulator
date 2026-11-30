@@ -299,6 +299,65 @@ fi
 log "Gate J: $J_DECISION"
 
 # ---------------------------------------------------------------------------
+# Gate K (wave 5): real GUI menu click-through, production land CLI and the
+# fourth-airport dataset. The window half is honest like Gate D: it is only
+# recorded when a display, a real backend and the bounded test exist; otherwise
+# its artifact is absent and the decision says IGNORED, never a silent pass.
+run_recorded gate_k "Gate K wave-5 capabilities (land CLI, fourth airport dataset)" \
+    cargo test -p a320-sim --test gates_k_wave5 -- --nocapture
+
+log ""
+log "=== Gate K: GUI menu click-through window decision ==="
+K_WINDOW_DECISION="IGNORED"
+if ! display_available || ! gpu_backend_real || ! gpu_feature_wired; then
+    log "RESULT gate_k_gui_window: IGNORED -- reason: no display / real wgpu backend / gpu feature wiring"
+elif ! grep -q 'fn gate_k_gpu_menu_click_through_bounded_window' rust/app/tests/gates_k_wave5.rs; then
+    log "RESULT gate_k_gui_window: IGNORED -- reason: no bounded menu-click window test found"
+else
+    run_recorded gate_k_gui_window "bounded winit/wgpu window with synthetic menu clicks (12 real frames)" \
+        cargo test -p a320-sim --features gpu --test gates_k_wave5 \
+        gate_k_gpu_menu_click_through_bounded_window -- --exact --nocapture
+    if grep -q '^RESULT gate_k_gui_window: PASS' "$SUMMARY"; then
+        K_WINDOW_DECISION="PASSED"
+    else
+        K_WINDOW_DECISION="FAILED"
+    fi
+fi
+
+log ""
+log "=== Gate K: artifact-based decision (never a silent pass) ==="
+K_DECISION="IGNORED"
+K_REASONS=""
+if grep -q '^RESULT gate_k: FAIL' "$SUMMARY" || [[ $K_WINDOW_DECISION == "FAILED" ]]; then
+    K_DECISION="FAILED"
+else
+    for pair in gui_menu_click_through:gate_k_gui_menu_click_through.txt \
+                land_cli:gate_k_land_cli.txt \
+                fourth_airport:gate_k_fourth_airport.txt; do
+        area="${pair%%:*}"
+        artifact="$ARTIFACTS/${pair#*:}"
+        if [[ ! -f "$artifact" ]]; then
+            reason="no-artifact (window run requires a display)"
+            [[ "$area" == "land_cli" || "$area" == "fourth_airport" ]] && reason="no-artifact"
+            K_REASONS="$K_REASONS $area:$reason"
+        elif grep -q '^STATUS: IGNORED' "$artifact"; then
+            reason=$(grep '^REASON:' "$artifact" | head -1 | sed 's/^REASON: //')
+            K_REASONS="$K_REASONS $area:$reason"
+        elif ! grep -q '^STATUS: PASS' "$artifact"; then
+            K_REASONS="$K_REASONS $area:unrecognised-status"
+        fi
+    done
+    if [[ -n "$K_REASONS" ]]; then
+        K_DECISION="IGNORED"
+        log "RESULT gate_k: IGNORED -- reasons:$K_REASONS"
+    else
+        K_DECISION="PASSED"
+        log "RESULT gate_k: PASSED (GUI menu click-through, land CLI, fourth airport dataset)"
+    fi
+fi
+log "Gate K: $K_DECISION; GUI click-through window: $K_WINDOW_DECISION"
+
+# ---------------------------------------------------------------------------
 log ""
 log "=== Ignored tests (with reasons from source) ==="
 grep -h -A1 '#\[ignore' rust/app/tests/gates_*.rs 2>/dev/null | tee -a "$SUMMARY" || true
@@ -312,6 +371,8 @@ log "Gate H new wave: $H_DECISION"
 log "Gate I wave 2: $I_DECISION"
 log "Gate I GPU upload helper: $GPU_UPLOAD_DECISION"
 log "Gate J wave 4: $J_DECISION"
+log "Gate K wave 5: $K_DECISION"
+log "Gate K GUI click-through window: $K_WINDOW_DECISION"
 if [[ $GATE_FAILURES -eq 0 && $FAIL_TOTAL -eq 0 ]]; then
     log "PHASE 4 ACCEPTANCE: PASS"
 else

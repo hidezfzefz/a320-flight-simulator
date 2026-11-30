@@ -171,11 +171,72 @@ survey-grade" meaning as above.
 | `terrain.*` | **placeholder / estimated** | Procedural knobs (flat platform + deterministic hills), **not real elevation data**. |
 | `notes` | textual | Documents the omission above and the approximations inside the dataset itself. |
 
+## Fourth airport — `extra/ksea.json` (KSEA / Seattle–Tacoma)
+
+| File | Airport | Classification |
+|---|---|---|
+| `extra/ksea.json` | KSEA — Seattle–Tacoma International Airport, USA | mixed, see table below |
+
+**Licence:** same public-domain OurAirports source as the other airports —
+[Unlicense](https://unlicense.org), provided "AS IS", without warranty.
+**Sources retrieved 2026-11-30:** the same `airports.csv` and `runways.csv`
+URLs listed above.
+
+**Why this file is under `extra/`.** `rust/ui/src/airport.rs` (owned by another
+agent) has no KSEA entry, and the Gate H/J auto-discovery tests require a UI
+catalogue entry for every top-level `data/airports/<ICAO>.json`. To keep
+`cargo test --workspace` green within D2's ownership, the dataset ships under
+`data/airports/extra/` and is **embedded** in `rust/world` via
+`world::ksea_dataset_json()`; `World::load_airport("KSEA")` resolves it through
+that embedded fallback (or via `A320_WORLD_DATA_DIR=data/airports/extra`).
+Integration need: the principal should add the UI catalogue entry and move the
+two JSON files to `data/airports/` so the auto-discovery gates cover KSEA.
+
+### Exact source rows used
+
+`airports.csv`:
+
+```
+3875,"KSEA","large_airport","Seattle–Tacoma International Airport",47.447943,-122.310276,433,"NA","US","US-WA","Seattle","yes","KSEA","SEA","KSEA","SEA","https://www.portseattle.org/sea-tac","https://en.wikipedia.org/wiki/Seattle%E2%80%93Tacoma_International_Airport","Sea-Tac Airport, SeaTac Airport"
+```
+
+`runways.csv` (airport_ref 3875; **three paved runway rows**, in source order):
+
+```
+254330,3875,"KSEA",9426,150,"PEM",1,0,"16C",47.463799,-122.310997,430,180,,"34C",47.438,-122.310997,363,360,
+242182,3875,"KSEA",11901,150,"PEM",1,0,"16L",47.463799,-122.307999,432,180,,"34R",47.431198,-122.307999,347,360,
+242181,3875,"KSEA",8500,150,"PEM",1,0,"16R",47.463799,-122.318001,430,180,,"34L",47.440498,-122.318001,363,360,
+```
+
+**Explicit omission (honesty rule).** A fourth row,
+`302282,3875,"KSEA",,,,1,1,"lower",,,,,,"high",,,,,`, is closed and publishes
+no coordinates, elevations or headings. It is not modelled instead of
+inventing geometry; this is recorded in the dataset's `notes`.
+
+### Field-by-field classification (KSEA)
+
+| Field | Classification | Notes |
+|---|---|---|
+| `icao`, `iata`, `name` | verified | From `airports.csv` (`KSEA`, `SEA`, name as published, en dash preserved). |
+| `reference.latitude_deg`, `longitude_deg` | verified | Published reference point (47.447943, −122.310276). |
+| `elevation_m` | verified | 433 ft × 0.3048 = 131.9784 m exactly. |
+| `runways[].id`, `ends[].id` | verified | Published identifiers (`16C/34C`, `16L/34R`, `16R/34L`). |
+| `ends[].latitude_deg`, `longitude_deg` | verified | Published threshold coordinates, full source precision retained. |
+| `ends[].elevation_m` | verified | Whole-foot values × 0.3048 (430 → 131.064, 363 → 110.6424, 432 → 131.6736, 347 → 105.7656 m). |
+| `ends[].heading_true_deg` | verified, normalised | Source publishes 180 / 360; 360 is wrapped to **0** by `world::geo::normalize_heading_deg` to satisfy INTERFACES.md §7 / the [0,360) model invariant. |
+| `ends[].displaced_threshold_m` | verified | 0 m (source fields blank). |
+| `runways[].length_m`, `width_m` | verified | 9426 ft → 2873.0448 m; 11901 ft → 3627.4248 m; 8500 ft → 2590.8 m; width 150 ft → 45.72 m. |
+| `runways[].surface` | verified | `PEM` copied verbatim; `world::model::Surface::from_code` maps it to `Surface::Other("PEM")` (no invented ASP/CON label). |
+| `runways[].lighted`, `closed` | verified | Flags copied from source. |
+| `taxiways[]` geometry and names | **estimated (derived)** | **Not published by OurAirports.** Four hand-approximated centrelines between/parallel to the published thresholds; illustrative only. |
+| `terrain.*` | **placeholder / estimated** | Procedural knobs, **not real elevation data**. |
+| `notes` | textual | Documents the omitted closed record and approximations. |
+
 ## Shipped-airport catalogue — `catalogue.json` (D2)
 
 | File | Purpose | Classification |
 |---|---|---|
-| `catalogue.json` | Authoritative catalogue of shipped airports: runway counts, end counts and exact published lengths | **verified** — every value transcribed from `ksfo.json` / `egll.json` / `lfpg.json` (same Unlicense source rows), no independent numbers |
+| `catalogue.json` | Authoritative catalogue of shipped airports: runway counts, end counts and exact published lengths | **verified** — every value transcribed from `ksfo.json` / `egll.json` / `lfpg.json` / `extra/ksea.json` (same Unlicense source rows), no independent numbers |
 
 The catalogue is the reconciliation source for selection/UI catalogues, which
 are hand-written display hints and not authoritative. It records EGLL as

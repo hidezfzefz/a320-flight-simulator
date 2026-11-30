@@ -144,11 +144,11 @@ impl AirportLodIndex {
         Self::default()
     }
 
-    /// Build an index containing the three shipped airports (KSFO, EGLL and
-    /// LFPG) with their embedded base and visual datasets.
+    /// Build an index containing the four shipped airports (KSFO, EGLL, LFPG
+    /// and KSEA) with their embedded base and visual datasets.
     pub fn from_builtin() -> Result<Self, String> {
         let mut index = Self::new();
-        for icao in ["KSFO", "EGLL", "LFPG"] {
+        for icao in ["KSFO", "EGLL", "LFPG", "KSEA"] {
             let text = crate::embedded_airport_json(icao)?;
             let airport = crate::parse_airport_document(text).map_err(|e| format!("{e:?}"))?;
             let visual = AirportVisual::for_icao(icao)?;

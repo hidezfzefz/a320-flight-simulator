@@ -37,11 +37,12 @@ cargo run -p a320-sim --features gpu -- gui
 ```
 
 The window opens on the real menu; mouse clicks drive `AppFlow` through
-aircraft/runway/weather/start-mode selection before physics starts. On this
-host the Vulkan driver does not expose `VK_KHR_wayland_surface`, so launching the
-full window here fails with a surface-creation error; the bounded GPU window
-test (Gate D) still proves real wgpu frames. Set `WINIT_UNIX_BACKEND=x11` or use
-a driver with Wayland surface support on your desktop.
+aircraft/runway/weather/start-mode selection before physics starts. On Linux
+with both Wayland and X11 available, the renderer explicitly selects the X11
+backend so hosts whose Vulkan driver only implements `VK_KHR_xcb_surface` can
+present (verified here: the window opened and stayed alive until the test
+timeout). If neither backend can create a surface, the error is reported
+honestly rather than replaced with an ASCII fallback.
 
 `--verbose` prints the ASCII PFD with a developer/debug overlay. The renderer
 is deliberately a **software HUD**, not a 3D view (see `docs/LIMITATIONS.md`).

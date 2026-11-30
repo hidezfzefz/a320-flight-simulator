@@ -303,8 +303,8 @@ mod tests {
     fn embedded_catalogue_parses_and_reconciles_with_all_datasets() {
         let c = AirportCatalogue::embedded().expect("embedded catalogue");
         assert_eq!(c.id, "shipped_airports_v1");
-        assert_eq!(c.icaos(), vec!["KSFO", "EGLL", "LFPG"]);
-        assert_eq!(c.entries.len(), 3);
+        assert_eq!(c.icaos(), vec!["KSFO", "EGLL", "LFPG", "KSEA"]);
+        assert_eq!(c.entries.len(), 4);
         assert!(c.licence.contains("Unlicense"));
         assert_eq!(AirportCatalogue::from_json(catalogue_json()).unwrap(), c);
         assert_eq!(c.validate_against_embedded(), Ok(()));
@@ -362,6 +362,22 @@ mod tests {
         assert_eq!(c.runway_length_m("LFPG", "08L"), Some(4215.0792));
         assert_eq!(c.runway_length_m("LFPG", "27L"), Some(4200.144));
         assert!(e.reconciliation_note.as_deref().unwrap_or("").contains("265-266"));
+    }
+
+    #[test]
+    fn ksea_entry_matches_shipped_dataset_exactly() {
+        let c = AirportCatalogue::embedded().unwrap();
+        let e = c.entry("KSEA").expect("KSEA entry");
+        assert_eq!(e.icao, "KSEA");
+        assert_eq!(e.name, "Seattle–Tacoma International Airport");
+        assert_eq!(e.source_dataset, "data/airports/extra/ksea.json");
+        assert_eq!(e.runway_count, 3);
+        assert_eq!(e.runway_end_count, 6);
+        let lengths: Vec<f64> = e.runways.iter().map(|r| r.length_m).collect();
+        assert_eq!(lengths, vec![2873.0448, 3627.4248, 2590.8]);
+        assert_eq!(c.runway_length_m("KSEA", "16C"), Some(2873.0448));
+        assert_eq!(c.runway_length_m("KSEA", "34L"), Some(2590.8));
+        assert!(e.reconciliation_note.as_deref().unwrap_or("").contains("UI catalogue"));
     }
 
     #[test]

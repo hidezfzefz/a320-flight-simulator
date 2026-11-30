@@ -1,0 +1,5 @@
+# Gate K: shipped `a320-sim land` binary (production CLI entry point)
+STATUS: PASS
+exit_code=0
+# final: alt=-0.1m on_ground=1 gs=1.0m/s
+note=the CLI branch currently runs the labelled landing demonstrator in main.rs; wiring it to ApproachController is a principal integration need

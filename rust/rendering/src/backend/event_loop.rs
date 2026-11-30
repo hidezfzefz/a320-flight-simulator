@@ -338,8 +338,7 @@ pub fn run_window_with_parts(
     input: Option<Box<dyn WindowEventSink>>,
     parts: Option<SceneParts>,
 ) -> Result<(), SimError> {
-    let event_loop = EventLoop::new()
-        .map_err(|e| SimError::InvalidConfiguration(format!("winit event loop: {e}")))?;
+    let event_loop = build_event_loop(false)?;
     let mut app = WindowApp::new(config, source, scene, input, parts, None, None);
     event_loop
         .run_app(&mut app)
@@ -350,32 +349,69 @@ pub fn run_window_with_parts(
     }
 }
 
-/// Build an event loop that is legal to create on a test harness thread.
-/// `cargo test` runs each test off the main thread, and winit/X11 rejects that
-/// by default. The permission is used only for this short-lived self-test
-/// window; the normal interactive path still uses `EventLoop::new()`.
-fn bounded_event_loop() -> Result<EventLoop<()>, SimError> {
-    let mut builder = EventLoop::builder();
-    #[cfg(target_os = "linux")]
-    {
-        // Winit prefers Wayland whenever WAYLAND_DISPLAY is set, but some
-        // drivers only expose VK_KHR_xcb_surface. For a self-test, prefer the
-        // explicitly advertised X11 display when there is one.
-        let x11_display = std::env::var("DISPLAY")
-            .map(|v| !v.trim().is_empty())
-            .unwrap_or(false);
-        if x11_display {
-            EventLoopBuilderExtX11::with_x11(&mut builder);
-        }
-        EventLoopBuilderExtX11::with_any_thread(&mut builder, true);
-    }
-    // A missing display can make winit panic during probing; convert that into
-    // an error so the gate reports the real reason instead of an abort.
+/// True only when `DISPLAY` names a real display. Kept pure so the selection
+/// rule can be tested headlessly without mutating process environment.
+fn x11_display_present(display: Option<String>) -> bool {
+    display.map(|v| !v.trim().is_empty()).unwrap_or(false)
+}
+
+/// Finish a winit builder, converting a missing display or a listener probe
+/// failure into an honest `Err` instead of an abort. A missing display can
+/// make winit panic inside `build()`, so the panic is caught here too.
+fn finish_event_loop(
+    mut builder: winit::event_loop::EventLoopBuilder<()>,
+) -> Result<EventLoop<()>, SimError> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || builder.build()))
         .map_err(|_| SimError::InvalidConfiguration(
             "winit event loop panicked: no interactive display is reachable".to_string(),
         ))?
         .map_err(|e| SimError::InvalidConfiguration(format!("winit event loop: {e}")))
+}
+
+/// Build the winit event loop used by both the interactive GUI and the bounded
+/// window self-test.
+///
+/// `any_thread` is set only by the bounded test: `cargo test` runs tests off
+/// the main thread and winit/X11 rejects that by default. The interactive GUI
+/// leaves it unset.
+///
+/// On Linux, an explicitly advertised `DISPLAY` wins over Wayland. Many hosts
+/// set both (`XDG_SESSION_TYPE=wayland` plus `DISPLAY=:0`) while their Vulkan
+/// driver only implements `VK_KHR_xcb_surface`: winit then opens a Wayland
+/// window and `wgpu::Instance::create_surface` fails with
+/// "Vulkan driver does not support VK_KHR_wayland_surface". Forcing the X11
+/// backend makes winit open an XCB window, which the same adapter can present
+/// to. If that fails for any reason, fall back to winit's normal backend
+/// selection rather than refusing to start.
+fn build_event_loop(any_thread: bool) -> Result<EventLoop<()>, SimError> {
+    #[cfg(target_os = "linux")]
+    {
+        if x11_display_present(std::env::var("DISPLAY").ok()) {
+            let mut builder = EventLoop::builder();
+            EventLoopBuilderExtX11::with_x11(&mut builder);
+            if any_thread {
+                EventLoopBuilderExtX11::with_any_thread(&mut builder, true);
+            }
+            match finish_event_loop(builder) {
+                Ok(event_loop) => return Ok(event_loop),
+                Err(e) => eprintln!("[rendering] X11 event loop unavailable ({e}); retrying default backend"),
+            }
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = any_thread;
+
+    let mut builder = EventLoop::builder();
+    #[cfg(target_os = "linux")]
+    if any_thread {
+        EventLoopBuilderExtX11::with_any_thread(&mut builder, true);
+    }
+    finish_event_loop(builder)
+}
+
+/// Event loop for the bounded self-test (allowed on a test harness thread).
+fn bounded_event_loop() -> Result<EventLoop<()>, SimError> {
+    build_event_loop(true)
 }
 
 /// Run a **bounded** window self-test: create a real window and wgpu surface,
@@ -433,6 +469,14 @@ pub fn run_bounded_window_with_parts(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn x11_is_preferred_only_when_display_is_set() {
+        assert!(x11_display_present(Some(":0".to_string())));
+        assert!(x11_display_present(Some("host:10.0".to_string())));
+        assert!(!x11_display_present(Some("   ".to_string())));
+        assert!(!x11_display_present(None));
+    }
 
     #[test]
     fn window_test_limits_are_bounded() {

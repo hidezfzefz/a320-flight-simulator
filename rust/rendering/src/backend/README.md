@@ -36,6 +36,16 @@ FPS (default 60), never by the physics timestep. `WindowEvent::Resized`
 reconfigures the surface and recreates depth/MSAA targets. Keys 1-4 switch
 camera modes, `D` toggles the debug flag, `Esc` closes the window.
 
+On Linux, both the interactive GUI and the bounded self-test use one shared
+event-loop builder (`build_event_loop`). When `DISPLAY` is set, it explicitly
+selects winit's **X11** backend even if `WAYLAND_DISPLAY`/`XDG_SESSION_TYPE`
+advertise Wayland. This is required on hosts whose Vulkan driver implements
+`VK_KHR_xcb_surface` but not `VK_KHR_wayland_surface`: without the override,
+winit opens a Wayland window and `create_surface` fails with "Vulkan driver
+does not support VK_KHR_wayland_surface". If X11 setup fails, the builder
+falls back to winit's default backend selection. The wgpu renderer and its
+Vulkan adapter are unchanged — there is no ASCII/stub fallback.
+
 ## Wiring A2 scenes (integration point for the principal)
 
 A2 builds CPU-side scenes, e.g. `Scene::from_cockpit(&state)` and

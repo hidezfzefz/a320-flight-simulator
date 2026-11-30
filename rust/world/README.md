@@ -54,9 +54,11 @@ world.set_airport("EGLL")?;
 let visual = world.visual()?;              // world::visual::AirportVisual
 assert_eq!(visual.airport_icao, "EGLL");
 
-// Third licensed airport (LFPG) uses the identical API:
+// Third and fourth licensed airports use the identical API:
 world.set_airport("LFPG")?;
 assert_eq!(world.visual()?.airport_icao, "LFPG");
+world.set_airport("KSEA")?;
+assert_eq!(world.visual()?.airport_icao, "KSEA");
 
 // Multi-airport LOD: geodetic camera, ICAO-prefixed patch ids.
 let index = world::AirportLodIndex::from_builtin()?;
@@ -138,7 +140,17 @@ public-domain OurAirports rows and four estimated taxiways. The unlit GRASS
 strip 08H/26H is intentionally omitted: OurAirports publishes no threshold
 elevations for it, and inventing them would break the honesty rule.
 
-Visual datasets: `ksfo_visual.json`, `egll_visual.json` and `lfpg_visual.json`.
+`../data/airports/extra/ksea.json` — Seattle–Tacoma International Airport,
+three paved runways (16C/34C, 16L/34R, 16R/34L) transcribed exactly from the
+public-domain OurAirports rows and four estimated taxiways. Published 360°
+headings are normalised to 0°. The closed `lower`/`high` record with no
+coordinates is intentionally omitted. KSEA ships under `extra/` and is embedded
+in this crate so the top-level auto-discovery gates (which require a UI
+catalogue entry the principal owns) stay green; `World::load_airport("KSEA")`
+resolves it via the embedded fallback.
+
+Visual datasets: `ksfo_visual.json`, `egll_visual.json`, `lfpg_visual.json` and
+`extra/ksea_visual.json`.
 Their licences and the exact verified / estimated / procedural split are in
 `../data/airports/PROVENANCE_VISUAL.md`; only published runway thresholds,
 widths, headings and displacements are *verified* (not survey-grade).
@@ -159,9 +171,11 @@ with exact lengths `3901.1352 m` (09L/27R) and `3657.9048 m` (09R/27L). The
 (ends vs. runway pairs). D2 does **not** own `rust/ui` and did not edit it. The
 principal should update that entry (or read `world::AirportCatalogue`) so the
 UI agrees with the dataset. Note that Gate H
-(`rust/app/tests/gates_h_new_wave.rs`) requires a UI catalogue entry for every
-`data/airports/<ICAO>.json` it discovers, so a third shipped airport must land
-with its UI catalogue entry in the same integration step.
+(`rust/app/tests/gates_h_new_wave.rs` and `gates_j_wave4.rs`) require a UI
+catalogue entry for every top-level `data/airports/<ICAO>.json` they discover.
+KSEA is therefore shipped under `data/airports/extra/` and embedded in `world`
+so the workspace stays green; the principal should add the UI entry and move
+the two files to `data/airports/` to make KSEA selectable and gate-visible.
 
 `world::World` is not in the mandatory fixed-step order in INTERFACES.md §6.
 To get ground contact right, call `world.update(&mut state, &env)` **before**

@@ -96,7 +96,7 @@ fn conditions_are_recorded_in_the_validated_setup() {
 
 #[test]
 fn catalogue_and_menu_expose_the_choices() {
-    assert_eq!(AIRPORTS.len(), 4);
+    assert_eq!(AIRPORTS.len(), 5);
     let ksfo = AIRPORTS.iter().find(|a| a.icao == "KSFO").unwrap();
     assert_eq!(runway_by_id(ksfo, "28r").unwrap().id, "28R");
     assert!(!runway_by_id(ksfo, "08L").is_some());

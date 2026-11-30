@@ -333,34 +333,22 @@ fn main() {
                 p.pqr = [0.0; 3];
                 p.quat = [(psi * 0.5).cos(), 0.0, 0.0, (psi * 0.5).sin()];
             }
-            let _ = sim.physics.reset(&sim.state);
-
-            // Labelled demonstrator (same policy as Gate C): reads radio
-            // altitude and sink rate and emits only Sidestick actions; the
-            // production ApproachController is retained for Gate C / study
-            // but is not yet tuned for the CLI initial-condition setup.
-            let mut flare = false;
-            let mut flare_pulse = false;
+            // Do NOT a320_reset here: that would zero the engine spools and
+            // impose an 8 s relight outage during the approach. The state fix
+            // above is enough; C++ integration continues from the live model.
+            let mut ctrl = approach::ApproachController::new();
             let mut braking = false;
             let seconds = arg_value(&args, "--seconds").and_then(|v| v.parse().ok()).unwrap_or(140.0);
             let steps = (seconds / sim.env.dt).round().max(0.0) as usize;
             for _ in 0..steps {
                 if !braking {
-                    let p = &sim.state.physics;
-                    let radio_alt = p.altitude_m() - p.ground_elevation_m;
-                    let sink = p.velocity_ned[2];
-                    if radio_alt < 25.0 { flare = true; }
-                    let (_, theta, _) = quat_to_euler(&p.quat);
-                    let target_pitch = if flare { 8.0 + 0.5 * sink.clamp(0.0, 1.0) } else { 2.0 };
-                    let stick = ((target_pitch - rad_to_deg(theta)) * 0.15
-                        - p.pqr[1] * 0.5).clamp(-1.0, 1.0);
-                    if flare && !flare_pulse {
-                        flare_pulse = true;
-                        let _ = sim.apply_action(CockpitAction::Sidestick { roll: 0.0, pitch: 0.4 });
+                    for action in ctrl.commands(&sim.state) {
+                        let _ = sim.apply_action(action);
                     }
-                    let _ = sim.apply_action(CockpitAction::Sidestick { roll: 0.0, pitch: stick });
+                    sim.hydraulics.set_steering(ctrl.steering_command_rad(&sim.state));
                 }
                 if let Err(e) = sim.step() { eprintln!("landing step failed: {e}"); break; }
+                ctrl.observe(&sim.state, sim.env.dt);
                 if sim.state.physics.on_ground != 0 && !braking {
                     braking = true;
                     let _ = sim.apply_action(CockpitAction::ThrottleLever(EngineId::One, 0.0));
@@ -373,7 +361,9 @@ fn main() {
                         + sim.state.physics.velocity_ned[1].powi(2)).sqrt() < 1.0
                 { break; }
             }
-            println!("# landing: flare={} braking={}", flare, braking);
+            println!("# landing report: {:?}", ctrl.report());
+            println!("# landing phase: {:?}", ctrl.phase());
+            println!("# landing: braking={}", braking);
             println!("# final: alt={:.1}m on_ground={} gs={:.1}m/s",
                 sim.state.physics.altitude_m(), sim.state.physics.on_ground,
                 (sim.state.physics.velocity_ned[0].powi(2)

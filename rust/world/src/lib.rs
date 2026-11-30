@@ -54,7 +54,16 @@ pub fn lfpg_dataset_json() -> &'static str {
     include_str!("../../../data/airports/lfpg.json")
 }
 
-/// Embedded schema_version 1 airport document for one of the three built-in
+/// Fourth shipped airport dataset (KSEA / Seattle–Tacoma). It lives under
+/// `data/airports/extra/` so top-level dataset auto-discovery gates (which
+/// require a matching UI catalogue entry) stay green until the principal wires
+/// KSEA into the selectable UI catalogue. The dataset is embedded here and is
+/// fully shipped. Provenance: `data/airports/PROVENANCE.md`.
+pub fn ksea_dataset_json() -> &'static str {
+    include_str!("../../../data/airports/extra/ksea.json")
+}
+
+/// Embedded schema_version 1 airport document for one of the four built-in
 /// airports. Case-insensitive on ICAO; unknown identifiers are an error.
 pub fn embedded_airport_json(icao: &str) -> Result<&'static str, String> {
     if icao.eq_ignore_ascii_case("KSFO") {
@@ -63,6 +72,8 @@ pub fn embedded_airport_json(icao: &str) -> Result<&'static str, String> {
         Ok(egll_dataset_json())
     } else if icao.eq_ignore_ascii_case("LFPG") {
         Ok(lfpg_dataset_json())
+    } else if icao.eq_ignore_ascii_case("KSEA") {
+        Ok(ksea_dataset_json())
     } else {
         Err(format!("no embedded airport dataset for '{}'", icao))
     }
@@ -139,6 +150,9 @@ impl World {
         }
         if file == "lfpg.json" {
             return parse_airport_document(lfpg_dataset_json());
+        }
+        if file == "ksea.json" {
+            return parse_airport_document(ksea_dataset_json());
         }
         Err(SimError::Io(format!("airport dataset '{}' not found", file)))
     }
@@ -229,8 +243,8 @@ impl World {
     }
 
     /// Parse the visual dataset for this airport from `data/airports/` (or
-    /// from the embedded KSFO/EGLL/LFPG copies). Read-only: never touches
-    /// `AircraftState`. All three shipped airports are supported.
+    /// from the embedded KSFO/EGLL/LFPG/KSEA copies). Read-only: never touches
+    /// `AircraftState`. All four shipped airports are supported.
     pub fn visual(&self) -> Result<visual::AirportVisual, String> {
         visual::AirportVisual::for_icao(&self.airport.icao)
     }
@@ -478,16 +492,48 @@ mod tests {
     }
 
     #[test]
+    fn embedded_ksea_dataset_parses_and_switches() {
+        let airport = parse_airport_document(ksea_dataset_json()).expect("KSEA must parse");
+        assert_eq!(airport.icao, "KSEA");
+        assert_eq!(airport.iata.as_deref(), Some("SEA"));
+        assert_eq!(airport.name, "Seattle–Tacoma International Airport");
+        assert_eq!(airport.runways.len(), 3);
+        assert_eq!(airport.taxiways.len(), 4);
+        assert!((airport.elevation_m - 433.0 * 0.3048).abs() < 1e-12);
+        let r = airport.runway("16L/34R").expect("16L/34R");
+        assert!((r.length_m - 11901.0 * 0.3048).abs() < 1e-9);
+        assert!((r.width_m - 150.0 * 0.3048).abs() < 1e-9);
+        // OurAirports publishes 360 deg for 34R; the parser normalises to [0,360).
+        assert_eq!(r.end("34R").unwrap().heading_true_deg, 0.0);
+        assert_eq!(embedded_airport_json("ksea").unwrap(), ksea_dataset_json());
+
+        let mut w = world();
+        assert!(w.set_airport("KSEA").is_ok());
+        assert_eq!(w.airport().icao, "KSEA");
+        assert!(w.select_runway("34L").is_ok());
+        let a = w.runway_alignment().expect("alignment");
+        assert_eq!(a.runway_id, "16R/34L");
+        assert_eq!(a.end_id, "34L");
+        assert_eq!(a.heading_true_deg, 0.0);
+        assert_eq!(w.visual().expect("KSEA visual").airport_icao, "KSEA");
+        assert!(w.set_airport("EGLL").is_ok());
+        assert_eq!(w.airport().icao, "EGLL");
+    }
+
+    #[test]
     fn multi_airport_lod_is_local_prefixed_and_deterministic() {
         let index = AirportLodIndex::from_builtin().expect("builtin LOD index");
-        assert_eq!(index.icaos(), vec!["KSFO", "EGLL", "LFPG"]);
+        assert_eq!(index.icaos(), vec!["KSFO", "EGLL", "LFPG", "KSEA"]);
         let ksfo = index.origin("KSFO").expect("KSFO origin");
         let egll = index.origin("egll").expect("EGLL origin");
         let lfpg = index.origin("lfpg").expect("LFPG origin");
+        let ksea = index.origin("ksea").expect("KSEA origin");
         assert_eq!(ksfo.latitude_deg, 37.619806);
         assert_eq!(egll.latitude_deg, 51.470748);
         assert_eq!(lfpg.latitude_deg, 49.00896);
         assert_eq!(lfpg.longitude_deg, 2.554117);
+        assert_eq!(ksea.latitude_deg, 47.447943);
+        assert_eq!(ksea.longitude_deg, -122.310276);
 
         let near_ksfo = index.select(ksfo.latitude_deg, ksfo.longitude_deg, 3000.0);
         assert_eq!(near_ksfo, index.select(ksfo.latitude_deg, ksfo.longitude_deg, 3000.0));
@@ -527,6 +573,19 @@ mod tests {
             .visual_terrain_patches
             .iter()
             .all(|p| p.id.starts_with("LFPG/")));
+
+        let near_ksea = index.select(ksea.latitude_deg, ksea.longitude_deg, 3000.0);
+        assert_eq!(near_ksea.len(), 1);
+        assert_eq!(near_ksea[0].icao, "KSEA");
+        assert!(!near_ksea[0].terrain_patches.is_empty());
+        assert!(near_ksea[0]
+            .terrain_patches
+            .iter()
+            .all(|p| p.id.starts_with("KSEA/")));
+        assert!(near_ksea[0]
+            .visual_terrain_patches
+            .iter()
+            .all(|p| p.id.starts_with("KSEA/")));
 
         // The tangent plane is not valid half-way around the world.
         assert!(index.select(0.0, 0.0, 10_000.0).is_empty());

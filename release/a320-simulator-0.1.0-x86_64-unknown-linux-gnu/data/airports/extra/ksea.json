@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "airport": {
+    "icao": "KSEA",
+    "iata": "SEA",
+    "name": "Seattle–Tacoma International Airport",
+    "reference": {
+      "latitude_deg": 47.447943,
+      "longitude_deg": -122.310276
+    },
+    "elevation_m": 131.9784,
+    "runways": [
+      {
+        "id": "16C/34C",
+        "ends": [
+          {
+            "id": "16C",
+            "latitude_deg": 47.463799,
+            "longitude_deg": -122.310997,
+            "elevation_m": 131.064,
+            "heading_true_deg": 180.0,
+            "displaced_threshold_m": 0.0
+          },
+          {
+            "id": "34C",
+            "latitude_deg": 47.438,
+            "longitude_deg": -122.310997,
+            "elevation_m": 110.6424,
+            "heading_true_deg": 0.0,
+            "displaced_threshold_m": 0.0
+          }
+        ],
+        "length_m": 2873.0448,
+        "width_m": 45.72,
+        "surface": "PEM",
+        "lighted": true,
+        "closed": false
+      },
+      {
+        "id": "16L/34R",
+        "ends": [
+          {
+            "id": "16L",
+            "latitude_deg": 47.463799,
+            "longitude_deg": -122.307999,
+            "elevation_m": 131.6736,
+            "heading_true_deg": 180.0,
+            "displaced_threshold_m": 0.0
+          },
+          {
+            "id": "34R",
+            "latitude_deg": 47.431198,
+            "longitude_deg": -122.307999,
+            "elevation_m": 105.7656,
+            "heading_true_deg": 0.0,
+            "displaced_threshold_m": 0.0
+          }
+        ],
+        "length_m": 3627.4248,
+        "width_m": 45.72,
+        "surface": "PEM",
+        "lighted": true,
+        "closed": false
+      },
+      {
+        "id": "16R/34L",
+        "ends": [
+          {
+            "id": "16R",
+            "latitude_deg": 47.463799,
+            "longitude_deg": -122.318001,
+            "elevation_m": 131.064,
+            "heading_true_deg": 180.0,
+            "displaced_threshold_m": 0.0
+          },
+          {
+            "id": "34L",
+            "latitude_deg": 47.440498,
+            "longitude_deg": -122.318001,
+            "elevation_m": 110.6424,
+            "heading_true_deg": 0.0,
+            "displaced_threshold_m": 0.0
+          }
+        ],
+        "length_m": 2590.8,
+        "width_m": 45.72,
+        "surface": "PEM",
+        "lighted": true,
+        "closed": false
+      }
+    ],
+    "taxiways": [
+      {
+        "id": "A",
+        "name": "Taxiway A (parallel, west of the centre runway)",
+        "width_m": 23.0,
+        "surface": "ASP",
+        "centreline": [
+          { "latitude_deg": 47.436252, "longitude_deg": -122.314266 },
+          { "latitude_deg": 47.462332, "longitude_deg": -122.314266 }
+        ]
+      },
+      {
+        "id": "B",
+        "name": "Taxiway B (parallel, east of the centre runway)",
+        "width_m": 23.0,
+        "surface": "ASP",
+        "centreline": [
+          { "latitude_deg": 47.436252, "longitude_deg": -122.305622 },
+          { "latitude_deg": 47.462332, "longitude_deg": -122.305622 }
+        ]
+      },
+      {
+        "id": "C",
+        "name": "Connector C (north cross-field)",
+        "width_m": 18.0,
+        "surface": "ASP",
+        "centreline": [
+          { "latitude_deg": 47.458735, "longitude_deg": -122.318002 },
+          { "latitude_deg": 47.458735, "longitude_deg": -122.305622 }
+        ]
+      },
+      {
+        "id": "D",
+        "name": "Connector D (south cross-field)",
+        "width_m": 18.0,
+        "surface": "ASP",
+        "centreline": [
+          { "latitude_deg": 47.441648, "longitude_deg": -122.318002 },
+          { "latitude_deg": 47.441648, "longitude_deg": -122.305622 }
+        ]
+      }
+    ],
+    "terrain": {
+      "platform_radius_m": 8000.0,
+      "blend_width_m": 1400.0,
+      "hill_amplitude_m": 70.0,
+      "hill_wavelength_m": 4800.0,
+      "seed": 20261130
+    },
+    "notes": {
+      "data_source": "OurAirports public-domain dataset (see PROVENANCE.md); three paved runways transcribed exactly (unit-converted, headings normalised to [0,360))",
+      "omitted_record": "The fourth OurAirports row (id 302282, ends 'lower'/'high') is closed and publishes no coordinates, elevations or headings; it is intentionally not modelled instead of inventing geometry.",
+      "taxiway_geometry": "derived/estimated - not published by OurAirports; not survey-grade",
+      "terrain": "procedural approximation - not real-world elevation data"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+# Gate K: fourth shipped airport dataset parsed, embedded, world-loaded and visual-checked
+# ui/catalogue/provenance fields are integration status, not a dataset failure
+STATUS: PASS
+airports=["KSEA"]
+airport_KSEA=3runways/132.0m_elev
+visual_KSEA=3runways/6buildings
+ui_catalogue_entry=true
+catalogue_entry=true
+provenance_entry=true
+visual_provenance_entry=true

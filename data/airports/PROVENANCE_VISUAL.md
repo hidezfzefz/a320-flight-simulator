@@ -5,11 +5,12 @@
 (data-only parser).
 
 This document is the licence and classification companion to
-`data/airports/ksfo_visual.json`, `data/airports/egll_visual.json` and
-`data/airports/lfpg_visual.json`. It follows the vocabulary of
-`docs/architecture/INTERFACES.md` §7 and `data/airports/PROVENANCE.md`.
-Sections 1–4 describe KSFO; section 5 describes the second airport, EGLL;
-section 6 describes the third airport, LFPG.
+`data/airports/ksfo_visual.json`, `data/airports/egll_visual.json`,
+`data/airports/lfpg_visual.json` and `data/airports/extra/ksea_visual.json`.
+It follows the vocabulary of `docs/architecture/INTERFACES.md` §7 and
+`data/airports/PROVENANCE.md`. Sections 1–4 describe KSFO; section 5 describes
+the second airport, EGLL; section 6 describes the third airport, LFPG; section 7
+describes the fourth airport, KSEA.
 
 ## 1. Licence
 
@@ -191,6 +192,57 @@ LFPG-specific illustrative apron and building footprints shown above.
 ### Accuracy limits / do NOT use for
 
 Same limits as KSFO (§4) and EGLL (§5): not survey-grade, no AIP/chart/DEM or
+imagery used, flat-platform elevation absorbs the published
+threshold-elevation differences, and the flat-earth approximation is only
+valid near the airport. Do not use for navigation, gate assignment,
+performance or any safety-critical purpose.
+
+## 7. Fourth airport — KSEA (`extra/ksea_visual.json`)
+
+Generated from `data/airports/extra/ksea.json` by the deterministic, stdlib-only
+script `data/airports/extra/generate_ksea_visual.py` (no RNG, no clock, no
+network; re-running reproduces the JSON byte for byte). The same licence terms
+as §1 apply: OurAirports source rows are **Unlicense / public domain**; all
+generated additions are **CC0-1.0 public-domain dedication** by the project
+authors (also usable under the repository MIT licence). Provided AS IS. The
+dataset lives under `extra/` so the top-level auto-discovery gates stay green
+until the principal adds the UI catalogue entry (see `PROVENANCE.md`, §KSEA).
+
+### Classification summary — verified vs estimated vs procedural
+
+| Group | Classification | Count | Source / method |
+|---|---|---|---|
+| Runway centreline endpoints + threshold positions | **verified_source_derived** | 3 runways, 6 ends | Exact flat-earth conversion of the published OurAirports threshold lat/lon from `extra/ksea.json`, relative to 47.447943, −122.310276. Verified as transcribed, *not* survey-grade. |
+| Runway width, surface, heading, displaced threshold per end | **verified_source_derived** | 3 runways, 6 ends | Verified fields copied from `extra/ksea.json`; published 360° headings normalised to 0°; surface code `PEM` retained verbatim (mapped to `Surface::Other("PEM")`). |
+| Runway markings (edge, centreline, threshold, aiming point, touchdown zone, designator) | **procedural** | 30 sets | Deterministic rules in the generator, applied to the verified centreline/width. Illustrative dimensions, **not** certified AIP/ICAO geometry. |
+| Taxiway centrelines | **estimated** | 4 | Hand-approximated in `extra/ksea.json`; OurAirports publishes no taxiway geometry. Not survey-grade. |
+| Taxiway centreline marking | **procedural** | 4 | Yellow styling of the estimated centreline. |
+| Apron polygons | **estimated** | 2 | Hand-authored illustrative footprints east of the parallel runways. Not an official airport diagram. |
+| Buildings (terminals, cargo, tower, fire station) | **estimated** | 6 | Illustrative footprints/heights; no real building data were consulted. Colour hints are render-only. |
+| Runway edge / threshold / end / approach light runs | **procedural** | 24 | Deterministic spacing from verified runway geometry. Real KSEA lighting configuration was **not** consulted. |
+| Taxiway centreline light runs | **procedural** | 4 | Deterministic spacing along the estimated taxiway centrelines. |
+| Point lights (beacon, obstruction) | **procedural** | 2 | Placed at illustrative building positions. |
+| Terrain patches | **procedural** | 20 | 4×4 near grid on the flat platform + 4 far samples of the documented procedural hill function. **No real elevation data.** |
+| `placeholder` | unused | 0 | Reserved in the legend for future render-only stand-ins. |
+
+**Bottom line:** only runway centrelines/thresholds and their published
+attributes are *verified*. Taxiways, aprons and buildings are *estimated*.
+Markings, all lighting and terrain are *procedural*. The closed
+`lower`/`high` record with no coordinates is intentionally absent from both
+datasets (see `PROVENANCE.md`).
+
+### Deterministic rules (KSEA)
+
+Coordinates are local NED east/north metres relative to the KSEA reference
+point (47.447943, −122.310276, 131.9784 m); `up_m` is metres above that
+reference, positive up. Conversion uses `R = 6 371 008.8 m` and the same
+flat-earth tangent plane as the other airports, rounded to millimetres. The
+generator applies the identical marking/lighting/terrain rules listed in §5,
+with the KSEA-specific illustrative apron and building footprints.
+
+### Accuracy limits / do NOT use for
+
+Same limits as the other airports: not survey-grade, no AIP/chart/DEM or
 imagery used, flat-platform elevation absorbs the published
 threshold-elevation differences, and the flat-earth approximation is only
 valid near the airport. Do not use for navigation, gate assignment,

@@ -81,8 +81,21 @@ pub const EGLL: AirportInfo = AirportInfo {
     ],
 };
 
+pub const KSEA: AirportInfo = AirportInfo {
+    icao: "KSEA",
+    name: "Seattle–Tacoma International",
+    runways: &[
+        RunwayInfo { id: "16C", heading_deg: 180, length_m: 2873 },
+        RunwayInfo { id: "34C", heading_deg: 0, length_m: 2873 },
+        RunwayInfo { id: "16L", heading_deg: 180, length_m: 3627 },
+        RunwayInfo { id: "34R", heading_deg: 0, length_m: 3627 },
+        RunwayInfo { id: "16R", heading_deg: 180, length_m: 2591 },
+        RunwayInfo { id: "34L", heading_deg: 0, length_m: 2591 },
+    ],
+};
+
 /// Stable catalogue order for menus.
-pub const AIRPORTS: &[AirportInfo] = &[KSFO, LFPG, KJFK, EGLL];
+pub const AIRPORTS: &[AirportInfo] = &[KSFO, LFPG, KJFK, EGLL, KSEA];
 
 /// Case-insensitive ICAO lookup.
 pub fn airport_by_icao(icao: &str) -> Option<&'static AirportInfo> {
@@ -112,7 +125,7 @@ mod tests {
 
     #[test]
     fn catalogue_is_consistent_and_covers_the_default() {
-        assert_eq!(AIRPORTS.len(), 4);
+        assert_eq!(AIRPORTS.len(), 5);
         let mut icaos = std::collections::HashSet::new();
         for airport in AIRPORTS {
             assert!(icaos.insert(airport.icao));
@@ -120,7 +133,8 @@ mod tests {
             assert!(!airport.runways.is_empty());
             for runway in airport.runways {
                 assert!(runway.id.len() >= 2);
-                assert!((1..=360).contains(&runway.heading_deg));
+                // 0 deg is a valid true heading (due north).
+                assert!((0..360).contains(&runway.heading_deg));
                 assert!(runway.length_m > 0);
             }
         }

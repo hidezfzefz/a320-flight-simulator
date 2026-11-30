@@ -26,7 +26,7 @@ jobs:
       # GPU profile needs a second winit event loop in the same process, which
       # winit/X11 forbids on Linux. Both skips are explicit, never silent passes.
       - name: Test workspace (gpu feature, headless-safe)
-        run: cargo test --workspace --features gpu -- --skip gate_d_gpu_bounded_window_presents_frames --skip integrated_gpu_simulation_full_profile
+        run: cargo test --workspace --features gpu -- --skip gate_d_gpu_bounded_window_presents_frames --skip integrated_gpu_simulation_full_profile --skip gate_k_gpu_menu_click_through_bounded_window
       - name: Gate H new-wave tests
         run: cargo test -p a320-sim --test gates_h_new_wave -- --nocapture
       - name: Gate I wave-2 tests (default features)
@@ -38,6 +38,10 @@ jobs:
         run: cargo test -p a320-sim --features gpu --test gates_i_wave2 -- --nocapture
       - name: Gate J wave-4 tests
         run: cargo test -p a320-sim --test gates_j_wave4 -- --nocapture
+      - name: Gate K wave-5 tests (default features)
+        run: cargo test -p a320-sim --test gates_k_wave5 -- --nocapture
+      # CI runners are headless: gate_k_gpu_menu_click_through_bounded_window is
+      # skipped above and only recorded by acceptance_phase4.sh on a display.
 
   cpp:
     name: C++ native tests (CTest)

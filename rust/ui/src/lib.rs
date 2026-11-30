@@ -40,7 +40,7 @@ pub use aircraft::{
 };
 pub use airport::{
     airport_by_icao, is_known_airport, is_known_runway, runway_by_id, AirportInfo, RunwayInfo,
-    AIRPORTS, EGLL, KJFK, LFPG, KSFO,
+    AIRPORTS, EGLL, KJFK, KSEA, LFPG, KSFO,
 };
 pub use flight_setup::{
     FlightSetup, StartMode, TimeOfDay, WeatherPreset, SIM_SPEED_MAX, SIM_SPEED_MIN,

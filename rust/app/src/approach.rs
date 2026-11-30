@@ -12,6 +12,25 @@
 //!
 //! The guidance and its tests live in `rust/hydraulics` (owned by the same
 //! role). The principal architect owns wiring this module into `main.rs`.
+//!
+//! ## CLI wiring (principal-owned `main.rs`, `land` branch)
+//!
+//! Replace the labelled Gate C demonstrator with one controller instance:
+//!
+//! ```ignore
+//! let mut ctl = approach::ApproachController::new();
+//! // after the approach-fix reset, inside the 140 s step loop:
+//! sim.hydraulics.set_steering(ctl.steering_command_rad(&sim.state));
+//! for action in ctl.commands(&sim.state) { sim.apply_action(action)?; }
+//! sim.step()?;
+//! ctl.observe(&sim.state, sim.env.dt); // AFTER a320_step
+//! ```
+//!
+//! `commands()` emits the full bounded set (gear, flaps, sidestick, rudder,
+//! brakes, both throttles, spoilers). Nosewheel steering has no `CockpitAction`
+//! variant, so it goes straight to its owning hydraulics subsystem setter;
+//! `observe()` must be called exactly once per step after the C++ step or the
+//! flare/touchdown telemetry and brake ramp will lag by one cycle.
 
 use cockpit::{CockpitAction, EngineId, FlapDetent, GearLeverPosition};
 use hydraulics::landing::{
@@ -287,6 +306,10 @@ mod cli_scenario_tests {
         touchdown_step: usize,
         touchdown_sink_m_s: f64,
         touchdown_contact: i32,
+        /// Horizontal distance from first gear contact to full stop (metres).
+        stopping_distance_m: f64,
+        /// Peak runway-relative cross-track deviation (metres).
+        max_cross_track_m: f64,
         final_ground_speed_m_s: f64,
         on_ground: bool,
         report: LandingReport,
@@ -297,7 +320,7 @@ mod cli_scenario_tests {
     fn run_cli_landing() -> CliOutcome {
         let mut sim = setup_land_sim();
         let mut ctl = ApproachController::new();
-        let mut td: Option<(usize, f64, i32)> = None;
+        let mut td: Option<(usize, f64, i32, [f64; 2])> = None;
         let mut all_finite = true;
         for i in 0..STEPS_140_S {
             let pre_step_sink = sim.state.physics.velocity_ned[2];
@@ -314,19 +337,25 @@ mod cli_scenario_tests {
                 && ctl.telemetry().last().map(|t| t.elevator_rad.is_finite()
                     && t.rudder_rad.is_finite() && t.throttle.is_finite()).unwrap_or(true);
             if sim.state.physics.on_ground != 0 && td.is_none() {
-                td = Some((i, pre_step_sink, sim.state.physics.contact));
+                td = Some((i, pre_step_sink, sim.state.physics.contact,
+                           [sim.state.physics.position_ned[0],
+                            sim.state.physics.position_ned[1]]));
             }
             let gs = sim.state.physics.velocity_ned[0]
                 .hypot(sim.state.physics.velocity_ned[1]);
             if td.is_some() && gs < STOP_SPEED_M_S { break; }
         }
-        let (touchdown_step, touchdown_sink_m_s, touchdown_contact) =
+        let (touchdown_step, touchdown_sink_m_s, touchdown_contact, td_pos) =
             td.expect("production controller must touch down");
         let p = &sim.state.physics;
+        let stopping_distance_m = (p.position_ned[0] - td_pos[0]).hypot(
+            p.position_ned[1] - td_pos[1]);
         CliOutcome {
             touchdown_step,
             touchdown_sink_m_s,
             touchdown_contact,
+            stopping_distance_m,
+            max_cross_track_m: ctl.report().max_cross_track_m,
             final_ground_speed_m_s: p.velocity_ned[0].hypot(p.velocity_ned[1]),
             on_ground: p.on_ground != 0,
             report: ctl.report(),
@@ -338,9 +367,11 @@ mod cli_scenario_tests {
     fn cli_land_scenario_touches_down_and_stops() {
         let o = run_cli_landing();
         println!("CLI land: touchdown step={} (t={:.1}s) sink={:.3} m/s contact={} \
+                  cross-track={:.3} m stopping-distance={:.1} m \
                   final gs={:.3} m/s phase-samples={}",
             o.touchdown_step, o.touchdown_step as f64 / 120.0,
             o.touchdown_sink_m_s, o.touchdown_contact,
+            o.max_cross_track_m, o.stopping_distance_m,
             o.final_ground_speed_m_s, o.report.samples);
         println!("CLI land report: {:?}", o.report);
 
@@ -362,6 +393,9 @@ mod cli_scenario_tests {
         assert!(o.on_ground, "aircraft left the ground after touchdown");
         assert!(o.final_ground_speed_m_s < STOP_SPEED_M_S,
             "aircraft did not stop: {:.3} m/s", o.final_ground_speed_m_s);
+        assert!(o.stopping_distance_m > 0.0
+            && o.stopping_distance_m < hydraulics::landing::RUNWAY_LENGTH_M,
+            "stopping distance out of range: {:.1} m", o.stopping_distance_m);
         assert!(o.all_finite, "non-finite state or command during the landing");
     }
 }

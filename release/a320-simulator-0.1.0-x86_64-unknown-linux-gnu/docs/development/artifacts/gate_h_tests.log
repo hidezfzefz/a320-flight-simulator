@@ -185,14 +185,14 @@ help: if you wish to disregard this recommendation, use `let _ = ...` to ignore 
 
 warning: `a320-sim` (bin "a320-sim") generated 19 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 1 suggestion)
 warning: `a320-sim` (test "gates_h_new_wave") generated 2 warnings
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
-     Running tests/gates_h_new_wave.rs (target/debug/build/a320-sim/cd666702979679b5/out/gates_h_new_wave-cd666702979679b5)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running tests/gates_h_new_wave.rs (target/debug/build/a320-sim/b1c3c298a9534a0f/out/gates_h_new_wave-b1c3c298a9534a0f)
 
 running 4 tests
 test gate_h_ui_flow_produces_a_validated_setup_for_the_real_simulator ... ok
 test gate_h_audio_events_drive_the_mixer_without_writing_state ... ok
-test gate_h_second_airport_dataset_and_visual_are_loadable ... ok
 test gate_h_cockpit_raster_output_capability ... ok
+test gate_h_second_airport_dataset_and_visual_are_loadable ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
 

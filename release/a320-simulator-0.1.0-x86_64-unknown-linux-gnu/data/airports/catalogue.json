@@ -71,6 +71,48 @@
           }
         ],
         "reconciliation_note": "EGLL has two physical runways (four threshold ends). Authoritative lengths are 3901.1352 m (09L/27R) and 3657.9048 m (09R/27L), exactly as published in egll.json. The placeholder hints in rust/ui/src/airport.rs count four threshold ends and round these to 3902 m / 3658 m; the 3902 m values should be corrected to 3901 m (or taken from this catalogue) by the owning agent."
+      },
+      {
+        "icao": "LFPG",
+        "name": "Charles de Gaulle International Airport",
+        "source_dataset": "data/airports/lfpg.json",
+        "runway_count": 4,
+        "runway_end_count": 8,
+        "runways": [
+          {
+            "id": "08L/26R",
+            "length_m": 4215.0792,
+            "ends": [
+              { "id": "08L", "heading_true_deg": 85.0 },
+              { "id": "26R", "heading_true_deg": 265.0 }
+            ]
+          },
+          {
+            "id": "08R/26L",
+            "length_m": 2699.9184,
+            "ends": [
+              { "id": "08R", "heading_true_deg": 85.1 },
+              { "id": "26L", "heading_true_deg": 265.1 }
+            ]
+          },
+          {
+            "id": "09L/27R",
+            "length_m": 2699.9184,
+            "ends": [
+              { "id": "09L", "heading_true_deg": 85.3 },
+              { "id": "27R", "heading_true_deg": 265.3 }
+            ]
+          },
+          {
+            "id": "09R/27L",
+            "length_m": 4200.144,
+            "ends": [
+              { "id": "09R", "heading_true_deg": 86.0 },
+              { "id": "27L", "heading_true_deg": 266.0 }
+            ]
+          }
+        ],
+        "reconciliation_note": "LFPG has four paved physical runways (eight ends) transcribed exactly from lfpg.json. True headings are 85-86 / 265-266 degrees, not the round 80/90/260/270 values in the placeholder UI catalogue; the unlit GRASS strip 08H/26H is intentionally omitted because OurAirports publishes no threshold elevations for it."
       }
     ]
   }

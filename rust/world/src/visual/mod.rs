@@ -37,7 +37,12 @@ pub fn egll_visual_json() -> &'static str {
     include_str!("../../../../data/airports/egll_visual.json")
 }
 
-/// Load `<icao>_visual.json` from `data/airports/`, then fall back to the two
+/// The third embedded visual dataset (LFPG / Paris Charles de Gaulle).
+pub fn lfpg_visual_json() -> &'static str {
+    include_str!("../../../../data/airports/lfpg_visual.json")
+}
+
+/// Load `<icao>_visual.json` from `data/airports/`, then fall back to the three
 /// embedded datasets. `A320_WORLD_DATA_DIR` may override the directory.
 /// This is a read-only data lookup; no `AircraftState` field is touched.
 pub fn visual_json_for_icao(icao: &str) -> Result<String, String> {
@@ -68,6 +73,9 @@ pub fn visual_json_for_icao(icao: &str) -> Result<String, String> {
     if icao.eq_ignore_ascii_case("EGLL") {
         return Ok(egll_visual_json().to_owned());
     }
+    if icao.eq_ignore_ascii_case("LFPG") {
+        return Ok(lfpg_visual_json().to_owned());
+    }
     Err(format!("visual dataset for '{}' not found", icao))
 }
 
@@ -90,8 +98,13 @@ impl AirportVisual {
         Self::from_json(egll_visual_json())
     }
 
+    /// Parse the shipped LFPG visual dataset (third licensed airport).
+    pub fn lfpg() -> Result<Self, String> {
+        Self::from_json(lfpg_visual_json())
+    }
+
     /// Parse the visual dataset for an ICAO identifier, from disk or from the
-    /// two embedded datasets. Returns an error for an unknown airport.
+    /// three embedded datasets. Returns an error for an unknown airport.
     pub fn for_icao(icao: &str) -> Result<Self, String> {
         Self::from_json(&visual_json_for_icao(icao)?)
     }

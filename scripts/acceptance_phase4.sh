@@ -261,6 +261,44 @@ fi
 log "Gate I: $I_DECISION; GPU upload helper: $GPU_UPLOAD_DECISION (pure CPU path; real Queue::write_texture needs a device and is not claimed here)"
 
 # ---------------------------------------------------------------------------
+# Gate J (wave 4): menu click-to-setup flow, APPR capture telemetry and the
+# third-airport dataset. The third-airport area self-upgrades when a dataset
+# lands; until then its artifact says IGNORED and the decision never says PASS.
+run_recorded gate_j "Gate J wave-4 capabilities (menu click setup, APPR capture telemetry, third airport)" \
+    cargo test -p a320-sim --test gates_j_wave4 -- --nocapture
+
+log ""
+log "=== Gate J: artifact-based decision (never a silent pass) ==="
+J_DECISION="IGNORED"
+J_REASONS=""
+if grep -q '^RESULT gate_j: FAIL' "$SUMMARY"; then
+    J_DECISION="FAILED"
+else
+    for pair in menu_click_setup:gate_j_menu_click_setup.txt \
+                appr_capture_telemetry:gate_j_appr_capture_telemetry.csv \
+                third_airport:gate_j_third_airport.txt; do
+        area="${pair%%:*}"
+        artifact="$ARTIFACTS/${pair#*:}"
+        if [[ ! -f "$artifact" ]]; then
+            J_REASONS="$J_REASONS $area:no-artifact"
+        elif grep -q '^STATUS: IGNORED' "$artifact"; then
+            reason=$(grep '^REASON:' "$artifact" | head -1 | sed 's/^REASON: //')
+            J_REASONS="$J_REASONS $area:$reason"
+        elif ! grep -q '^STATUS: PASS' "$artifact"; then
+            J_REASONS="$J_REASONS $area:unrecognised-status"
+        fi
+    done
+    if [[ -n "$J_REASONS" ]]; then
+        J_DECISION="IGNORED"
+        log "RESULT gate_j: IGNORED -- reasons:$J_REASONS"
+    else
+        J_DECISION="PASSED"
+        log "RESULT gate_j: PASSED (menu click setup, APPR capture telemetry, third airport dataset)"
+    fi
+fi
+log "Gate J: $J_DECISION"
+
+# ---------------------------------------------------------------------------
 log ""
 log "=== Ignored tests (with reasons from source) ==="
 grep -h -A1 '#\[ignore' rust/app/tests/gates_*.rs 2>/dev/null | tee -a "$SUMMARY" || true
@@ -273,6 +311,7 @@ log "Gate D window: $WINDOW_DECISION"
 log "Gate H new wave: $H_DECISION"
 log "Gate I wave 2: $I_DECISION"
 log "Gate I GPU upload helper: $GPU_UPLOAD_DECISION"
+log "Gate J wave 4: $J_DECISION"
 if [[ $GATE_FAILURES -eq 0 && $FAIL_TOTAL -eq 0 ]]; then
     log "PHASE 4 ACCEPTANCE: PASS"
 else

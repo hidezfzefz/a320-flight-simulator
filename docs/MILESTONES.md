@@ -33,7 +33,9 @@ Legend: `[x]` integrated + tested · `[~]` implemented, verification in progress
 - [x] FCU/MCDU interaction model, AP/FD modes, guidance and autothrust
 - [x] `wgpu-30` + `winit-0.30` interactive backend behind feature `gpu`; `cargo check -p a320-sim --features gpu` passes
 - [x] Graphical-frame display lists for PFD/ND/ECAM from real state (tested)
-- [ ] Textured 3D cockpit interior geometry (data model + interaction exist)
+- [x] Textured cockpit: PFD/ND/ECAM raster screens uploaded to the 3D cockpit
+      quads (wave 3, `db70901`; CPU byte contract + bounded window verified,
+      device-side upload only indirect — see wave-3 gaps below).
 
 ## Phase 4 — Interactive simulator — DELIVERED PROTOTYPE
 - [x] Real wgpu/winit window + depth/MSAA + camera; procedural A320 exterior, runway, taxiways, apron, buildings, terrain, sky, lighting descriptors
@@ -44,7 +46,9 @@ Legend: `[x]` integrated + tested · `[~]` implemented, verification in progress
 - [x] Landing: physical approach/flare/touchdown/rollout gate passes; CLI `land` stops on ground
 - [x] FBW sideslip sign root-cause fixed; AP passes a real 120 s closed-loop regression (still not 30-min certified)
 - [x] Gates A-E, G implemented in `rust/app/tests/gates_*.rs`
-- [ ] GPU window test remains `#[ignore]`d without an interactive display; never claimed as passed
+- [x] Bounded GPU window self-test runs and passes with a display + `--features gpu`
+  (Gate D: 1 passed, 0 failed). Only the separate capability **probe** remains
+  `#[ignore]`d; it is never claimed as a pass.
 
 ## Phase 5 — Refinement — PARTIAL
 ## Phase 6 — Release engineering — PARTIAL
@@ -91,3 +95,60 @@ Phase 4 agents is deliberately left unticked here.
 orchestration are a real (unvalidated) simulation; `run --scenario` laws are
 scripted demonstrators; `--demo-takeoff`/`run_cruise_demo` are temporary
 app-level controllers; `--ap` is experimental and not functional.
+
+## Phase 4 wave 3 — TEAM E / ROLE 2 measured addendum (2026-11-30)
+
+All ticks below are backed by a command this role ran on committed wave-3 HEAD
+`db70901`, or by a gate artifact recorded at that HEAD. Work owned by other
+agents is not re-certified here. Wave 3 is a **prototype refinement**, not a
+validated aircraft.
+
+- [x] Wave 3 committed (`db70901`): GPU cockpit screen textures, FCU latch
+      contract / APPR capture, state-derived audio, AppFlow wiring, Gate I.
+- [x] Workspace green **at committed `db70901`** (2026-11-30 03:43–03:45 UTC):
+      `cargo build --workspace` → exit 0; `cargo test --workspace` →
+      **549 passed, 0 failed, 3 ignored**; `./scripts/acceptance.sh` → **PASS**
+      (5/5 integrated subsystem scenarios, final states finite).
+- [x] Gate suite recorded PASS at wave-3 HEAD (E1,
+      `docs/development/artifacts/phase4_acceptance_summary.txt`): A 3/3, B 3/3,
+      C 2/2, D software 3/3, D GPU bounded window **1/1**, E 3/3, H 4/4,
+      I 3/3, I GPU upload helper 4/4; gate command failures 0.
+- [x] Real-window performance profile (this role): 3 × Release+GPU and
+      1 × Debug+GPU runs, **3 passed / 0 failed each**; 120/120 real frames
+      presented on a wgpu/winit window. Headline displayed frame time
+      **2 577.843 µs** avg, **29 078.282 µs** 1% low; physics **2.871 µs**;
+      integrated update **73.082 µs**; CPU **74.4 %** one core; peak RSS
+      **59.4 MiB**; GPU utilization **unavailable**. Full method, repeats and
+      caveats: `docs/development/PERFORMANCE_PHASE5.md`.
+- [x] AP regressions recorded as simulation output (not certification):
+      120 s → bank ≤ 0.0111°, beta ≤ 0.0145°, AP engaged at end; 30 min →
+      1 800 s, bank ≤ 20.75°, beta ≤ 0.25°, ≤ 1.07 g, AP engaged at end
+      (`docs/development/artifacts/ap_*_regression.txt`).
+- [x] Cockpit raster / GPU-upload contract verified: PFD/ND/ECAM RGBA8,
+      768×768, 256-byte alignment, state-sensitive, deterministic; CPU byte
+      contract only — see gap below.
+
+### Honest remaining gaps (wave 3, E2)
+
+- [ ] **GPU utilization percent / per-frame GPU time** — not measured. No
+      timer-query instrumentation and `intel_gpu_top` lacks CAP_PERFMON; see
+      `PERFORMANCE_PHASE5.md §5`. Not "0 %".
+- [ ] **60 fps pacing not demonstrated.** The bounded driver re-requests
+      redraws and presented at 96–251 fps wall, so the 120-frame profile is
+      ~0.5–1.2 s, not 2 s at a stable 60 fps. It proves real presentation, not
+      a guaranteed display rate.
+- [ ] **APPR capture uses a NavState geometry surrogate** — the frozen contract
+      has no ILS state. `simulation.rs` still forwards raw FCU levels with its
+      own edge latches; principal integration must decide whether to switch to
+      `apply_fcu_latches` (Gate I artifact).
+- [ ] **Audio playback not verified on hardware** — state-derived cues drive a
+      recording mixer; real `cpal` output needs an audio device.
+- [ ] **Real GPU upload on a device not independently verified.** Gate I checks
+      the pure CPU helper and byte contract; actual `Queue::write_texture` is
+      exercised only indirectly by the bounded window gate.
+- [ ] **Experimental AP still not certified.** The 30-min gate is finite,
+      stable-looking simulation output, not handling-quality validation; the
+      "OK" CLI marker still means finite, not correct.
+- [ ] **Phase 6 clean-room build / release notes** — still open.
+- [ ] Gate certification (A–I) remains TEAM E / ROLE 1's ownership; this role
+      quotes the recorded artifacts and does not re-certify them.

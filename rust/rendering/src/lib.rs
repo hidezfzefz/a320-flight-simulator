@@ -15,6 +15,8 @@
 //!   pass and a [`backend::SceneHook`] for role 2 geometry.
 //! - [`app`]: the application runner API (`run_gui`) the principal calls from
 //!   `a320-sim --gui`.
+//! - [`menu`]: reusable GPU-ready textured quad built from B2's
+//!   `ui::render_menu(&UiState)`, rasterised with B1's `cockpit::raster`.
 //! - [`mesh`] / [`scene`] (TEAM A / ROLE 2): procedural, validated CPU-side
 //!   A320 + airport geometry, materials, sun descriptors and upload buffers.
 //!   They produce draw commands for a backend; they do not present pixels yet.
@@ -25,8 +27,9 @@
 //! still a real, testable 2D text renderer in its default configuration.
 //! See `README.md` and `src/backend/README.md`.
 //!
-//! The default build is `std` + `sim-types` only, so `cargo build --workspace`
-//! always succeeds offline. The `gpu` Cargo feature enables pinned wgpu/winit
+//! The default build has no external crates: only the local, std-only
+//! `sim-types`, `cockpit` and `ui` crates, so `cargo build --workspace` always
+//! succeeds offline. The `gpu` Cargo feature enables pinned wgpu/winit
 //! dependencies and is disabled by default.
 
 #![forbid(unsafe_code)]
@@ -34,6 +37,7 @@
 pub mod app;
 pub mod backend;
 pub mod camera;
+pub mod menu;
 pub mod mesh;
 pub mod scene;
 pub mod gpu_backend;
@@ -53,6 +57,9 @@ pub use camera::{
     CameraRig, Mat4,
 };
 pub use gpu_backend::GpuRenderer;
+#[cfg(feature = "gpu")]
+pub use menu::MenuTexture;
+pub use menu::{render_menu_quad, render_menu_text, MenuQuad, MenuRenderer};
 pub use renderer::{FrameData, Renderer};
 pub use software::SoftwareRenderer;
 

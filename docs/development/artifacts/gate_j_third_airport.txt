@@ -1,0 +1,8 @@
+# Gate J: third shipped airport dataset parsed, catalogued and integrated
+# provenance_entry fields are informational; a missing companion entry is an integration need, not a dataset failure
+STATUS: PASS
+airports=["LFPG"]
+visual_LFPG=4runways/6buildings
+visual_provenance_entry=true
+airport_LFPG=4runways/119.5m_elev
+provenance_entry=true

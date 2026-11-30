@@ -116,11 +116,66 @@ survey-grade" meaning as for KSFO above.
 | `terrain.*` | **placeholder / estimated** | Procedural knobs (flat platform + deterministic hills), **not real elevation data**. |
 | `notes` | textual | Documents the above limitations inside the dataset itself. |
 
+## Third airport — `lfpg.json` (LFPG / Paris Charles de Gaulle)
+
+| File | Airport | Classification |
+|---|---|---|
+| `lfpg.json` | LFPG — Charles de Gaulle International Airport, France | mixed, see table below |
+
+**Licence:** same public-domain OurAirports source as KSFO/EGLL —
+[Unlicense](https://unlicense.org), provided "AS IS", without warranty.
+**Sources retrieved 2026-11-30:** the same `airports.csv` and `runways.csv`
+URLs listed above (OurAirports / davidmegginson daily data dump).
+
+### Exact source rows used
+
+`airports.csv`:
+
+```
+4185,"LFPG","large_airport","Charles de Gaulle International Airport",49.00896,2.554117,392,"EU","FR","FR-IDF","Paris (Roissy-en-France, Val-d'Oise)","yes","LFPG","CDG","LFPG",,"http://www.aeroportsdeparis.fr/","https://en.wikipedia.org/wiki/Charles_de_Gaulle_Airport","PAR, Aéroport Roissy-Charles de Gaulle, Roissy Airport"
+```
+
+`runways.csv` (airport_ref 4185; **four paved runway rows**, in source order):
+
+```
+235946,4185,"LFPG",13829,148,"ASP",1,0,"08L",48.99570083618164,2.5527400970458984,338,85,,"26R",48.99879837036133,2.610179901123047,318,265,1969
+235945,4185,"LFPG",8858,197,"CON",1,0,"08R",48.99290084838867,2.565659999847412,336,85.1,,"26L",48.99489974975586,2.6024301052093506,316,265.1,
+235948,4185,"LFPG",8858,197,"ASP",1,0,"09L",49.02470016479492,2.5248899459838867,378,85.3,,"27R",49.02669906616211,2.561690092086792,392,265.3,
+235947,4185,"LFPG",13780,148,"ASP",1,0,"09R",49.020599365234375,2.5130600929260254,370,86,,"27L",49.02370071411133,2.5702900886535645,387,266,1969
+```
+
+**Explicit omission (honesty rule).** OurAirports also publishes a fifth row,
+`608470,4185,"LFPG",1444,99,"GRASS",0,0,"08H",49.015769,2.558572,,85,,"26H",49.016089,2.564603,,265,`.
+It is an unlit grass strip with **no published threshold elevations**, so an
+exact verified transcription is impossible. It is deliberately not modelled
+instead of inventing elevations; this is recorded in the dataset's `notes`.
+
+### Field-by-field classification (LFPG)
+
+Same vocabulary and "verified = exact transcription + unit conversion, not
+survey-grade" meaning as above.
+
+| Field | Classification | Notes |
+|---|---|---|
+| `icao`, `iata`, `name` | verified | From `airports.csv` (`LFPG`, `CDG`, full name as published). |
+| `reference.latitude_deg`, `longitude_deg` | verified | Published airport reference point (49.00896, 2.554117). |
+| `elevation_m` | verified | 392 ft × 0.3048 = 119.4816 m exactly. |
+| `runways[].id`, `ends[].id` | verified | Published identifiers (`08L/26R`, `08R/26L`, `09L/27R`, `09R/27L`). |
+| `ends[].latitude_deg`, `longitude_deg` | verified | Published threshold coordinates, full source precision retained. |
+| `ends[].elevation_m` | verified | Whole-foot values × 0.3048 exactly (338 → 103.0224, 318 → 96.9264, 336 → 102.4128, 316 → 96.3168, 378 → 115.2144, 392 → 119.4816, 370 → 112.776, 387 → 117.9576 m). |
+| `ends[].heading_true_deg` | verified | Published true headings: **85 / 85.1 / 85.3 / 86** and **265 / 265.1 / 265.3 / 266** degrees. These are not the rounded 80/90/260/270 values in the placeholder UI catalogue. |
+| `ends[].displaced_threshold_m` | verified | 1969 ft → 600.1512 m on 26R and 27L; zero where blank. |
+| `runways[].length_m`, `width_m` | verified | 13829 ft → 4215.0792 m; 8858 ft → 2699.9184 m (twice); 13780 ft → 4200.144 m. Widths 148 ft → 45.1104 m and 197 ft → 60.0456 m. |
+| `runways[].surface`, `lighted`, `closed` | verified | ASP/CON surface codes and flags copied from source. |
+| `taxiways[]` geometry and names | **estimated (derived)** | **Not published by OurAirports.** Four hand-approximated centrelines between/parallel to the published thresholds (flat-earth conversion of illustrative lat/lon). Not survey-grade. |
+| `terrain.*` | **placeholder / estimated** | Procedural knobs (flat platform + deterministic hills), **not real elevation data**. |
+| `notes` | textual | Documents the omission above and the approximations inside the dataset itself. |
+
 ## Shipped-airport catalogue — `catalogue.json` (D2)
 
 | File | Purpose | Classification |
 |---|---|---|
-| `catalogue.json` | Authoritative catalogue of shipped airports: runway counts, end counts and exact published lengths | **verified** — every value transcribed from `ksfo.json` / `egll.json` (same Unlicense source rows), no independent numbers |
+| `catalogue.json` | Authoritative catalogue of shipped airports: runway counts, end counts and exact published lengths | **verified** — every value transcribed from `ksfo.json` / `egll.json` / `lfpg.json` (same Unlicense source rows), no independent numbers |
 
 The catalogue is the reconciliation source for selection/UI catalogues, which
 are hand-written display hints and not authoritative. It records EGLL as

@@ -19,17 +19,19 @@ sim-types.workspace = true
 wgpu = { version = "=30.0.2", optional = true, default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "gles", "dx12", "metal"] }
 winit = { version = "=0.30.13", optional = true }
 pollster = { version = "=0.4.0", optional = true }
-# B1's dependency-free software rasteriser supplies the cockpit screen pixels.
-# Optional for the same reason as wgpu: the default build stays offline and
-# dependency-light. It is enabled by the `gpu` feature along with the backend.
-cockpit = { path = "../cockpit", optional = true }
+# Local, std-only crates: B1's software rasteriser turns display lists into
+# padded RGBA8 buffers (cockpit screens and the reusable menu component), and
+# B2's UiState/render_menu is the menu component's read-only input. Neither
+# pulls an external dependency, so the default build remains fully offline.
+cockpit = { path = "../cockpit" }
+ui = { path = "../ui" }
 
 [features]
 default = []
 # Real wgpu-30 + winit-0.30 interactive backend. Enabling this links the GPU
 # implementation in src/backend/** and the application runner in src/app.rs.
 # It is never required by `cargo build --workspace`.
-gpu = ["dep:wgpu", "dep:winit", "dep:pollster", "dep:cockpit"]
+gpu = ["dep:wgpu", "dep:winit", "dep:pollster"]
 # Optional render-pass GPU timestamp queries (last frame GPU time in ns).
 # Implies `gpu`; the default build stays dependency-free and unchanged.
 gpu-timer-query = ["gpu"]

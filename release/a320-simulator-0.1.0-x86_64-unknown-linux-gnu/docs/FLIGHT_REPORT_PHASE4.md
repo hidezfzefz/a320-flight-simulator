@@ -1,6 +1,7 @@
 # Phase 4 flight / integration report (measured, with explicit labels)
 
-Owner: **TEAM E / ROLE 2**. Snapshot: **2026-11-22**.
+Owner: **TEAM E / ROLE 2**. Snapshot: **2026-11-22**; wave-3 addendum:
+**2026-11-30 (§8)**.
 
 All numbers below were produced by actually running the commands shown. They
 are **simulation outputs**, not flight-test data and not evidence of A320
@@ -67,7 +68,9 @@ run or certify them. They are not marked complete here.
 | `fly --scenario ready --demo-takeoff` pitch-hold + pitch-trim feed-forward | **temporary controller** | App-level sidestick and trim feed-forward injected through `CockpitAction`; exists to make the takeoff demo possible. Explicitly not FBW or autoflight fidelity. |
 | `fly --scenario flight` default path (`run_cruise_demo`) | **temporary controller** | App-level damped pitch-attitude hold; used because the integrated AP is unstable. Not an autopilot. |
 | `--ap` integrated path (`rust/autoflight` + AP→FBW adaptation) | **experimental AP — NOT FUNCTIONAL** | Unit tests pass in isolation; closed-loop runs diverge. See `docs/development/EXPERIMENTAL_AP.md`. |
-| `GpuRenderer`, 3D scenery, graphical PFD/MCDU, audio playback | **not implemented** | Stubs or ASCII/data models only. See `docs/LIMITATIONS.md`. |
+| `GpuRenderer`, 3D scenery | **prototype, real backend (as of wave 3)** | wgpu/winit window, procedural exterior and real bounded GPU window pass; not validated or certified. See §8. |
+| Graphical PFD/ND/ECAM screens | **prototype (as of wave 3)** | `cockpit::raster` produces RGBA8 screens from real state; GPU byte-upload contract verified, device upload only indirect. See §8. |
+| Audio playback | **recording mixer only (as of wave 3)** | State-derived cues are deterministic and edge-driven; real `cpal` output needs an audio device. See §8. |
 
 ## 4. Performance summary (see dedicated report for full numbers)
 
@@ -116,3 +119,102 @@ weather preset. A run returning `# integrated flight: OK` can be diverged.
 - Baseline counts corroborated by `docs/development/ACCEPTANCE_BASELINE.log`.
 - Benchmark source: `rust/app/tests/performance.rs`; orchestrator:
   `rust/app/src/simulation.rs`; CLI: `rust/app/src/main.rs`.
+
+## 8. Wave 3 addendum (2026-11-30, measured) — SUPERSEDES §3/§4 hardware claims
+
+Snapshot: committed wave-3 HEAD `db70901`, clean tree. §0–§7 above remain the
+historical baseline; the entries below update only what wave 3 actually changed
+and actually tested. Wave 3 is a **prototype refinement**; none of it is flight
+test data or certification evidence.
+
+### 8.1 Commands this role ran, exact outcomes
+
+| Check | Command | Result (exit / counts) |
+|---|---|---|
+| Build | `cargo build --workspace` | exit 0 |
+| Workspace tests | `cargo test --workspace` | **549 passed, 0 failed, 3 ignored** |
+| Baseline acceptance | `./scripts/acceptance.sh` | exit 0, `[acceptance] PASS`, 5/5 integrated scenarios finite |
+| Release + GPU profile | `cargo test --release --features gpu -p a320-sim --test performance -- --nocapture --test-threads=1` | **3 passed, 0 failed** (run 3×) |
+| Debug + GPU profile | `cargo test --features gpu -p a320-sim --test performance -- --nocapture --test-threads=1` | **3 passed, 0 failed** |
+| Headless Release profile | `cargo test --release -p a320-sim --test performance -- --nocapture --test-threads=1` | **3 passed, 0 failed** |
+
+Gate A–I outcomes below are quoted from the gate artifacts recorded at this HEAD
+by TEAM E / ROLE 1 (`phase4_acceptance_summary.txt`); this role did not
+re-certify them. After these runs, other agents began wave-4 edits to the live
+tree, so all results here describe `db70901` only.
+
+### 8.2 Gate results recorded at wave-3 HEAD
+
+| Gate | Suite | Recorded count |
+|---|---|---|
+| A | `gates_a_fbw` | 3 passed, 0 failed |
+| B | `gates_b_manual_flight` | 3 passed, 0 failed |
+| C | `gates_c_landing` | 2 passed, 0 failed |
+| D software | `gates_d_renderer` | 3 passed, 0 failed |
+| D GPU window | `gates_d_renderer::gate_d_gpu_bounded_window_presents_frames` (exact, `--features gpu`) | 1 passed, 0 failed — real Vulkan wgpu frames |
+| E | `gates_e_state_agreement` | 3 passed, 0 failed |
+| H | `gates_h_new_wave` | 4 passed, 0 failed |
+| I | `gates_i_wave2` | 3 passed, 0 failed |
+| I GPU helper | `gates_i_wave2` (`--features gpu`) | 4 passed, 0 failed — pure CPU upload helper, no device |
+
+### 8.3 Measured integration behaviour (simulation output, not flight test)
+
+| Area | Measured result | Source artifact |
+|---|---|---|
+| Input → FBW | Engine start through real input actions; N1 0.01 → 56.86 over 11 s, `running` [0,0] → [1,1] at t=8 s | `gate_a_engine_start_actions.csv` |
+| Manual flight | Taxi GS 0.001 → 3.819 m/s over 20.94 m; liftoff at t=55 s, IAS 155.5 kt; climb 3000 → 3017.9 m; turn Δheading −14.19° (max bank 19.99°); descent 3000 → 2575.6 m | `gate_b_*_phases.txt` |
+| Landing | Flare reduces sink 5.95 → 2.68 m/s; touchdown step 5640, sink −0.034 m/s, IAS 0.151 kt, cross-track 0.670 m, contact bits 6; rollout GS 71.17 → 0.008 m/s over 633.3 m. No scripted touchdown — contact from the ground model | `gate_c_landing_phases.txt` |
+| State agreement | At t=5 s IAS 238.5 kt, alt 2956.9 m, hdg 118.0°, N1 2.59, fuel 17 000 kg, green hyd 8.50 MPa, gear 0.574, renderer 4 422 bytes, 7 instrument lines — cockpit/renderer read the same state | `gate_e_state_agreement.txt` |
+| APPR arm/capture | `ApproachArmed` → FMA `LOC G/S`, held 120 steps, HDG/ALT suppressed, deterministic; **NavState geometry surrogate** (no ILS state in the frozen contract) | `gate_i_appr_mode_capture.txt` |
+| Audio state | Edge-driven cues `Stall/Overspeed/Wind/Warning/Caution/EngineRunning` play/stop deterministically, read-only state, 1 voice snapshot — **recording mixer only** | `gate_i_audio_state_update.txt` |
+| Cockpit raster / upload | PFD/ND/ECAM, 768×768 RGBA8, 256-byte alignment, opaque, deterministic, state-sensitive; **device upload verified = false** | `gate_i_raster_upload_contract.txt`, `gate_i_gpu_cockpit_textures.txt` |
+| AP regressions | 120 s: bank ≤ 0.0111°, beta ≤ 0.0145°, AP engaged; 30 min: 1 800 s, bank ≤ 20.75°, beta ≤ 0.25°, ≤ 1.07 g, AP engaged | `ap_120s_regression.txt`, `ap_30min_regression.txt` |
+
+### 8.4 Performance summary (real window; headless separate)
+
+Release headline on a real wgpu/winit window: displayed frame time **2 577.843 µs**
+avg, **29 078.282 µs** 1% low; **387.9 / 34.4** fps; physics **2.871 µs**;
+integrated update **73.082 µs**; CPU **74.4 %** of one core / **9.3 %** of
+machine; RSS 6.4 → 52.3 MiB, peak **59.4 MiB**; **120/120** frames presented;
+GPU utilization **unavailable**. Across three Release runs the frame average was
+2.47–2.59 ms and the 1% low 29.08–39.98 ms (2nd-slowest of 119 intervals — host
+noise, not an intrinsic worst case). Dedicated headless Release: **49.430 µs**
+avg frame (CPU iteration), **80.601 µs** 1% low, ~20 230 "FPS" throughput,
+physics **3.045 µs**, integrated update **13.685 µs**, peak RSS **5.2 MiB**, no
+GPU work. Full method and caveats: `docs/development/PERFORMANCE_PHASE5.md`.
+
+### 8.5 What wave 3 does and does not change in the classification
+
+- The GPU renderer, 3D scenery and cockpit **screens** are now real prototypes
+  with passing gates (§8.2) — the §3 row calling them "not implemented" is
+  historical. Graphical displays are read-only rasterised screens, not a
+  validated avionics suite.
+- Simulation integrity still holds: rendering/UI/audio read `AircraftState` and
+  never write it; inputs enter through `CockpitAction` → FBW.
+- Scripted demonstrators, temporary controllers and the experimental AP remain
+  labelled as such. The CLI `# integrated flight: OK` caveat in §2 still
+  applies: finite ≠ stable.
+
+### 8.6 Honest remaining gaps / integration needs (principal-owned where marked)
+
+1. **ILS/APPR fidelity** — capture is validated against a NavState geometry
+   surrogate because `rust/sim-types`, `rust/ffi` and `cpp/include` are frozen.
+   Principal integration must decide whether to add a real ILS state to the
+   contract and whether `simulation.rs` should switch from its own FCU edge
+   latches to the guarded `apply_fcu_latches` API.
+2. **Real GPU device upload** — Gate I verifies only the CPU helper and byte
+   contract; `Queue::write_texture` on a real device is covered only indirectly
+   by the bounded window gate. A dedicated device-side test is still needed.
+3. **Audio hardware** — the recording mixer is deterministic but no `cpal`
+   output device test exists; hardware playback remains unverified.
+4. **GPU utilisation / GPU time** — no counter or timestamp query, and
+   `intel_gpu_top` lacks permission. Do not report a percentage.
+5. **Display pacing** — the bounded window is not a 60 fps stability test;
+   a paced long-run frame-time test is still needed.
+6. **AP certification** — 30 min of finite stable simulation output is not
+   handling-quality validation; long-duration wind/turbulence robustness and
+   approach/flare with a real ILS remain open.
+7. **Workspace state** — green was verified at committed `db70901`
+   (§8.1); later wave-4 edits by other agents were in progress and must be
+   re-verified before any release claim. This role owns docs only and did not
+   modify code.

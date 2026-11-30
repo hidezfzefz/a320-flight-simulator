@@ -35,7 +35,7 @@
   [PASS] input-audio: no unsafe usage
   [PASS] ui: no unsafe usage
   [PASS] sim-types: no unsafe usage
-  [FAIL] app: unsafe-usage( rust/app/src/approach.rs:294:            "unsafe touchdown sink: {:.3} m/s", o.touchdown_sink_m_s);)
+  [PASS] app: no unsafe usage
 
 == Summary ==
-1 check(s) FAILED. See details above.
+All interface checks passed.

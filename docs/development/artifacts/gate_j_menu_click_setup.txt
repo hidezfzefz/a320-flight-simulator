@@ -1,0 +1,13 @@
+# Gate J: normalised menu clicks -> validated setup -> real simulator (GUI click model, no window)
+STATUS: PASS
+clicks=Navigate(AircraftSelection),SelectA320,Navigate(FlightSetup),SelectAirport(EGLL),SelectRunway(27R),SetWeather(Rain),SetStartMode(InFlight),Navigate(Simulation)
+hit_test_agrees_with_regions=true
+airport=EGLL
+runway=27R
+weather=rain
+start_mode=in_flight
+validated_setup_pure=true
+rejected_click_left_flow_unchanged=true
+simulator_configured=true
+steps=30
+note=clicks are model-level normalised coordinates; no GUI window or OS pointer device is involved

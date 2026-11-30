@@ -464,6 +464,10 @@ fn main() {
                         let (roll_cmd, pitch_cmd, thr_cmd) = sim.last_guidance();
                         println!("# guidance roll={:.3} pitch={:.3} thr={:.3} heading={:.1}",
                             roll_cmd, pitch_cmd, thr_cmd, sim.heading_deg());
+                        let appr = sim.autoflight.approach_summary(&sim.state);
+                        let (lat, vert) = appr.fma_parts();
+                        println!("# approach(label={}) FMA={}/{} EXPERIMENTAL",
+                            appr.label, lat, vert);
                     }
                     println!("# integrated flight: OK");
                 }

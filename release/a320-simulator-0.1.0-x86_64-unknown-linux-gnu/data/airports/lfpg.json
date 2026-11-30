@@ -1,0 +1,176 @@
+{
+  "schema_version": 1,
+  "airport": {
+    "icao": "LFPG",
+    "iata": "CDG",
+    "name": "Charles de Gaulle International Airport",
+    "reference": {
+      "latitude_deg": 49.00896,
+      "longitude_deg": 2.554117
+    },
+    "elevation_m": 119.4816,
+    "runways": [
+      {
+        "id": "08L/26R",
+        "ends": [
+          {
+            "id": "08L",
+            "latitude_deg": 48.99570083618164,
+            "longitude_deg": 2.5527400970458984,
+            "elevation_m": 103.0224,
+            "heading_true_deg": 85.0,
+            "displaced_threshold_m": 0.0
+          },
+          {
+            "id": "26R",
+            "latitude_deg": 48.99879837036133,
+            "longitude_deg": 2.610179901123047,
+            "elevation_m": 96.9264,
+            "heading_true_deg": 265.0,
+            "displaced_threshold_m": 600.1512
+          }
+        ],
+        "length_m": 4215.0792,
+        "width_m": 45.1104,
+        "surface": "ASP",
+        "lighted": true,
+        "closed": false
+      },
+      {
+        "id": "08R/26L",
+        "ends": [
+          {
+            "id": "08R",
+            "latitude_deg": 48.99290084838867,
+            "longitude_deg": 2.565659999847412,
+            "elevation_m": 102.4128,
+            "heading_true_deg": 85.1,
+            "displaced_threshold_m": 0.0
+          },
+          {
+            "id": "26L",
+            "latitude_deg": 48.99489974975586,
+            "longitude_deg": 2.6024301052093506,
+            "elevation_m": 96.3168,
+            "heading_true_deg": 265.1,
+            "displaced_threshold_m": 0.0
+          }
+        ],
+        "length_m": 2699.9184,
+        "width_m": 60.0456,
+        "surface": "CON",
+        "lighted": true,
+        "closed": false
+      },
+      {
+        "id": "09L/27R",
+        "ends": [
+          {
+            "id": "09L",
+            "latitude_deg": 49.02470016479492,
+            "longitude_deg": 2.5248899459838867,
+            "elevation_m": 115.2144,
+            "heading_true_deg": 85.3,
+            "displaced_threshold_m": 0.0
+          },
+          {
+            "id": "27R",
+            "latitude_deg": 49.02669906616211,
+            "longitude_deg": 2.561690092086792,
+            "elevation_m": 119.4816,
+            "heading_true_deg": 265.3,
+            "displaced_threshold_m": 0.0
+          }
+        ],
+        "length_m": 2699.9184,
+        "width_m": 60.0456,
+        "surface": "ASP",
+        "lighted": true,
+        "closed": false
+      },
+      {
+        "id": "09R/27L",
+        "ends": [
+          {
+            "id": "09R",
+            "latitude_deg": 49.020599365234375,
+            "longitude_deg": 2.5130600929260254,
+            "elevation_m": 112.776,
+            "heading_true_deg": 86.0,
+            "displaced_threshold_m": 0.0
+          },
+          {
+            "id": "27L",
+            "latitude_deg": 49.02370071411133,
+            "longitude_deg": 2.5702900886535645,
+            "elevation_m": 117.9576,
+            "heading_true_deg": 266.0,
+            "displaced_threshold_m": 600.1512
+          }
+        ],
+        "length_m": 4200.144,
+        "width_m": 45.1104,
+        "surface": "ASP",
+        "lighted": true,
+        "closed": false
+      }
+    ],
+    "taxiways": [
+      {
+        "id": "A",
+        "name": "Taxiway A (parallel, between the 09/27 pair)",
+        "width_m": 23.0,
+        "surface": "ASP",
+        "centreline": [
+          { "latitude_deg": 49.022, "longitude_deg": 2.519841 },
+          { "latitude_deg": 49.022, "longitude_deg": 2.554117 },
+          { "latitude_deg": 49.022, "longitude_deg": 2.560972 }
+        ]
+      },
+      {
+        "id": "B",
+        "name": "Taxiway B (parallel, south of the 08/26 pair)",
+        "width_m": 23.0,
+        "surface": "ASP",
+        "centreline": [
+          { "latitude_deg": 48.996819, "longitude_deg": 2.552746 },
+          { "latitude_deg": 48.996819, "longitude_deg": 2.581538 },
+          { "latitude_deg": 48.996819, "longitude_deg": 2.608959 }
+        ]
+      },
+      {
+        "id": "C",
+        "name": "Connector C (A to B, west)",
+        "width_m": 18.0,
+        "surface": "ASP",
+        "centreline": [
+          { "latitude_deg": 49.022, "longitude_deg": 2.53218 },
+          { "latitude_deg": 48.996819, "longitude_deg": 2.543149 }
+        ]
+      },
+      {
+        "id": "D",
+        "name": "Connector D (A to B, east)",
+        "width_m": 18.0,
+        "surface": "ASP",
+        "centreline": [
+          { "latitude_deg": 49.022, "longitude_deg": 2.560972 },
+          { "latitude_deg": 48.996819, "longitude_deg": 2.591135 }
+        ]
+      }
+    ],
+    "terrain": {
+      "platform_radius_m": 9000.0,
+      "blend_width_m": 1500.0,
+      "hill_amplitude_m": 45.0,
+      "hill_wavelength_m": 5200.0,
+      "seed": 20261130
+    },
+    "notes": {
+      "data_source": "OurAirports public-domain dataset (see PROVENANCE.md); four paved runways transcribed exactly (unit-converted)",
+      "omitted_runway": "The 1444 ft x 99 ft unlit GRASS strip 08H/26H is intentionally not modelled: OurAirports publishes no threshold elevations for it, so an exact verified transcription is impossible. This omission is documented in PROVENANCE.md.",
+      "taxiway_geometry": "derived/estimated - not published by OurAirports; not survey-grade",
+      "terrain": "procedural approximation - not real-world elevation data"
+    }
+  }
+}

@@ -5,10 +5,11 @@
 (data-only parser).
 
 This document is the licence and classification companion to
-`data/airports/ksfo_visual.json` and `data/airports/egll_visual.json`. It follows
-the vocabulary of `docs/architecture/INTERFACES.md` §7 and
-`data/airports/PROVENANCE.md`. Sections 1–4 describe KSFO; section 5 describes
-the second airport, EGLL.
+`data/airports/ksfo_visual.json`, `data/airports/egll_visual.json` and
+`data/airports/lfpg_visual.json`. It follows the vocabulary of
+`docs/architecture/INTERFACES.md` §7 and `data/airports/PROVENANCE.md`.
+Sections 1–4 describe KSFO; section 5 describes the second airport, EGLL;
+section 6 describes the third airport, LFPG.
 
 ## 1. Licence
 
@@ -145,3 +146,52 @@ Same limits as KSFO (§4): not survey-grade, no AIP/chart/DEM/imagery used,
 flat-platform elevation absorbs the published threshold-elevation differences,
 and the flat-earth approximation is only valid near the airport. Do not use for
 navigation, gate assignment, performance or any safety-critical purpose.
+
+## 6. Third airport — LFPG (`lfpg_visual.json`)
+
+Generated from `data/airports/lfpg.json` by the deterministic, stdlib-only
+script `data/airports/generate_lfpg_visual.py` (no RNG, no clock, no network;
+re-running reproduces the JSON byte for byte). The same licence terms as §1
+apply: OurAirports source rows are **Unlicense / public domain**; all generated
+additions are **CC0-1.0 public-domain dedication** by the project authors
+(also usable under the repository MIT licence). Provided AS IS.
+
+### Classification summary — verified vs estimated vs procedural
+
+| Group | Classification | Count | Source / method |
+|---|---|---|---|
+| Runway centreline endpoints + threshold positions | **verified_source_derived** | 4 runways, 8 ends | Exact flat-earth conversion of the published OurAirports threshold lat/lon from `lfpg.json`, relative to 49.00896, 2.554117. Verified as transcribed, *not* survey-grade. |
+| Runway width, surface, heading, displaced threshold per end | **verified_source_derived** | 4 runways, 8 ends | Verified fields copied from `lfpg.json` (whole-foot values converted exactly, e.g. 1969 ft → 600.1512 m). |
+| Runway markings (edge, centreline, threshold, aiming point, touchdown zone, designator) | **procedural** | 40 sets | Deterministic rules in the generator, applied to the verified centreline/width. Illustrative dimensions, **not** certified AIP/ICAO geometry. |
+| Taxiway centrelines | **estimated** | 4 | Hand-approximated in `lfpg.json`; OurAirports publishes no taxiway geometry. Not survey-grade. |
+| Taxiway centreline marking | **procedural** | 4 | Yellow styling of the estimated centreline. |
+| Apron polygons | **estimated** | 2 | Hand-authored illustrative footprints in the central/west apron area. Not an official airport diagram. |
+| Buildings (terminals, cargo, tower, fire station) | **estimated** | 6 | Illustrative footprints/heights; no real building data were consulted. Colour hints are render-only. |
+| Runway edge / threshold / end / approach light runs | **procedural** | 32 | Deterministic spacing from verified runway geometry. Real LFPG lighting configuration was **not** consulted. |
+| Taxiway centreline light runs | **procedural** | 6 | Deterministic spacing along the estimated taxiway centrelines. |
+| Point lights (beacon, obstruction) | **procedural** | 2 | Placed at illustrative building positions. |
+| Terrain patches | **procedural** | 20 | 4×4 near grid on the flat platform + 4 far samples of the same documented procedural hill function used by `rust/world/src/terrain.rs`. **No real elevation data.** |
+| `placeholder` | unused | 0 | Reserved in the legend for future render-only stand-ins. |
+
+**Bottom line:** only runway centrelines/thresholds and their published
+attributes are *verified*. Taxiways, aprons and buildings are *estimated*.
+Markings, all lighting and terrain are *procedural*. The unlit GRASS strip
+08H/26H is intentionally absent from both `lfpg.json` and this dataset because
+OurAirports publishes no threshold elevations for it (see `PROVENANCE.md`).
+
+### Deterministic rules (LFPG)
+
+Coordinates are local NED east/north metres relative to the LFPG reference
+point (49.00896, 2.554117, 119.4816 m); `up_m` is metres above that reference,
+positive up. Conversion uses `R = 6 371 008.8 m` and the same flat-earth
+tangent plane as KSFO/EGLL (§3, §5), rounded to millimetres. The generator
+applies the identical marking/lighting/terrain rules listed in §5, with the
+LFPG-specific illustrative apron and building footprints shown above.
+
+### Accuracy limits / do NOT use for
+
+Same limits as KSFO (§4) and EGLL (§5): not survey-grade, no AIP/chart/DEM or
+imagery used, flat-platform elevation absorbs the published
+threshold-elevation differences, and the flat-earth approximation is only
+valid near the airport. Do not use for navigation, gate assignment,
+performance or any safety-critical purpose.

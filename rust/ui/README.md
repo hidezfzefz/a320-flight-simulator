@@ -16,6 +16,14 @@ Owner: AGENT 20. See `docs/architecture/INTERFACES.md` for the frozen contract.
   `UiState`, exposes `navigate(Screen)` and `setup() -> &FlightSetup`, and adds
   `validated_setup()` / `into_setup()` which return an owned, catalogue-checked
   `FlightSetup` — the result the principal hands to `Simulator::configure`.
+- `hit_test` (`ui::hit_test`): deterministic, normalized `[0, 1]` menu
+  hit-testing. `menu_regions(&UiState) -> Vec<MenuRegion>` is the draw/click
+  map; `hit_test(state, x, y) -> Option<MenuAction>` is a pure lookup.
+  `AppFlow::handle_click(x, y) -> Result<bool, SimError>` resolves a pointer
+  position and applies the action through the validated guided steps —
+  `handle_clicks`, `regions`, `region_for_action` and `apply_menu_action` are
+  the batching/introspection counterparts. No clock, randomness or
+  `AircraftState` write is involved.
 - `aircraft`: a one-entry catalogue with an explicit "Airbus A320 (CFM56-5B)"
   label. Every other aircraft name is rejected; no other airframe is
   selectable.
@@ -38,13 +46,15 @@ Owner: AGENT 20. See `docs/architecture/INTERFACES.md` for the frozen contract.
 
 **There is no graphical user interface in this crate or in this repository at
 present.** No window is opened, no pixels or widgets are drawn, no event loop
-or GPU API is used, and no keyboard/mouse input is handled. `render_menu` is
-pure string formatting for the headless CLI.
+or GPU API is used, and no OS mouse/keyboard events are read. `handle_click`
+accepts an *abstract* normalised `(x, y)` from a future backend; the backend
+still owns event capture and re-mapping screen pixels into `[0, 1]`.
+`render_menu` is pure string formatting for the headless CLI.
 
 The UI model is toolkit-agnostic on purpose: a future `wgpu`/`egui` (or other)
-backend can consume `UiState`, `FlightSetup` and `Settings` without changing
-the state machine or validation rules. Nothing in this crate claims that such a
-backend exists.
+backend can consume `UiState`, `FlightSetup`, `Settings` and `MenuRegion`
+rectangles without changing the state machine or validation rules. Nothing in
+this crate claims that such a backend exists.
 
 ## Transition table
 
@@ -108,6 +118,20 @@ debrief are ordinary flow states (`pause()`, `resume()`, `debrief()`,
 `exit_to_menu()`, `restart_flight()`); the simulator is paused/resumed by the
 principal when those transitions occur — this crate only reports the state.
 
+The same result can be reached from pointer input. A backend draws
+`flow.regions()` and forwards each click in normalised coordinates:
+
+```rust
+for region in flow.regions() { /* draw region.rect + region.label */ }
+let (x, y) = /* event position rescaled into [0, 1] */;
+if flow.handle_click(x, y)? { /* a hotspot was applied */ }
+```
+
+`MenuAction::Navigate(Screen::Simulation)` on the setup screen calls
+`enter_cockpit()`, so the click path uses the same A320/catalogue gates as the
+named methods. A miss is `Ok(false)`; a rejected action is `Err` with no state
+change.
+
 ## Explicit approximations and limitations
 
 - `FlightSetup` ICAO and runway validation checks **format only** (four ASCII
@@ -134,10 +158,17 @@ principal when those transitions occur — this crate only reports the state.
   last-wins duplicate keys; it is not a full RFC 8259 validator.
 - `Debriefing` is a screen state only; no scoring or flight-log generation is
   implemented here.
+- The click layout is a **fixed normalised grid**, not a measurement of the
+  text produced by `render_menu`. The navigation buttons follow the same order
+  as the rendered "Available:" list, but a GUI must draw from `MenuRegion`
+  rectangles (or rescale its own widget positions into `[0, 1]`) for clicks to
+  land where they look. Airports and runways are individual buttons; weather,
+  time, start mode and speed use four to five discrete presets, not free-form
+  text entry.
 
 ## Tests
 
-`cargo test -p ui` — 50 tests: the full transition matrix, history, validation
+`cargo test -p ui` — 56 tests: the full transition matrix, history, validation
 (bad ICAO/runway/speed), defaults, JSON round trips, menu labels and
 determinism, the read-only `Subsystem::update`, A320-only selection,
 airport/runway catalogue validation, guided-flow gates, condition recording,
@@ -145,7 +176,11 @@ pause/debrief/restart coverage, and the public-API `AppFlow` menu-to-flight /
 configure hand-off tests (`rust/ui/tests/app_flow.rs`). The full-lifecycle
 adapter tests (`rust/ui/tests/b2_adapter_flow.rs`) add two complete flight
 cycles on one `AppFlow`, purity of `validated_setup()` in valid and invalid
-states, and out-of-context pause/debrief guard checks.
+states, and out-of-context pause/debrief guard checks. The menu click tests
+(`rust/ui/src/hit_test.rs`, `rust/ui/tests/menu_click_flow.rs`) cover
+deterministic/non-overlapping regions, centre-to-action round trips, invalid
+coordinates, a full click sequence that yields a validated `FlightSetup`,
+pause/debrief/restart by click, and harmless misses/rejections.
 
 ## Ownership
 

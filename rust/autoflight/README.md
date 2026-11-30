@@ -70,6 +70,30 @@ The frozen `rust/app/src/simulation.rs` currently uses its own `prev_fcu_*`
 edge flags and an inline copy of the stick adapter; this contract is the
 documented API those two pieces should call when the principal integrates it.
 
+## Experimental APPR demo entry point (C2)
+
+`Autoflight::approach_summary(&AircraftState) -> autoflight::ApproachSummary`
+is the read-only telemetry entry point for an APPR demonstration. It returns,
+in one snapshot: the mandatory `APPR_DEMO_LABEL`
+(`"EXPERIMENTAL APPR DEMO (surrogate; no ILS/RA)"`), AP engagement, active and
+armed modes, `loc_captured` / `gs_captured`, whether the surrogate would capture
+now, the exact `ApproachSurrogate` inputs, altitude/AGL/vertical speed/ground
+speed and the last AP attitude/throttle targets. `ApproachSummary::captured()`,
+`fma_parts()` and `is_experimental_demo()` are display helpers. The method
+writes nothing, so it is safe at frame rate; callers must show `label` next to
+the data so the surrogate is never presented as an ILS approach
+(`PHASE4_INTERFACES.md` §3).
+
+`rust/autoflight/tests/appr_demo.rs` contains
+`experimental_appr_demo_holds_captured_loc_gs_for_five_minutes`: 36 000 fixed
+steps (300 s) with held HDG/ALT latches, asserting `LOC` + `G/S` capture and
+consistent telemetry throughout. It uses the **existing** route-based 3°
+surrogate and a documented test-only kinematic plant (constant ground speed,
+first-order vertical response); 100 kt and a 14 NM start keep the surrogate
+airborne for five minutes. This is a mode/telemetry regression, **not** a flight
+test, an ILS approach or a performance claim. The full C++ closed-loop capture
+tests remain the short (20–40 s) ones in `tests/approach_fbw_loop.rs`.
+
 ## Engagement rules
 
 - **AP** engages only with electrical power, a finite/normalized attitude with
@@ -177,6 +201,9 @@ offsets, no approach procedures.
    owns those). No FCU "managed speed" schedules.
 7. Selected heading/altitude/speed values are authoritative inside this
    module and written into `ApState` every step.
+8. The five-minute APPR demo uses a test-only kinematic plant, not the C++
+   integrator; its 100 kt / 14 NM start is a demonstration setup, not
+   performance data, and there is no autoland or touchdown phase.
 
 ## Tests
 
@@ -205,6 +232,12 @@ and bit-for-bit deterministic repeatability. New coverage:
 - `src/guidance.rs` unit tests: the exposed stick adapter matches the app's
   inline formula exactly, is bounded/damped and maps non-finite inputs to a
   centred stick.
+- `src/approach.rs` demo-telemetry tests: `approach_summary()` is read-only,
+  reports the experimental label and captured FMA on the geometric path, and
+  reports the FCU-altitude fallback with no route leg.
+- `tests/appr_demo.rs`: the **experimental five-minute demo** — 36 000 steps of
+  captured LOC/G-S with held HDG/ALT latches, checked step-by-step against the
+  telemetry snapshot and the route-based surrogate (test-only kinematic plant).
 
 The AP is still **experimental**: these tests demonstrate capture and bounded
 flight in this simulator, not a certified approach or a successful landing.

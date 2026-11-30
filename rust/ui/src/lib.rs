@@ -12,7 +12,10 @@
 //! B2 entry point: it drives the menu → aircraft → airport/runway → conditions
 //! → cockpit → pause/debrief state machine and returns a validated
 //! `FlightSetup` through [`AppFlow::validated_setup`], ready for
-//! `Simulator::configure`. See `rust/ui/README.md` for the supported scope and
+//! `Simulator::configure`. [`AppFlow::handle_click`] adds deterministic,
+//! normalized menu hit-testing: a click resolves to a [`MenuAction`] and is
+//! applied through those same validated steps, so pointer input cannot bypass
+//! the flow's gates. See `rust/ui/README.md` for the supported scope and
 //! explicit approximations.
 //!
 //! Design rules followed here: fixed defaults (no wall-clock reads), bounded
@@ -25,6 +28,7 @@ mod aircraft;
 mod airport;
 mod flight_setup;
 pub mod flow;
+pub mod hit_test;
 mod json;
 mod menu;
 mod screen;
@@ -42,6 +46,7 @@ pub use flight_setup::{
     FlightSetup, StartMode, TimeOfDay, WeatherPreset, SIM_SPEED_MAX, SIM_SPEED_MIN,
 };
 pub use flow::AppFlow;
+pub use hit_test::{menu_regions, MenuAction, MenuRect, MenuRegion, SPEED_PRESETS};
 pub use menu::render_menu;
 pub use screen::{allowed_transitions, can_transition, Screen, UiState, MAX_HISTORY};
 pub use settings::{

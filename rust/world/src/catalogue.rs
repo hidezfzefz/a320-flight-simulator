@@ -300,11 +300,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn embedded_catalogue_parses_and_reconciles_with_both_datasets() {
+    fn embedded_catalogue_parses_and_reconciles_with_all_datasets() {
         let c = AirportCatalogue::embedded().expect("embedded catalogue");
         assert_eq!(c.id, "shipped_airports_v1");
-        assert_eq!(c.icaos(), vec!["KSFO", "EGLL"]);
-        assert_eq!(c.entries.len(), 2);
+        assert_eq!(c.icaos(), vec!["KSFO", "EGLL", "LFPG"]);
+        assert_eq!(c.entries.len(), 3);
         assert!(c.licence.contains("Unlicense"));
         assert_eq!(AirportCatalogue::from_json(catalogue_json()).unwrap(), c);
         assert_eq!(c.validate_against_embedded(), Ok(()));
@@ -346,6 +346,22 @@ mod tests {
         assert_eq!(e.runway_end_count, 8);
         let lengths: Vec<f64> = e.runways.iter().map(|r| r.length_m).collect();
         assert_eq!(lengths, vec![3617.976, 3468.9288, 2331.72, 2639.568]);
+    }
+
+    #[test]
+    fn lfpg_entry_matches_shipped_dataset_exactly() {
+        let c = AirportCatalogue::embedded().unwrap();
+        let e = c.entry("lfpg").expect("LFPG entry");
+        assert_eq!(e.icao, "LFPG");
+        assert_eq!(e.name, "Charles de Gaulle International Airport");
+        assert_eq!(e.source_dataset, "data/airports/lfpg.json");
+        assert_eq!(e.runway_count, 4);
+        assert_eq!(e.runway_end_count, 8);
+        let lengths: Vec<f64> = e.runways.iter().map(|r| r.length_m).collect();
+        assert_eq!(lengths, vec![4215.0792, 2699.9184, 2699.9184, 4200.144]);
+        assert_eq!(c.runway_length_m("LFPG", "08L"), Some(4215.0792));
+        assert_eq!(c.runway_length_m("LFPG", "27L"), Some(4200.144));
+        assert!(e.reconciliation_note.as_deref().unwrap_or("").contains("265-266"));
     }
 
     #[test]

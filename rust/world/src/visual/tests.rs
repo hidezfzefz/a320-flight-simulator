@@ -413,15 +413,149 @@ fn egll_fingerprint_is_stable() {
     assert_eq!(a.canonical_fingerprint(), "8e072c05dbd43a75");
 }
 
+fn lfpg_visual() -> AirportVisual {
+    AirportVisual::lfpg().expect("embedded LFPG visual dataset must validate")
+}
+
 #[test]
-fn visual_loader_resolves_both_airports_and_rejects_unknowns() {
+fn embedded_lfpg_visual_json_is_valid_and_complete() {
+    let v = lfpg_visual();
+    assert_eq!(v.id, "lfpg_visual_v1");
+    assert_eq!(v.airport_icao, "LFPG");
+    assert_eq!(v.source_dataset, "data/airports/lfpg.json");
+    assert_eq!(v.reference.latitude_deg, 49.00896);
+    assert_eq!(v.reference.longitude_deg, 2.554117);
+    assert_eq!(v.reference.elevation_m, 119.4816);
+    assert_eq!(v.runway_patches().len(), 4);
+    assert_eq!(v.taxiway_patches().len(), 4);
+    assert_eq!(v.apron_patches().len(), 2);
+    assert_eq!(v.building_patches().len(), 6);
+    assert_eq!(v.light_runs().len(), 38);
+    assert_eq!(v.point_lights().len(), 2);
+    assert_eq!(v.terrain_patches().len(), 20);
+    assert_eq!(v.markings().len(), 44);
+    assert!(v.licence.contains("Unlicense"));
+    assert!(v.licence.contains("CC0-1.0"));
+    let legend: Vec<&str> = v.provenance_legend().iter().map(|e| e.label.as_str()).collect();
+    assert_eq!(legend, vec![
+        "verified_source_derived", "estimated", "procedural", "placeholder"
+    ]);
+    for r in &v.runways {
+        assert_eq!(r.provenance, Provenance::VerifiedSourceDerived);
+        assert!(r.ends.iter().all(|e| e.provenance == Provenance::VerifiedSourceDerived));
+        assert!(r.markings.iter().all(|m| m.provenance == Provenance::Procedural));
+        for end in &r.ends {
+            assert!(v.light_runs().iter().any(|l| {
+                l.id.starts_with(&format!("{}-{}", r.id, end.id)) && l.kind == LightKind::Threshold
+            }));
+            assert!(v.light_runs().iter().any(|l| {
+                l.id.starts_with(&format!("{}-{}", r.id, end.id)) && l.kind == LightKind::Approach
+            }));
+        }
+    }
+    assert!(v.taxiways.iter().all(|t| t.provenance == Provenance::Estimated));
+    assert!(v.aprons.iter().all(|a| a.provenance == Provenance::Estimated));
+    assert!(v.buildings.iter().all(|b| b.provenance == Provenance::Estimated));
+    assert!(v.light_runs.iter().all(|l| l.provenance == Provenance::Procedural));
+    assert!(v.point_lights.iter().all(|l| l.provenance == Provenance::Procedural));
+    assert!(v.terrain_patches.iter().all(|p| p.provenance == Provenance::Procedural));
+}
+
+#[test]
+fn lfpg_runway_and_taxiway_geometry_matches_verified_source() {
+    let v = lfpg_visual();
+    let source = World::load_airport("LFPG").expect("LFPG base dataset");
+    let origin = GeoOrigin {
+        latitude_deg: v.reference.latitude_deg,
+        longitude_deg: v.reference.longitude_deg,
+        elevation_m: v.reference.elevation_m,
+    };
+    for visual_runway in &v.runways {
+        let r = source.runway(&visual_runway.id).expect("visual runway exists in source");
+        assert_eq!(visual_runway.width_m, r.width_m);
+        assert_eq!(visual_runway.surface, r.surface);
+        for (i, end) in r.ends().iter().enumerate() {
+            let expected = geodetic_to_ned(
+                end.threshold.latitude_deg, end.threshold.longitude_deg,
+                end.elevation_m, &origin,
+            );
+            let actual = visual_runway.ends[i].threshold_ned;
+            assert!((actual[0] - expected[0]).abs() <= 0.001 + f64::EPSILON);
+            assert!((actual[1] - expected[1]).abs() <= 0.001 + f64::EPSILON);
+            assert_eq!(visual_runway.centerline_ned[i], actual);
+            assert_eq!(visual_runway.ends[i].id, end.id);
+            assert_eq!(visual_runway.ends[i].heading_true_deg, end.heading_true_deg);
+            assert_eq!(visual_runway.ends[i].elevation_m, end.elevation_m);
+            assert_eq!(visual_runway.ends[i].displaced_threshold_m, end.displaced_threshold_m);
+        }
+    }
+    for taxiway in &v.taxiways {
+        let twy = source.taxiways.iter().find(|t| t.id == taxiway.id).expect("taxiway");
+        for (actual, point) in taxiway.centerline_ned.iter().zip(twy.centreline.iter()) {
+            let expected = geodetic_to_ned(
+                point.latitude_deg, point.longitude_deg, v.reference.elevation_m, &origin,
+            );
+            assert!((actual[0] - expected[0]).abs() <= 0.001 + f64::EPSILON);
+            assert!((actual[1] - expected[1]).abs() <= 0.001 + f64::EPSILON);
+        }
+    }
+}
+
+#[test]
+fn lfpg_marking_light_and_terrain_geometry_is_well_formed() {
+    let v = lfpg_visual();
+    for m in v.markings() {
+        assert!(m.width_m > 0.0 && m.width_m.is_finite());
+        assert!(m.lines.iter().all(|line| line.len() >= 2));
+        assert!(m.areas.iter().all(|area| area.len() >= 3));
+        assert!(m.lines.iter().flatten().chain(m.areas.iter().flatten())
+            .all(|p| p[0].is_finite() && p[1].is_finite()));
+    }
+    let designators: Vec<&str> = v.markings().iter()
+        .filter(|m| m.kind == MarkingKind::Designator)
+        .filter_map(|m| m.label.as_deref())
+        .collect();
+    assert_eq!(designators,
+        vec!["08L", "26R", "08R", "26L", "09L", "27R", "09R", "27L"]);
+    let expected_lights: usize = v.light_runs().iter().map(|r| r.count).sum::<usize>()
+        + v.point_lights().len();
+    let lights = v.light_positions();
+    assert_eq!(lights.len(), expected_lights);
+    assert_eq!(lights, v.light_positions());
+    assert!(lights.iter().all(|l| l.position_ned.iter().all(|x| x.is_finite())));
+    for p in v.terrain_patches() {
+        assert!(p.half_size_m > 0.0 && p.half_size_m.is_finite());
+        assert!(p.mean_elevation_m.is_finite());
+        assert!(p.center_ned.iter().all(|x| x.is_finite()));
+        if p.detail_level == 2 {
+            assert!((p.mean_elevation_m - v.reference.elevation_m).abs() < 1e-9);
+        }
+    }
+}
+
+#[test]
+fn lfpg_fingerprint_is_stable() {
+    let a = lfpg_visual();
+    let b = AirportVisual::from_json(lfpg_visual_json()).expect("parse");
+    assert_eq!(a, b);
+    assert_eq!(a.canonical_fingerprint(), b.canonical_fingerprint());
+    // Pinned digest of the shipped LFPG v1 dataset; any silent data drift
+    // breaks this test. Recompute deliberately by editing the constant.
+    assert_eq!(a.canonical_fingerprint(), "895ed11f0a7b8465");
+}
+
+#[test]
+fn visual_loader_resolves_three_airports_and_rejects_unknowns() {
     assert_eq!(AirportVisual::for_icao("ksfo").unwrap(), visual());
     assert_eq!(AirportVisual::for_icao("EGLL").unwrap(), egll_visual());
+    assert_eq!(AirportVisual::for_icao("lfpg").unwrap(), lfpg_visual());
     assert!(visual_json_for_icao("ZZZZ").is_err());
     assert!(visual_json_for_icao("").is_err());
     let mut w = World::new();
     assert!(w.set_airport("EGLL").is_ok());
     assert_eq!(w.visual().unwrap().airport_icao, "EGLL");
+    assert!(w.set_airport("LFPG").is_ok());
+    assert_eq!(w.visual().unwrap().airport_icao, "LFPG");
 }
 
 #[test]

@@ -36,6 +36,8 @@ jobs:
       # rendering crate / bounded GPU window gate, never claimed as a pass here.
       - name: Gate I GPU cockpit raster upload (gpu feature, headless-safe)
         run: cargo test -p a320-sim --features gpu --test gates_i_wave2 -- --nocapture
+      - name: Gate J wave-4 tests
+        run: cargo test -p a320-sim --test gates_j_wave4 -- --nocapture
 
   cpp:
     name: C++ native tests (CTest)

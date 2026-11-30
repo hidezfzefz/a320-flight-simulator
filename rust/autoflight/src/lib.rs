@@ -34,8 +34,9 @@ mod latch;
 mod modes;
 
 pub use approach::{
-    ApproachSurrogate, GlideSurrogate, GLIDE_CAPTURE_FT, GS_CAPTURE_ANGLE_DEG,
-    GS_MAX_BEARING_ERROR_DEG, GS_MAX_RANGE_NM, GS_MIN_RANGE_NM, LOC_CAPTURE_DEG,
+    ApproachSummary, ApproachSurrogate, GlideSurrogate, APPR_DEMO_LABEL, GLIDE_CAPTURE_FT,
+    GS_CAPTURE_ANGLE_DEG, GS_MAX_BEARING_ERROR_DEG, GS_MAX_RANGE_NM, GS_MIN_RANGE_NM,
+    LOC_CAPTURE_DEG,
 };
 pub use fms::{active_waypoint, bearing_to_active, distance_nm, initial_bearing_deg, Waypoint};
 pub use guidance::{
@@ -433,6 +434,42 @@ impl Autoflight {
     /// mutates the subsystem or the aircraft state.
     pub fn approach_surrogate(&self, state: &AircraftState) -> ApproachSurrogate {
         ApproachSurrogate::evaluate(state, &self.route, self.sel_hdg_deg, self.sel_alt_ft)
+    }
+
+    /// Read-only, self-describing telemetry for the experimental APPR demo.
+    ///
+    /// This is the demo entry point for displays/CLI and long-duration capture
+    /// tests: it reports the FMA, captured/armed flags, the exact capture
+    /// surrogate inputs, basic flight quantities and the last AP targets in a
+    /// single [`ApproachSummary`]. It evaluates the surrogate and guidance
+    /// purely from `state` plus this subsystem's own selections; it writes
+    /// nothing and can be called at frame rate. The summary's `label` must be
+    /// displayed with the data — it is not an ILS approach.
+    pub fn approach_summary(&self, state: &AircraftState) -> ApproachSummary {
+        let surrogate = self.approach_surrogate(state);
+        let vs_fpm = vertical_speed_fpm(state);
+        let (target_roll_rad, target_pitch_rad, target_throttle) = self.guidance(state);
+        ApproachSummary {
+            label: APPR_DEMO_LABEL,
+            ap_engaged: self.ap_engaged,
+            active_lateral: self.active_lateral,
+            active_vertical: self.active_vertical,
+            armed_lateral: self.armed_lateral,
+            armed_vertical: self.armed_vertical,
+            loc_captured: self.approach_lateral_captured(),
+            gs_captured: self.approach_vertical_captured(),
+            loc_capturable: surrogate.loc_capturable(),
+            glide_capturable: surrogate.glide_capturable(vs_fpm),
+            surrogate,
+            altitude_ft: altitude_ft(state),
+            agl_ft: agl_ft(state),
+            vertical_speed_fpm: vs_fpm,
+            ground_speed_kt: speed_kt(state),
+            target_roll_rad,
+            target_pitch_rad,
+            target_throttle,
+            route_legs: self.route.len(),
+        }
     }
     pub fn selected_heading_deg(&self) -> f64 {
         self.sel_hdg_deg

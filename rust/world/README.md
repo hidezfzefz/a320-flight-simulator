@@ -54,6 +54,10 @@ world.set_airport("EGLL")?;
 let visual = world.visual()?;              // world::visual::AirportVisual
 assert_eq!(visual.airport_icao, "EGLL");
 
+// Third licensed airport (LFPG) uses the identical API:
+world.set_airport("LFPG")?;
+assert_eq!(world.visual()?.airport_icao, "LFPG");
+
 // Multi-airport LOD: geodetic camera, ICAO-prefixed patch ids.
 let index = world::AirportLodIndex::from_builtin()?;
 let selections = index.select(51.470748, -0.459909, 3000.0); // EGLL only
@@ -128,8 +132,14 @@ field-by-field classification are in `../data/airports/PROVENANCE.md`.
 `../data/airports/generate_egll_visual.py` deterministically rebuilds the EGLL
 visual dataset from `egll.json` (Python stdlib, no RNG/clock/network).
 
-Visual datasets: `ksfo_visual.json` and `egll_visual.json`. Their licences and
-the exact verified / estimated / procedural split are in
+`../data/airports/lfpg.json` — Charles de Gaulle International Airport, four
+paved runways (08L/26R, 08R/26L, 09L/27R, 09R/27L) transcribed exactly from the
+public-domain OurAirports rows and four estimated taxiways. The unlit GRASS
+strip 08H/26H is intentionally omitted: OurAirports publishes no threshold
+elevations for it, and inventing them would break the honesty rule.
+
+Visual datasets: `ksfo_visual.json`, `egll_visual.json` and `lfpg_visual.json`.
+Their licences and the exact verified / estimated / procedural split are in
 `../data/airports/PROVENANCE_VISUAL.md`; only published runway thresholds,
 widths, headings and displacements are *verified* (not survey-grade).
 Taxiways, aprons and buildings are *estimated*; markings, lighting and terrain

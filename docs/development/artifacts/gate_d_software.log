@@ -193,8 +193,8 @@ help: if you wish to disregard this recommendation, use `let _ = ...` to ignore 
 
 warning: `a320-sim` (bin "a320-sim") generated 19 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 1 suggestion)
 warning: `a320-sim` (test "gates_d_renderer") generated 3 warnings (run `cargo fix --test "gates_d_renderer" -p a320-sim` to apply 1 suggestion)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
-     Running tests/gates_d_renderer.rs (target/debug/build/a320-sim/d41d965eca9ad7f7/out/gates_d_renderer-d41d965eca9ad7f7)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running tests/gates_d_renderer.rs (target/debug/build/a320-sim/ce66f52056f900a3/out/gates_d_renderer-ce66f52056f900a3)
 
 running 3 tests
 test gate_d_window_entry_point_requires_gpu_feature ... ok
@@ -202,5 +202,5 @@ test gate_d_window_entry_point_requires_gpu_feature ... ok
 test gate_d_display_capability_report ... ok
 test gate_d_software_renderer_produces_a_real_state_derived_scene ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
 

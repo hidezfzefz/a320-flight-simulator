@@ -185,13 +185,13 @@ help: if you wish to disregard this recommendation, use `let _ = ...` to ignore 
 
 warning: `a320-sim` (bin "a320-sim") generated 19 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 1 suggestion)
 warning: `a320-sim` (test "gates_a_fbw") generated 2 warnings
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
-     Running tests/gates_a_fbw.rs (target/debug/build/a320-sim/0f40616c4905e17d/out/gates_a_fbw-0f40616c4905e17d)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running tests/gates_a_fbw.rs (target/debug/build/a320-sim/7104c1769bc2c978/out/gates_a_fbw-7104c1769bc2c978)
 
 running 3 tests
 test gate_a_click_on_sidestick_hotspot_reaches_fbw_surface_commands ... ok
 test gate_a_engine_start_selector_is_a_user_input_that_changes_state ... ok
 test gate_a_integrated_sim_forwards_controls_and_fbw_writes_state ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
 

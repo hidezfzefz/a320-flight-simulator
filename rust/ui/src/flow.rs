@@ -16,6 +16,7 @@
 use crate::aircraft::{AircraftId, A320};
 use crate::airport::{airport_by_icao, is_known_runway, runway_by_id};
 use crate::flight_setup::{FlightSetup, StartMode, TimeOfDay, WeatherPreset};
+use crate::hit_test::{menu_regions, MenuAction, MenuRegion};
 use crate::screen::{Screen, UiState};
 use sim_types::SimError;
 
@@ -296,6 +297,82 @@ impl AppFlow {
 
     pub fn launch_default(&mut self) -> Result<(), SimError> {
         self.state.launch_default()
+    }
+
+    // -- deterministic menu click dispatch -----------------------------------
+
+    /// Every clickable region on the current screen, in draw order. A GUI can
+    /// render widgets from these rectangles and feed pointer positions back
+    /// through [`handle_click`](Self::handle_click).
+    pub fn regions(&self) -> Vec<MenuRegion> {
+        menu_regions(&self.state)
+    }
+
+    /// The region producing `action` on the current screen, if it exists.
+    /// Useful for scripted/GUI tests and for keyboard accelerators that should
+    /// follow exactly the same path as a pointer click.
+    pub fn region_for_action(&self, action: MenuAction) -> Option<MenuRegion> {
+        self.regions().into_iter().find(|region| region.action == action)
+    }
+
+    /// Resolve a normalised `(x, y)` click and apply the resulting
+    /// [`MenuAction`] through the validated guided steps.
+    ///
+    /// Returns `Ok(true)` when a hotspot was hit and the action applied,
+    /// `Ok(false)` for a miss (dead space, unknown screen or non-finite
+    /// coordinates), and `Err` when a hit action was rejected by validation —
+    /// in which case the flow is left unchanged. No `AircraftState` is read or
+    /// written.
+    pub fn handle_click(&mut self, x: f64, y: f64) -> Result<bool, SimError> {
+        let Some(action) = crate::hit_test::hit_test(&self.state, x, y) else {
+            return Ok(false);
+        };
+        self.apply_menu_action(action)?;
+        Ok(true)
+    }
+
+    /// Apply several clicks in order. Returns the number that hit a hotspot;
+    /// the first rejected action stops the sequence and propagates its error.
+    pub fn handle_clicks(&mut self, clicks: &[(f64, f64)]) -> Result<usize, SimError> {
+        let mut hits = 0;
+        for &(x, y) in clicks {
+            if self.handle_click(x, y)? {
+                hits += 1;
+            }
+        }
+        Ok(hits)
+    }
+
+    /// Apply one menu action. Every `Navigate` that has a stricter guided
+    /// equivalent (entering the cockpit, pausing, resuming, debriefing and
+    /// exiting to the menu) uses it, so a click can never skip validation.
+    pub fn apply_menu_action(&mut self, action: MenuAction) -> Result<(), SimError> {
+        match action {
+            MenuAction::Navigate(Screen::Simulation) if self.screen() == Screen::FlightSetup => {
+                self.enter_cockpit()
+            }
+            MenuAction::Navigate(Screen::PauseMenu) if self.screen() == Screen::Simulation => {
+                self.pause()
+            }
+            MenuAction::Navigate(Screen::Debriefing) if self.screen() == Screen::Simulation => {
+                self.debrief()
+            }
+            MenuAction::Navigate(Screen::Simulation) if self.screen() == Screen::PauseMenu => {
+                self.resume()
+            }
+            MenuAction::Navigate(Screen::MainMenu) if self.screen() == Screen::PauseMenu => {
+                self.exit_to_menu()
+            }
+            MenuAction::Navigate(target) => self.navigate(target),
+            MenuAction::Back => self.back(),
+            MenuAction::SelectA320 => self.select_a320(),
+            MenuAction::SelectAirport(icao) => self.select_airport(icao),
+            MenuAction::SelectRunway(id) => self.select_runway(id),
+            MenuAction::SetWeather(weather) => self.configure_weather(weather),
+            MenuAction::SetTime(time) => self.configure_time(time),
+            MenuAction::SetStartMode(mode) => self.configure_start_mode(mode),
+            MenuAction::SetSpeed(factor) => self.configure_speed(factor),
+        }
     }
 
     /// The **result** of the whole menu/setup flow: an owned `FlightSetup` that

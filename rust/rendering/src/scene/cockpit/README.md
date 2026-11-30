@@ -29,10 +29,13 @@ without backend changes.
 - All materials are baked/unlit (`MAT_UNLIT`), so panels are visible in the
   current baked-colour shader. There is no cabin lighting, PBR, shadow pass or
   real transparency (glass alpha is recorded but ignored by the upload path).
-- **Texture-data stubs:** `texture_data_stubs()` returns named slots with
-  dimensions/channel counts and `bytes: Vec::new()`; every stub's `status` is
-  `TEXTURE_PLACEHOLDER_STATUS`. UVs are ready, pixels are not. Live PFD/ND/ECAM
-  content belongs to role B1's `DisplayList`, not to this geometry.
+- **Texture-data stubs:** `texture_data_stubs()` returns named slots for the
+  three *live* displays with dimensions/channel counts and `bytes: Vec::new()`;
+  every stub's `status` is `TEXTURE_PLACEHOLDER_STATUS`. UVs are ready, pixels
+  are not. Live PFD/ND/ECAM content belongs to role B1's `DisplayList`, not to
+  this geometry. Solid panels (`panel`, `trim`, `metal`, `lever`, `label`)
+  instead bind cells of the shared procedural atlas in `scene::texture`; their
+  UVs are remapped into that cell when the part is built.
 - **Primary display slot contract:** the real display units are bound to the
   stable ids `SLOT_PFD = "pfd"`, `SLOT_ND = "nd"`, `SLOT_ECAM = "ecam"`
   (`PRIMARY_DISPLAY_SLOTS`) at `PRIMARY_DISPLAY_TEXTURE_SIZE_PX = 768` (square,
@@ -62,10 +65,11 @@ when the physics NED origin differs from the airport reference.
 
 ## Tests
 
-`cargo test -p rendering` includes ten cockpit tests: required element
+`cargo test -p rendering` includes eleven cockpit tests: required element
 inventory, per-mesh `validate_mesh` sanity, pilot-facing display quads with
 full UVs and sane layout, placeholder stub/slot consistency, stable 768 x 768
 primary ids, per-quad slot identity (including one-to-one, non-cross-wired
-bindings), id stability across states/build paths, transform attachment at
+bindings), id stability across states/build paths, cockpit-panel atlas bindings
+with cell-local UVs (display quads stay unbound), transform attachment at
 heading 90°, and deterministic standalone scene + upload-buffer coverage.
 No GPU window or pixel is exercised.

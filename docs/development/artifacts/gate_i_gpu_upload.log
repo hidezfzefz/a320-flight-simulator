@@ -122,10 +122,10 @@ warning: `a320-sim` (test "gates_i_wave2") generated 2 warnings
      Running tests/gates_i_wave2.rs (target/debug/build/a320-sim/5c979559ecbd6133/out/gates_i_wave2-5c979559ecbd6133)
 
 running 4 tests
-test gate_i_audio_state_update_is_edge_driven_read_only_and_deterministic ... ok
 test gate_i_appr_button_arms_then_captures_loc_and_gs_and_stays_sticky ... ok
+test gate_i_audio_state_update_is_edge_driven_read_only_and_deterministic ... ok
 test gate_i_gpu_cockpit_textures_upload_pipeline_is_headless_verified ... ok
 test gate_i_cockpit_raster_is_gpu_upload_ready_from_real_state ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
 

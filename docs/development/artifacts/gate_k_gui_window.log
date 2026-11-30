@@ -125,5 +125,5 @@ running 1 test
 [rendering] GPU: 32902 / 39745 (IntegratedGpu, backend Vulkan)
 test gate_k_gpu_menu_click_through_bounded_window ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.34s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.38s
 

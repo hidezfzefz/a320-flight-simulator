@@ -32,6 +32,10 @@ pub mod event_loop;
 pub mod renderer_impl;
 #[cfg(feature = "gpu")]
 pub mod scene_hook;
+#[cfg(feature = "gpu")]
+pub mod scene_textures;
+#[cfg(feature = "gpu")]
+pub mod shadow;
 #[cfg(feature = "gpu-timer-query")]
 pub mod timer;
 
@@ -45,7 +49,17 @@ pub use device::GpuContext;
 #[cfg(feature = "gpu")]
 pub use renderer_impl::{SceneContext, SceneHook, WgpuRenderer};
 #[cfg(feature = "gpu")]
-pub use scene_hook::{layer_for_mode, ModeSceneHook, SceneDrawHook, SceneLayer, SceneParts};
+pub use scene_hook::{
+    layer_for_mode, MaterialData, MaterialRange, ModeSceneHook, SceneDrawHook, SceneLayer,
+    SceneParts, MATERIAL_VERTEX_FLOATS,
+};
+#[cfg(feature = "gpu")]
+pub use scene_textures::{padded_atlas_bytes, SceneTextures, ATLAS_FORMAT};
+#[cfg(feature = "gpu")]
+pub use shadow::{
+    light_view_projection, shadow_resolution, LightUniform, ShadowMap, LIGHT_UNIFORM_BYTES,
+    MAX_SHADOW_RESOLUTION, MIN_SHADOW_RESOLUTION, SHADOW_DEPTH_FORMAT,
+};
 
 /// Alias emphasising that this is the real GPU renderer. The legacy
 /// `crate::gpu_backend::GpuRenderer` stub is kept for the dependency-free

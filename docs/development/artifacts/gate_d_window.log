@@ -118,7 +118,7 @@ help: if you wish to disregard this recommendation, use `let _ = ...` to ignore 
 
 warning: `a320-sim` (bin "a320-sim") generated 8 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 1 suggestion)
 warning: `a320-sim` (test "gates_d_renderer") generated 2 warnings
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.20s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.23s
      Running tests/gates_d_renderer.rs (target/debug/build/a320-sim/92c96f0e3871a0fe/out/gates_d_renderer-92c96f0e3871a0fe)
 
 running 1 test
@@ -126,5 +126,5 @@ running 1 test
 [gate D] bounded GPU window OK: backend=gpu-wgpu-30 adapter=32902 / 39745 (IntegratedGpu, backend Vulkan) frames=3/3
 test gate_d_gpu_bounded_window_presents_frames ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.30s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.39s
 

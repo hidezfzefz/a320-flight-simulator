@@ -106,6 +106,25 @@ impl Mesh {
 
     pub fn index_data(&self) -> &[u32] { &self.indices }
 
+    /// Map every UV into an atlas sub-rectangle `[u0, v0, u1, v1]`.
+    ///
+    /// Source UVs are tiled with `fract` semantics (exact integers map to 1,
+    /// not 0, so a full `[0,1]` quad still covers the whole cell). Metric UVs
+    /// in metres therefore repeat the cell, which is why atlas cells use
+    /// small, tileable patterns. Pure and deterministic.
+    pub fn remap_uv(&mut self, rect: [f32; 4]) {
+        fn tile(u: f32) -> f32 {
+            if !u.is_finite() { return 0.0; }
+            let w = u - u.floor();
+            if w == 0.0 && u > 0.0 { 1.0 } else { w }
+        }
+        let [u0, v0, u1, v1] = rect;
+        for v in &mut self.vertices {
+            let (u, t) = (tile(v.uv[0]), tile(v.uv[1]));
+            v.uv = [u0 + u * (u1 - u0), v0 + t * (v1 - v0)];
+        }
+    }
+
     /// Axis-aligned bounds of the (already transformed) vertices.
     pub fn bounds(&self) -> ([f32; 3], [f32; 3]) {
         if self.vertices.is_empty() {
@@ -247,6 +266,22 @@ mod tests {
         let east = t.apply_direction([1.0, 0.0, 0.0]);
         assert!((east[1] + 1.0).abs() < 1e-6, "{east:?}");
         assert_eq!(Transform::IDENTITY.model_matrix()[..4], [1.0, 0.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn remap_uv_tiles_metric_coordinates_into_an_atlas_cell() {
+        let mut m = Mesh::new("uv-test");
+        for (u, v) in [(0.0, 0.0), (1.0, 1.0), (2.25, -0.5), (0.5, 0.25)] {
+            m.vertex(Vertex::new([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [u, v]));
+        }
+        m.remap_uv([0.25, 0.5, 0.5, 0.75]);
+        let uvs = m.vertices.iter().map(|v| v.uv).collect::<Vec<_>>();
+        assert_eq!(uvs[0], [0.25, 0.5]);
+        assert_eq!(uvs[1], [0.5, 0.75], "exact 1.0 must reach the cell's far edge");
+        assert!((uvs[2][0] - (0.25 + 0.25 * 0.25)).abs() < 1e-6, "{:?}", uvs[2]);
+        assert!((uvs[2][1] - (0.5 + 0.5 * 0.25)).abs() < 1e-6, "{:?}", uvs[2]);
+        assert!((uvs[3][0] - 0.375).abs() < 1e-6 && (uvs[3][1] - 0.5625).abs() < 1e-6);
+        assert!(uvs.iter().all(|uv| uv.iter().all(|u| (0.0..=1.0).contains(u))));
     }
 
     #[test]

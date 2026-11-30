@@ -146,7 +146,7 @@ help: if you wish to disregard this recommendation, use `let _ = ...` to ignore 
 
 warning: `a320-sim` (bin "a320-sim") generated 11 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 2 suggestions)
 warning: `a320-sim` (test "gates_j_wave4") generated 2 warnings
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
      Running tests/gates_j_wave4.rs (target/debug/build/a320-sim/6bde301003632626/out/gates_j_wave4-6bde301003632626)
 
 running 3 tests

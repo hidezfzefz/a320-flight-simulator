@@ -152,3 +152,70 @@ validated aircraft.
 - [ ] **Phase 6 clean-room build / release notes** — still open.
 - [ ] Gate certification (A–I) remains TEAM E / ROLE 1's ownership; this role
       quotes the recorded artifacts and does not re-certify them.
+
+## Phase 4 wave 5 — TEAM E / ROLE 2 final measured addendum (2026-11-30)
+
+All ticks are backed by a command this role ran on committed wave-5 HEAD
+`fb8e965` ("X11 window backend, production landing CLI, KSEA, Gate K"), clean
+tree. Wave 5 is a prototype refinement, not a validated aircraft.
+
+- [x] Wave 5 committed (`fb8e965`): X11 backend preference, production `land`
+      CLI via `ApproachController`, fourth airport (KSEA), Gate K.
+- [x] Workspaces green **at `fb8e965`** (2026-11-30 10:14–10:15 UTC):
+      `cargo build --workspace` → exit 0; `cargo test --workspace` →
+      **580 passed, 0 failed, 4 ignored**; `./scripts/acceptance.sh` → **PASS**;
+      `./tools/check_interfaces.sh` → **PASS** (frozen hashes + subsystem +
+      unsafe policy).
+- [x] Every app integration-test suite run individually, all green:
+      `ffi_contract` 7, `gate_ap_30min` 1, `gate_ap_long_duration` 1,
+      `gates_a_fbw` 3, `gates_b_manual_flight` 3, `gates_c_landing` 2,
+      `gates_d_renderer` 3, `gates_e_state_agreement` 3, `gates_g_regression` 3,
+      `gates_h_new_wave` 4, `gates_i_wave2` 3, `gates_j_wave4` 3,
+      `gates_k_wave5` 2, `manual_flight_diag` 8, `performance` 3,
+      `physics_behavior` 5 — **54 passed, 0 failed** across those suites.
+      GPU-feature variants: `gates_d_renderer` 3 passed / 1 ignored,
+      `gates_i_wave2` 4 passed / 0 failed.
+- [x] Gate K recorded PASS: `gates_k_wave5` 2/2; the bounded winit/wgpu window
+      with synthetic menu clicks presented **12/12** real frames, applied
+      7 clicks, ended on `Simulation` with EGLL/27R and 177 physics steps.
+      Clicks are injected at region centres from the frame source, **not** from
+      an OS pointer device (`gate_k_gui_menu_click_through.txt`).
+- [x] `land` CLI independently re-run by this role: `land --seconds 140` exit 0,
+      touchdown sink **1.844 m/s**, max cross-track **4.850 m**,
+      `touchdown_on_runway: true`, final `alt=-0.1m on_ground=1 gs=1.0m/s`.
+      The 8 s relight outage was removed by not calling `a320_reset` at the
+      approach fix.
+- [x] X11 window on this host: `timeout 12 cargo run -p a320-sim --features gpu
+      -- gui` stayed alive until the timeout with no surface error.
+- [x] Real-window performance re-measured (this role): 3 × Release+GPU and
+      1 × Debug+GPU runs, **3 passed / 0 failed each**, 120/120 real frames.
+      Headline displayed frame time **2 014.581 µs** avg, **37 469.458 µs** 1%
+      low; physics **2.883 µs**; integrated update **53.943 µs**; CPU **85.6 %**
+      one core; peak RSS **56.2 MiB**; GPU utilization **unavailable**. Full
+      method and caveats: `docs/development/PERFORMANCE_PHASE5.md`.
+
+### Honest remaining gaps (wave 5, E2)
+
+- [ ] **Landing report does not record the final stop.** Re-run shows
+      `stopped_on_runway: false` and `stop_x_m/stop_y_m/stopping_distance_m = 0`
+      even though the aircraft is stopped on the ground. The stop-detection loop
+      exits on ground speed < 1 m/s without filling those fields — a telemetry
+      gap for principal integration.
+- [ ] **Stale Gate K artifact note.** `gate_k_land_cli.txt` still says the CLI
+      "runs the labelled landing demonstrator ... wiring it to
+      `ApproachController` is a principal integration need", but at `fb8e965`
+      `main.rs` already uses `ApproachController` through `CockpitAction`. The
+      note is hardcoded in the test and must be corrected by its owner.
+- [ ] **Approach fix is a direct physics seed** in `main.rs` (position, velocity,
+      attitude written before the controller runs). It is an initial condition,
+      not an in-flight input, but principal integration should decide whether to
+      move it behind the setup contract.
+- [ ] **Synthetic clicks are not real OS pointer input** — Gate K injects
+      normalised region-centre clicks from the frame source; no HID device test.
+- [ ] **GPU utilization percent / per-frame GPU time** still unmeasured (no
+      counter, permission denied); **60 fps pacing** still not demonstrated.
+- [ ] **APPR capture surrogate, device-side GPU upload, hardware audio,
+      AP certification** remain open from wave 3; see §8 and `LIMITATIONS.md`.
+- [ ] **Phase 6 clean-room build / release notes** still open. Gate
+      certification (A–K) remains TEAM E / ROLE 1's ownership; this role quotes
+      recorded results and does not re-certify them.

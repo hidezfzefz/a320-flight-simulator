@@ -12,12 +12,15 @@ use sim_types::SimError;
 use crate::backend::cockpit_textures::{screens_visible, CockpitTextures};
 use crate::backend::device::{create_depth_texture, create_msaa_texture, surface_configuration};
 use crate::backend::geometry::{clear_scene_vertices, clear_scene_vertex_count, VERTEX_STRIDE};
+use crate::backend::scene_textures::SceneTextures;
+use crate::backend::shadow::ShadowMap;
 use crate::backend::uniforms::CameraUniform;
 use crate::backend::DEPTH_FORMAT;
 #[cfg(feature = "gpu-timer-query")]
 use crate::backend::timer::GpuTimer;
 use crate::camera::{camera_view_projection_toward, ned_to_render, rotate_body_to_ned, Camera, CameraMode};
 use crate::renderer::{FrameData, Renderer};
+use crate::scene::lighting::{lighting_from_state, Lighting, ShadowMapDescriptor};
 
 const SHADER: &str = include_str!("shader.wgsl");
 /// Hardware MSAA sample count used for the colour and depth attachments.
@@ -35,6 +38,10 @@ pub struct SceneContext<'a, 'f> {
     /// B1 screen textures for this frame, updated by the renderer before the
     /// pass. Scene hooks bind them to A2's cockpit screen-quad slots.
     pub cockpit_textures: &'a CockpitTextures,
+    /// A2 descriptor-driven sun shadow map, updated for this frame.
+    pub shadow: &'a ShadowMap,
+    /// Uploaded A2 material atlas (group 2 of the shaded scene pipeline).
+    pub scene_textures: &'a SceneTextures,
     pub frame: &'f FrameData<'f>,
     pub width: u32,
     pub height: u32,
@@ -45,6 +52,16 @@ pub struct SceneContext<'a, 'f> {
 /// built-in clear scene, inside the same render pass, before submission.
 pub trait SceneHook: Send + Sync {
     fn record<'p>(&self, pass: &mut wgpu::RenderPass<'p>, ctx: &SceneContext<'_, '_>);
+
+    /// Draw this scene's shadow casters into the sun's depth-only pass.
+    /// Default is a no-op so older hooks keep working unchanged.
+    fn record_shadow<'p>(&self, _pass: &mut wgpu::RenderPass<'p>, _ctx: &SceneContext<'_, '_>) {}
+
+    /// A2's lighting snapshot for this scene. The renderer uses it to aim the
+    /// sun shadow volume; `None` falls back to state-derived lighting.
+    fn lighting(&self) -> Option<&Lighting> {
+        None
+    }
 
     /// True when this hook supplies a complete scene for `mode`. The renderer
     /// suppresses its built-in placeholder geometry for covered modes, so an
@@ -80,6 +97,12 @@ pub struct WgpuRenderer {
     camera_bind_group: wgpu::BindGroup,
     /// Per-frame B1 cockpit display textures and their sampling pipeline.
     cockpit_textures: CockpitTextures,
+    /// Sun shadow map (depth target, light uniform, bind groups).
+    shadow: ShadowMap,
+    /// A2's uploaded procedural material atlas.
+    scene_textures: SceneTextures,
+    /// Number of depth-only shadow passes submitted.
+    shadow_passes: u64,
     vertex_buffer: wgpu::Buffer,
     vertex_count: u32,
     pipeline: wgpu::RenderPipeline,
@@ -172,6 +195,10 @@ impl WgpuRenderer {
             config.format,
             sample_count,
         );
+        // A2's default descriptor sizes the target; per-frame sun direction,
+        // volume and biases are uploaded by `present_frame`.
+        let shadow = ShadowMap::new(&device, &ShadowMapDescriptor::default());
+        let scene_textures = SceneTextures::new(&device, &queue);
 
         let vertices = clear_scene_vertices();
         let vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
@@ -277,6 +304,9 @@ impl WgpuRenderer {
             camera_bind_group_layout,
             camera_bind_group,
             cockpit_textures,
+            shadow,
+            scene_textures,
+            shadow_passes: 0,
             vertex_buffer,
             vertex_count: clear_scene_vertex_count(),
             pipeline,
@@ -329,6 +359,21 @@ impl WgpuRenderer {
     /// and bounded-window evidence).
     pub fn cockpit_textures(&self) -> &CockpitTextures {
         &self.cockpit_textures
+    }
+
+    /// Read-only view of the A2 descriptor-driven sun shadow map.
+    pub fn shadow(&self) -> &ShadowMap {
+        &self.shadow
+    }
+
+    /// Read-only view of the uploaded A2 material atlas.
+    pub fn scene_textures(&self) -> &SceneTextures {
+        &self.scene_textures
+    }
+
+    /// Number of depth-only shadow passes submitted so far.
+    pub fn shadow_passes(&self) -> u64 {
+        self.shadow_passes
     }
 
     pub fn device(&self) -> &wgpu::Device {
@@ -464,6 +509,17 @@ impl WgpuRenderer {
             self.cockpit_textures.upload_frame(&self.queue, &frame.state)?;
         }
 
+        // A2's scene lighting drives the sun shadow volume. A mode-aware hook
+        // supplies the same `Lighting` snapshot its geometry was built with;
+        // without a hook we still use A2's state-derived lighting so the
+        // descriptor contract (direction/resolution/bias) has one source.
+        let fallback_lighting = lighting_from_state(&frame.state, None, None, 172);
+        let scene_lighting = self.scene_hook.as_ref().and_then(|hook| hook.lighting());
+        let has_shadow_casters = scene_lighting.is_some();
+        let lighting: &Lighting = scene_lighting.unwrap_or(&fallback_lighting);
+        let light_center = ned_to_render(frame.state.physics.position_ned);
+        self.shadow.update(&self.queue, lighting, light_center);
+
         // Collect completed timestamp readbacks without waiting on the GPU.
         #[cfg(feature = "gpu-timer-query")]
         if let Some(timer) = self.timer.as_mut() {
@@ -503,6 +559,34 @@ impl WgpuRenderer {
             .scene_hook
             .as_ref()
             .map_or(false, |hook| hook.covers_mode(frame.camera_mode));
+
+        // Depth-only sun pass. Only an A2 scene hook contributes casters; the
+        // built-in schematic preview deliberately casts no shadows. The same
+        // encoder is used for both passes, so the target is sampled only after
+        // its writes have completed.
+        if has_shadow_casters && lighting.shadow.enabled && lighting.sun.intensity > 0.0 {
+            let ctx = SceneContext {
+                device: &self.device,
+                queue: &self.queue,
+                camera_bind_group: &self.camera_bind_group,
+                cockpit_textures: &self.cockpit_textures,
+                shadow: &self.shadow,
+                scene_textures: &self.scene_textures,
+                frame,
+                width: self.width,
+                height: self.height,
+                sample_count: self.sample_count,
+            };
+            let mut shadow_pass = self.shadow.begin_pass(&mut encoder);
+            shadow_pass.set_pipeline(self.shadow.depth_pipeline());
+            shadow_pass.set_bind_group(0, self.shadow.light_bind_group(), &[]);
+            if let Some(hook) = &self.scene_hook {
+                hook.record_shadow(&mut shadow_pass, &ctx);
+            }
+            drop(shadow_pass);
+            self.shadow_passes += 1;
+        }
+
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("rendering-depth-msaa-pass"),
@@ -555,6 +639,8 @@ impl WgpuRenderer {
                     queue: &self.queue,
                     camera_bind_group: &self.camera_bind_group,
                     cockpit_textures: &self.cockpit_textures,
+                    shadow: &self.shadow,
+                    scene_textures: &self.scene_textures,
                     frame,
                     width: self.width,
                     height: self.height,

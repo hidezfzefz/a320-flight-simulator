@@ -9,5 +9,5 @@ clicks_applied=7
 final_screen=Simulation
 airport=EGLL
 runway=27R
-physics_steps=177
+physics_steps=180
 note=window is bounded and self-terminating; clicks are injected at region centres from the frame source, not from an OS pointer device

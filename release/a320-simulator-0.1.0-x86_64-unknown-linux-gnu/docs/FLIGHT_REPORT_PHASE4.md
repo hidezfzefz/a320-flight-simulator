@@ -23,6 +23,59 @@ demo scripts, temporary controllers and the experimental autopilot.
 - **Gate K** covers the production land CLI and fourth-airport dataset; all
   earlier gates remain green.
 
+### 0c.1 E2 independent verification at committed wave-5 HEAD `fb8e965`
+
+All items below were run by this role on a clean tree, 2026-11-30
+10:14:48–10:15:45 UTC. They confirm, qualify or correct the bullets above.
+
+| Check | Command | Exact outcome |
+|---|---|---|
+| Build | `cargo build --workspace` | exit 0 |
+| Workspace tests | `cargo test --workspace` | **580 passed, 0 failed, 4 ignored** |
+| Acceptance | `./scripts/acceptance.sh` | exit 0, `[acceptance] PASS` (5/5 scenarios finite) |
+| Interfaces | `./tools/check_interfaces.sh` | **PASS** (frozen hashes + subsystem + unsafe policy) |
+| Individual suites | `cargo test -p a320-sim --test <target> -- --nocapture --test-threads=1` | all green: `ffi_contract` 7, `gate_ap_30min` 1, `gate_ap_long_duration` 1, `gates_a_fbw` 3, `gates_b_manual_flight` 3, `gates_c_landing` 2, `gates_d_renderer` 3, `gates_e_state_agreement` 3, `gates_g_regression` 3, `gates_h_new_wave` 4, `gates_i_wave2` 3, `gates_j_wave4` 3, `gates_k_wave5` 2, `manual_flight_diag` 8, `performance` 3, `physics_behavior` 5 (54 passed, 0 failed). GPU variants: `gates_d_renderer` 3 passed / 1 ignored, `gates_i_wave2` 4 passed / 0 failed |
+| Performance | `cargo test [--release] --features gpu -p a320-sim --test performance -- --nocapture --test-threads=1` | 3 × Release+GPU and 1 × Debug+GPU, **3 passed / 0 failed each**; headless Release **3 passed / 0 failed** |
+
+**Production `land` CLI, re-run directly** (`cargo run -q -p a320-sim -- land
+--seconds 140`, exit 0): `# landing report: LandingReport { touchdown_sink_rate_m_s:
+1.8444, max_cross_track_m: 4.8502, touchdown_on_runway: true, stopped_on_runway:
+false, stop_x_m: 0.0, stop_y_m: 0.0, stopping_distance_m: 0.0, elapsed_s: 70.5,
+samples: 8460 }`; final `alt=-0.1m on_ground=1 gs=1.0m/s`. The touchdown figures
+above are therefore corroborated, **but** the report's stop fields are not
+populated — see the gaps below.
+
+**GUI window on this host, re-run directly** (`timeout 12 cargo run -q -p
+a320-sim --features gpu -- gui`): exit 124 (still alive at the timeout), no
+surface error; it logged the real integrated Vulkan adapter. Gate K's bounded
+window (`gate_k_gui_menu_click_through.txt`) presented **12/12** real frames,
+applied 7 synthetic menu clicks, ended on `Simulation` at EGLL/27R after 177
+physics steps. Those clicks are injected at region centres from the frame
+source, **not** from an OS pointer device.
+
+**Wave-5 performance** (real window, Release R0): displayed frame time
+**2 014.581 µs** avg, **37 469.458 µs** 1% low, **496.4 / 26.7** fps; physics
+**2.883 µs**, integrated update **53.943 µs**, CPU **85.6 %** one core, peak RSS
+**56.2 MiB**, **120/120** frames presented, GPU utilization **unavailable**.
+Headless stays separate: **27.137 µs** avg CPU iteration, **5.2 MiB** peak RSS.
+Full method, repeats and caveats: `docs/development/PERFORMANCE_PHASE5.md`.
+
+**Honest gaps that qualify the wave-5 bullets above:**
+
+1. `gate_k_land_cli.txt` carries a hardcoded stale note claiming the CLI still
+   runs the labelled landing demonstrator; at `fb8e965` `main.rs` already uses
+   `ApproachController` through `CockpitAction`. Its owner must correct the note.
+2. `stopped_on_runway: false` with zeroed `stop_*` fields despite a stopped,
+   on-ground aircraft — a landing-telemetry reporting gap.
+3. The approach fix writes position/velocity/attitude directly into
+   `A320PhysicsState` in `main.rs`; it is labelled an initial condition, not an
+   in-flight control, but principal integration should decide whether it belongs
+   behind the setup contract.
+4. Synthetic clicks are not hardware pointer input; no HID test exists.
+5. APPR capture still uses the NavState geometry surrogate (no ILS state in the
+   frozen contract); device-side `Queue::write_texture`, hardware audio, GPU
+   utilization percentage, a paced 60 fps run and AP certification remain open.
+
 ## 0. Post-fix addendum (principal, 2026-11-23) — SUPERSEDES §5 divergence results
 
 The FBW sideslip-feedback sign was corrected (see

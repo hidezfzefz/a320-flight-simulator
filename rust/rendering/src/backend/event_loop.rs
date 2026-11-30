@@ -154,6 +154,8 @@ impl WindowApp {
                 parts.build_hook(
                     renderer.device(),
                     renderer.camera_bind_group_layout(),
+                    renderer.shadow(),
+                    renderer.scene_textures().layout(),
                     renderer.surface_format(),
                     renderer.sample_count(),
                 )
@@ -218,6 +220,7 @@ impl WindowApp {
             backend: self.backend_name.clone(),
             adapter: self.adapter_summary.clone(),
             cockpit_texture_uploads: live.renderer.cockpit_textures().texture_uploads(),
+            shadow_passes: live.renderer.shadow_passes(),
         });
         event_loop.exit();
     }

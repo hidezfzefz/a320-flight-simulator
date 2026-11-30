@@ -358,6 +358,39 @@ fi
 log "Gate K: $K_DECISION; GUI click-through window: $K_WINDOW_DECISION"
 
 # ---------------------------------------------------------------------------
+# Gate L (GUI path): a bounded winit/wgpu window driven by synthetic winit
+# CursorMoved + MouseInput events through the WindowEventSink trait. The test
+# self-records IGNORED on a headless host, so it is safe in the unattended CI
+# workspace run; only a display host can produce a PASS artifact.
+log ""
+log "=== Gate L: bounded winit sink menu click-through ==="
+L_DECISION="IGNORED"
+if ! display_available || ! gpu_backend_real || ! gpu_feature_wired; then
+    log "RESULT gate_l: IGNORED -- reason: no display / real wgpu backend / gpu feature wiring"
+elif ! grep -q 'fn gate_l_gpu_window_winit_sink_menu_click_through' rust/app/tests/gates_l_gui_sink.rs; then
+    log "RESULT gate_l: IGNORED -- reason: no bounded winit-sink menu test found"
+else
+    run_recorded gate_l "bounded wgpu window; synthetic winit CursorMoved/MouseInput through WindowEventSink" \
+        cargo test -p a320-sim --features gpu --test gates_l_gui_sink -- --nocapture
+    artifact="$ARTIFACTS/gate_l_gui_sink.txt"
+    if grep -q '^RESULT gate_l: FAIL' "$SUMMARY"; then
+        L_DECISION="FAILED"
+        log "RESULT gate_l: FAILED (test command failed)"
+    elif [[ ! -f "$artifact" ]]; then
+        log "RESULT gate_l: IGNORED -- reason: no gate artifact was written"
+    elif grep -q '^STATUS: IGNORED' "$artifact"; then
+        reason=$(grep '^REASON:' "$artifact" | head -1 | sed 's/^REASON: //')
+        log "RESULT gate_l: IGNORED -- reason: $reason"
+    elif grep -q '^STATUS: PASS' "$artifact"; then
+        L_DECISION="PASSED"
+        log "RESULT gate_l: PASSED (synthetic winit events through WindowEventSink reached Simulation)"
+    else
+        log "RESULT gate_l: IGNORED -- reason: unrecognised artifact status"
+    fi
+fi
+log "Gate L: $L_DECISION"
+
+# ---------------------------------------------------------------------------
 log ""
 log "=== Ignored tests (with reasons from source) ==="
 grep -h -A1 '#\[ignore' rust/app/tests/gates_*.rs 2>/dev/null | tee -a "$SUMMARY" || true
@@ -373,6 +406,7 @@ log "Gate I GPU upload helper: $GPU_UPLOAD_DECISION"
 log "Gate J wave 4: $J_DECISION"
 log "Gate K wave 5: $K_DECISION"
 log "Gate K GUI click-through window: $K_WINDOW_DECISION"
+log "Gate L GUI winit sink: $L_DECISION"
 if [[ $GATE_FAILURES -eq 0 && $FAIL_TOTAL -eq 0 ]]; then
     log "PHASE 4 ACCEPTANCE: PASS"
 else

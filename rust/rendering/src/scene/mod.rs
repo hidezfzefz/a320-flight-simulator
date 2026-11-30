@@ -30,10 +30,18 @@ pub mod geometry;
 pub mod json;
 pub mod layout;
 pub mod lighting;
+pub mod texture;
 pub mod upload;
 #[cfg(feature = "gpu")]
 pub mod gpu_hook;
 
+pub use texture::{
+    atlas, cell, uv_rect, AtlasCell, TextureAtlas, TextureBinding, ATLAS_ID, CELLS,
+    CELL_ASPHALT, CELL_CONCRETE, CELL_COCKPIT_LABEL, CELL_COCKPIT_METAL,
+    CELL_COCKPIT_PANEL, CELL_COCKPIT_TRIM, CELL_LIVERY_GREY, CELL_LIVERY_WHITE,
+    CELL_NACELLE, CELL_PAINT_RED, CELL_PAINT_WHITE, CELL_PAINT_YELLOW, CELL_RUNWAY,
+    CELL_TAXIWAY, CELL_TERRAIN, CELL_WINGLET,
+};
 pub use layout::{
     airport_from_json_text, geodetic_to_scene, named_color, terrain_height, visual_from_json_text,
     visual_ned_to_scene, AirportData, ApronData, BuildingData, GeoOrigin, LightData, MarkingData,
@@ -86,6 +94,11 @@ pub const MAT_ADDITIVE: u32 = 1 << 3;
 pub enum DrawLayer { Sky, Opaque, Transparent, Emissive }
 
 /// Backend-agnostic material descriptor. Colours are linear RGBA.
+///
+/// `texture` is `None` for baked-colour materials (sky, screens, lights) and
+/// `Some` for materials that address one cell of the procedural atlas. When a
+/// [`Part`] is built from a textured material its mesh UVs are remapped into
+/// that cell, so the UVs a backend sees are already atlas-space.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Material {
     pub name: String,
@@ -95,13 +108,14 @@ pub struct Material {
     pub emissive: [f32; 3],
     pub flags: u32,
     pub layer: DrawLayer,
+    pub texture: Option<TextureBinding>,
 }
 
 impl Material {
     pub fn lit(name: &str, color: [f32; 4], roughness: f32) -> Self {
         Self { name: name.to_owned(), base_color: color, metallic: 0.0,
             roughness: roughness.clamp(0.0, 1.0), emissive: [0.0; 3], flags: MAT_VERTEX_COLOR,
-            layer: DrawLayer::Opaque }
+            layer: DrawLayer::Opaque, texture: None }
     }
     pub fn glow(name: &str, color: [f32; 3], intensity: f32) -> Self {
         Self {
@@ -110,32 +124,73 @@ impl Material {
             metallic: 0.0, roughness: 1.0,
             emissive: [color[0] * intensity, color[1] * intensity, color[2] * intensity],
             flags: MAT_UNLIT | MAT_DOUBLE_SIDED, layer: DrawLayer::Emissive,
+            texture: None,
         }
+    }
+
+    /// Bind a named cell of the shared procedural atlas.
+    pub fn with_atlas_cell(mut self, cell_name: &'static str) -> Self {
+        self.texture = Some(TextureBinding::new(cell_name));
+        self
     }
 }
 
-/// Named material presets. Dimensions and colours are visual approximations,
-/// not airline-specific livery data.
+/// Named material presets. Dimensions, colours and every texture cell are
+/// **estimated visual approximations**, not airline-specific livery data.
 pub mod materials {
+    use super::texture::{
+        CELL_ASPHALT, CELL_CONCRETE, CELL_LIVERY_GREY, CELL_LIVERY_WHITE, CELL_NACELLE,
+        CELL_PAINT_RED, CELL_PAINT_WHITE, CELL_PAINT_YELLOW, CELL_RUNWAY, CELL_TAXIWAY,
+        CELL_TERRAIN, CELL_WINGLET,
+    };
     use super::{Material, MAT_DOUBLE_SIDED, MAT_UNLIT};
 
     pub fn sky() -> Material {
         Material {
             name: "sky-gradient".to_owned(), base_color: [1.0; 4], metallic: 0.0, roughness: 1.0,
             emissive: [0.0; 3], flags: super::MAT_VERTEX_COLOR | MAT_UNLIT | MAT_DOUBLE_SIDED,
-            layer: super::DrawLayer::Sky,
+            layer: super::DrawLayer::Sky, texture: None,
         }
     }
-    pub fn terrain() -> Material { Material::lit("terrain", [0.31, 0.36, 0.26, 1.0], 0.95) }
-    pub fn asphalt() -> Material { Material::lit("asphalt", [0.14, 0.15, 0.16, 1.0], 0.92) }
-    pub fn concrete() -> Material { Material::lit("concrete", [0.36, 0.36, 0.34, 1.0], 0.9) }
-    pub fn paint_white() -> Material { Material::lit("paint-white", [0.88, 0.89, 0.86, 1.0], 0.8) }
-    pub fn paint_yellow() -> Material { Material::lit("paint-yellow", [0.86, 0.68, 0.10, 1.0], 0.8) }
-    pub fn paint_red() -> Material { Material::lit("paint-red", [0.55, 0.12, 0.10, 1.0], 0.85) }
-    pub fn fuselage() -> Material { Material::lit("fuselage-white", [0.90, 0.91, 0.92, 1.0], 0.42) }
-    pub fn belly() -> Material { Material::lit("belly-grey", [0.62, 0.65, 0.69, 1.0], 0.55) }
+    pub fn terrain() -> Material {
+        Material::lit("terrain", [0.31, 0.36, 0.26, 1.0], 0.95).with_atlas_cell(CELL_TERRAIN)
+    }
+    pub fn asphalt() -> Material {
+        Material::lit("asphalt", [0.14, 0.15, 0.16, 1.0], 0.92).with_atlas_cell(CELL_ASPHALT)
+    }
+    pub fn runway() -> Material {
+        Material::lit("runway-asphalt", [0.16, 0.17, 0.18, 1.0], 0.92).with_atlas_cell(CELL_RUNWAY)
+    }
+    pub fn taxiway() -> Material {
+        Material::lit("taxiway-asphalt", [0.18, 0.19, 0.19, 1.0], 0.92).with_atlas_cell(CELL_TAXIWAY)
+    }
+    pub fn concrete() -> Material {
+        Material::lit("concrete", [0.36, 0.36, 0.34, 1.0], 0.9).with_atlas_cell(CELL_CONCRETE)
+    }
+    pub fn paint_white() -> Material {
+        Material::lit("paint-white", [0.88, 0.89, 0.86, 1.0], 0.8).with_atlas_cell(CELL_PAINT_WHITE)
+    }
+    pub fn paint_yellow() -> Material {
+        Material::lit("paint-yellow", [0.86, 0.68, 0.10, 1.0], 0.8).with_atlas_cell(CELL_PAINT_YELLOW)
+    }
+    pub fn paint_red() -> Material {
+        Material::lit("paint-red", [0.55, 0.12, 0.10, 1.0], 0.85).with_atlas_cell(CELL_PAINT_RED)
+    }
+    pub fn fuselage() -> Material {
+        Material::lit("fuselage-white", [0.90, 0.91, 0.92, 1.0], 0.42).with_atlas_cell(CELL_LIVERY_WHITE)
+    }
+    pub fn belly() -> Material {
+        Material::lit("belly-grey", [0.62, 0.65, 0.69, 1.0], 0.55).with_atlas_cell(CELL_LIVERY_GREY)
+    }
+    pub fn winglet() -> Material {
+        Material::lit("winglet-white", [0.88, 0.89, 0.90, 1.0], 0.45).with_atlas_cell(CELL_WINGLET)
+    }
     pub fn glass() -> Material { Material::lit("cockpit-glass", [0.10, 0.16, 0.24, 1.0], 0.12) }
-    pub fn metal() -> Material { Material::lit("engine-metal", [0.44, 0.47, 0.50, 1.0], 0.35) }
+    pub fn nacelle() -> Material {
+        Material::lit("engine-nacelle", [0.44, 0.47, 0.50, 1.0], 0.35).with_atlas_cell(CELL_NACELLE)
+    }
+    /// Backwards-compatible alias for the nacelle texture.
+    pub fn metal() -> Material { nacelle() }
     pub fn tyre() -> Material { Material::lit("tyre", [0.07, 0.07, 0.08, 1.0], 0.95) }
     pub fn building() -> Material { Material::lit("building", [0.52, 0.54, 0.56, 1.0], 0.8) }
     pub fn nav_red() -> Material { Material::glow("nav-red", [1.0, 0.1, 0.1], 3.0) }
@@ -170,7 +225,12 @@ pub struct Part {
 }
 
 impl Part {
-    pub fn new(name: impl Into<String>, mesh: Mesh, material: Material) -> Self {
+    pub fn new(name: impl Into<String>, mut mesh: Mesh, material: Material) -> Self {
+        // A textured material addresses one atlas cell: convert the mesh's
+        // source UVs (unit or metric) into atlas space once, at construction.
+        if let Some(binding) = material.texture.as_ref() {
+            mesh.remap_uv(binding.uv_rect);
+        }
         Self {
             name: name.into(), mesh, material, transform: Transform::IDENTITY,
             casts_shadow: true, receives_shadow: true,
@@ -532,6 +592,38 @@ mod tests {
         assert!(only.draw_commands().iter().filter(|c| !c.casts_shadow).count() >= 5);
         // Default builder output must be unchanged by the new option.
         assert_eq!(plain.draw_commands().len(), SceneBuilder::new().build(&state).unwrap().draw_commands().len());
+    }
+
+    #[test]
+    fn scene_draw_commands_carry_exact_atlas_bindings() {
+        let s = scene();
+        let find = |prefix: &str, suffix: &str| {
+            s.draw_commands().iter().find(|c| c.name.starts_with(prefix) && c.name.ends_with(suffix))
+                .unwrap_or_else(|| panic!("missing {prefix}*{suffix}"))
+        };
+        let runway = find("airport/runway/", "/surface");
+        assert_eq!(runway.material.texture.as_ref().unwrap().cell, CELL_RUNWAY);
+        let taxiway = find("airport/taxiway/", "/surface");
+        assert_eq!(taxiway.material.texture.as_ref().unwrap().cell, CELL_TAXIWAY);
+        let apron = find("airport/apron/", "");
+        assert_eq!(apron.material.texture.as_ref().unwrap().cell, CELL_CONCRETE);
+        let fuselage = find("aircraft/", "/exterior").material.texture.as_ref().unwrap();
+        assert_eq!(fuselage.cell, CELL_LIVERY_WHITE);
+        let engines = find("aircraft/", "/engines").material.texture.as_ref().unwrap();
+        assert_eq!(engines.cell, CELL_NACELLE);
+        let winglets = find("aircraft/", "/winglet-fences").material.texture.as_ref().unwrap();
+        assert_eq!(winglets.cell, CELL_WINGLET);
+        // Baked/unlit materials have no atlas cell.
+        assert!(find("sky/", "/dome").material.texture.is_none());
+
+        let cockpit = Scene::from_cockpit(&AircraftState::default());
+        let panel = cockpit.draw_commands().iter()
+            .find(|c| c.name == "cockpit/instrument-panel").unwrap();
+        assert_eq!(panel.material.texture.as_ref().unwrap().cell, CELL_COCKPIT_PANEL);
+        // Display quads use the dynamic B1 slot, not an atlas cell.
+        let pfd = cockpit.draw_commands().iter()
+            .find(|c| c.name == "cockpit/screen/pfd/quad").unwrap();
+        assert!(pfd.material.texture.is_none());
     }
 
     #[test]

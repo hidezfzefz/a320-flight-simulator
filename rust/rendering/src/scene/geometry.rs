@@ -245,7 +245,7 @@ pub fn runway(r: &RunwayData, with_lights: bool, with_markings: bool) -> Vec<Par
     }
 
     let mut parts = vec![
-        Part::new(format!("airport/runway/{}/surface", r.id), surface, materials::asphalt()),
+        Part::new(format!("airport/runway/{}/surface", r.id), surface, materials::runway()),
     ];
     if with_markings {
         if !white.indices.is_empty() {
@@ -289,7 +289,7 @@ pub fn taxiway(t: &TaxiwayData, with_centreline: bool) -> Vec<Part> {
     ribbon_into(&mut surface, &path, t.width_m as f32, [0.0, 0.0, 1.0], WHITE);
     let mut centerline = Mesh::new(format!("airport/taxiway/{}/centreline", t.id));
     ribbon_into(&mut centerline, &line, 0.35, [0.0, 0.0, 1.0], WHITE);
-    let mut parts = vec![Part::new(format!("airport/taxiway/{}/surface", t.id), surface, materials::asphalt())];
+    let mut parts = vec![Part::new(format!("airport/taxiway/{}/surface", t.id), surface, materials::taxiway())];
     if with_centreline && !centerline.indices.is_empty() {
         parts.push(Part::new(format!("airport/taxiway/{}/centreline", t.id), centerline,
             materials::paint_yellow()).no_shadow());
@@ -609,10 +609,12 @@ pub fn aircraft(state: &AircraftState, position_offset: [f64; 3]) -> Vec<Part> {
         (8.0, 1.78), (14.0, 1.70), (17.5, 1.05), (18.8, 0.05),
     ];
     lathe_x(&mut body, &stations, 24, WHITE);
+    // Wingtip fences are a separate part so they can address the winglet
+    // atlas cell instead of the fuselage livery cell.
+    let mut winglets = Mesh::new("aircraft/winglet-fences");
     for side in [1.0_f32, -1.0] {
         wing(&mut body, side, 1.65, 17.05, 3.2, -4.2, 6.0, 1.55, 0.62, 0.16, 0.55, WHITE);
-        // Wingtip fence (small vertical plate).
-        box_into(&mut body, [-3.6, side * 16.9, -0.15], [1.4, 0.12, 1.5], WHITE);
+        box_into(&mut winglets, [-3.6, side * 16.9, -0.15], [1.4, 0.12, 1.5], WHITE);
     }
     for side in [1.0_f32, -1.0] {
         wing(&mut body, side, 0.8, 6.2, -13.2, -16.3, 3.4, 1.1, 0.28, 0.12, -0.35, WHITE);
@@ -660,8 +662,9 @@ pub fn aircraft(state: &AircraftState, position_offset: [f64; 3]) -> Vec<Part> {
 
     vec![
         Part::new("aircraft/exterior", body, materials::fuselage()).with_transform(t),
+        Part::new("aircraft/winglet-fences", winglets, materials::winglet()).with_transform(t),
         Part::new("aircraft/windows", glass, materials::glass()).with_transform(t),
-        Part::new("aircraft/engines", engines, materials::metal()).with_transform(t),
+        Part::new("aircraft/engines", engines, materials::nacelle()).with_transform(t),
         Part::new("aircraft/gear", gear, materials::tyre()).with_transform(t),
         Part::new("aircraft/nav-lights-red", nav, materials::nav_red()).with_transform(t).no_shadow(),
         Part::new("aircraft/nav-lights-green", nav_green, materials::nav_green()).with_transform(t).no_shadow(),
@@ -707,6 +710,61 @@ mod tests {
             let report = validate_mesh(&p.mesh, 1e-3);
             assert!(report.is_valid(), "{}: {:?}", p.name, report.issues);
         }
+    }
+
+    #[test]
+    fn textured_parts_bind_exact_atlas_cells_and_uvs_stay_inside() {
+        use super::super::texture::{
+            CELL_LIVERY_WHITE, CELL_NACELLE, CELL_RUNWAY, CELL_TAXIWAY, CELL_WINGLET, ATLAS_ID,
+        };
+        use std::collections::BTreeSet;
+
+        let data = super::super::layout::airport_from_json_text(super::super::default_airport_json()).unwrap();
+        let mut parts = Vec::new();
+        for r in &data.runways { parts.extend(runway(r, false, true)); }
+        for t in &data.taxiways { parts.extend(taxiway(t, false)); }
+        parts.extend(aircraft(&AircraftState::default(), [0.0; 3]));
+
+        let mut used = BTreeSet::new();
+        for p in &parts {
+            let Some(binding) = p.material.texture.as_ref() else { continue; };
+            assert_eq!(binding.atlas, ATLAS_ID, "{}", p.name);
+            assert_eq!(binding.uv_rect, super::super::uv_rect(binding.cell).unwrap(), "{}", p.name);
+            let [u0, v0, u1, v1] = binding.uv_rect;
+            assert!(u0 < u1 && v0 < v1 && (0.0..=1.0).contains(&u1) && (0.0..=1.0).contains(&v1));
+            for v in &p.mesh.vertices {
+                assert!(v.uv[0] >= u0 - 1e-6 && v.uv[0] <= u1 + 1e-6,
+                    "{}: u {} outside {:?}", p.name, v.uv[0], binding.uv_rect);
+                assert!(v.uv[1] >= v0 - 1e-6 && v.uv[1] <= v1 + 1e-6,
+                    "{}: v {} outside {:?}", p.name, v.uv[1], binding.uv_rect);
+            }
+            used.insert(binding.cell);
+        }
+        for cell in [CELL_RUNWAY, CELL_TAXIWAY, CELL_LIVERY_WHITE, CELL_NACELLE, CELL_WINGLET] {
+            assert!(used.contains(cell), "no part binds atlas cell {cell}");
+        }
+        assert!(parts.iter().any(|p| p.name == "aircraft/winglet-fences"));
+        let lighting = super::super::lighting_from_state(&AircraftState::default(), Some(43_200.0), None, 172);
+        assert!(sky_dome(&lighting).material.texture.is_none(), "sky stays baked-colour");
+    }
+
+    #[test]
+    fn aircraft_atlas_uvs_are_deterministic_and_actually_remapped() {
+        let state = AircraftState::default();
+        let a = aircraft(&state, [0.0; 3]);
+        let b = aircraft(&state, [0.0; 3]);
+        assert_eq!(a.len(), b.len());
+        for (pa, pb) in a.iter().zip(&b) {
+            assert_eq!(pa.material, pb.material, "{}", pa.name);
+            let uvs = |p: &Part| p.mesh.vertices.iter().map(|v| v.uv).collect::<Vec<_>>();
+            assert_eq!(uvs(pa), uvs(pb), "{}", pa.name);
+        }
+        let winglet = a.iter().find(|p| p.name == "aircraft/winglet-fences").unwrap();
+        let rect = winglet.material.texture.as_ref().unwrap().uv_rect;
+        assert!(rect[0] > 0.0, "winglet cell must not start at u=0");
+        assert!(winglet.mesh.vertices.iter().all(|v| v.uv[0] >= rect[0] - 1e-6));
+        assert!(winglet.mesh.vertices.iter().any(|v| v.uv[0] > rect[0] + 1e-6),
+            "UVs must span the cell, not collapse to one corner");
     }
 
     #[test]

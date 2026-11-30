@@ -30,6 +30,14 @@ device/queue, creates a `Surface`, configures the swap chain, and builds:
   to wgpu's 256-byte row alignment with `RgbaTexture::padded_rgba`, uploaded as
   `Rgba8UnormSrgb`, and sampled by an unlit textured pipeline on A2's named
   screen quads. Exterior modes skip the per-frame rasterisation.
+* A2 material consumption (`scene_textures.rs`, `scene_hook.rs`): the shared
+  procedural atlas is uploaded once as `Rgba8UnormSrgb` and sampled from mesh
+  UVs already remapped by A2; `Material` colours, emissive/unlit flags and
+  `casts_shadow` / `receives_shadow` are baked into a shaded vertex buffer.
+* Directional sun shadows (`shadow.rs`): one depth-only pass from A2's
+  `Lighting` / `ShadowMapDescriptor` (resolution, orthographic volume, bias),
+  followed by comparison-sampler shadow lookup in the main pass. The shadow
+  target is `Depth32Float`; the pass is skipped at night or without a scene.
 
 Redraws are paced by wall-clock time via `ControlFlow::WaitUntil` and a target
 FPS (default 60), never by the physics timestep. `WindowEvent::Resized`
@@ -75,11 +83,12 @@ via `run_gui_with` bypasses this wiring and keeps its own shading.
 
 ## What is deliberately NOT implemented here
 
-* No A320 mesh, scenery, runway, buildings, terrain, lighting, shadows or
-  texture assets of our own. Those belong to role 2 (`src/scene/**`,
-  `src/mesh/**`) and are consumed through `SceneParts` / `SceneHook`. Apart
-  from the three B1 cockpit screens above, A2's baked vertex colours are drawn
-  as-is; there is no PBR, HDR, transparency sorting or shadow map.
+* No A320 mesh, scenery, runway, buildings, terrain or texture artwork of our
+  own. Those belong to role 2 (`src/scene/**`, `src/mesh/**`) and are consumed
+  through `SceneParts` / `SceneHook`. The shadow map is a single-cascade visual
+  approximation: no cascade fitting, PCF kernel tuning, PBR, HDR or
+  transparency sorting. A2's atlas is procedural placeholder artwork, not
+  airline livery.
 * No HUD text rendering. `FrameData::hud` is accepted and exposed to hooks but
   the clear scene does not draw it. Cockpit screen text comes from TEAM B's
   rasteriser; the other A2 label atlases remain placeholder slots.

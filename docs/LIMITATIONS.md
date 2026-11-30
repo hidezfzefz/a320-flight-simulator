@@ -5,11 +5,12 @@ honest, current-state report, not a roadmap. It is a non-certified engineering
 simulation and is not an aircraft, flight-control system, or a substitute for
 qualified aviation training.
 
-**Snapshot: 2026-11-22 (TEAM E / ROLE 2 performance + documentation pass).**
-Other Phase 4 agents are editing concurrently; this report records what was
-actually observed by this role, not what agents intend. Where a result comes
-from a clean worktree at the baseline tag `v0.1.0-core` / `7ace958`, that is
-stated explicitly.
+**Snapshot: 2026-11-22 (TEAM E / ROLE 2 baseline pass); wave-5 update
+2026-11-30 (§5).** This report records what was actually observed by this role,
+not what agents intend. Where a result comes from a clean worktree at the
+baseline tag `v0.1.0-core` / `7ace958`, or from committed wave-5 HEAD `fb8e965`,
+that is stated explicitly. Older sections are retained as history; §5 is the
+current state.
 
 ## 0. Current integration state (why fidelity claims are limited)
 
@@ -280,3 +281,66 @@ Any change to frozen files must be approved by AGENT 01 and recorded in
 limitation is resolved by implemented, tested code, update the item here **and**
 mark the corresponding milestone in `docs/MILESTONES.md` only after its test has
 actually run and passed.
+
+## 5. Wave-5 update (2026-11-30) — current state, supersedes stale items above
+
+Measured by this role on committed wave-5 HEAD `fb8e965` ("X11 window backend,
+production landing CLI, KSEA, Gate K"), clean tree, 10:14–10:15 UTC.
+
+**Verified green:** `cargo build --workspace` exit 0; `cargo test --workspace`
+**580 passed / 0 failed / 4 ignored**; `./scripts/acceptance.sh` PASS;
+`./tools/check_interfaces.sh` PASS. Every app integration-test suite was also
+run individually and passed (54 passed, 0 failed across 16 suites), including
+`gates_k_wave5` 2/2. GPU-feature gate suites: `gates_d_renderer` 3 passed /
+1 ignored, `gates_i_wave2` 4 passed / 0 failed.
+
+**What wave 5 actually changed:**
+
+- **Window launch:** the renderer prefers winit's X11 backend when both X11 and
+  Wayland are present, because this host's Vulkan driver lacks
+  `VK_KHR_wayland_surface`. This role re-ran `timeout 12 cargo run -q -p
+  a320-sim --features gpu -- gui`: it survived to the timeout with no surface
+  error. This fixes *launch on this host*, not display-rate or visual fidelity.
+- **Production landing CLI:** `a320-sim land --seconds 140` now drives
+  `ApproachController` via `CockpitAction`. Independently re-run: exit 0,
+  touchdown sink **1.844 m/s**, max cross-track **4.850 m**,
+  `touchdown_on_runway: true`, final `alt=-0.1m on_ground=1 gs=1.0m/s`. This is
+  a physical simulation result, not flight-test or certification evidence.
+- **Fourth airport:** KSEA shipped with dataset, visual, catalogue and
+  provenance entries; Gate K 2/2 verifies it.
+- **Bounded window with clicks:** Gate K presented 12/12 real frames, applied
+  7 synthetic menu clicks and reached `Simulation` at EGLL/27R.
+
+**Limitations still true after wave 5 (do not read the older text as resolved):**
+
+- **Real-window performance exists but is not a stable frame rate.** Release
+  headline: 2 014.581 µs average displayed frame, 37 469.458 µs 1% low,
+  496.4 / 26.7 fps, 120/120 frames, CPU 85.6 % of one core, 56.2 MiB peak RSS.
+  The bounded driver does not pace to the nominal 60 fps; 1% low is the
+  2nd-slowest of 119 intervals. Headless numbers (27.137 µs average CPU
+  iteration, 5.2 MiB peak RSS) are a separate regime — never compare them
+  directly. See `docs/development/PERFORMANCE_PHASE5.md`.
+- **GPU utilization percent / GPU time per frame remain unmeasured** (no timer
+  query, `intel_gpu_top` permission denied). Report **unavailable**, not 0 %.
+- **Landing telemetry gap:** `stopped_on_runway: false` and zeroed `stop_*`
+  fields despite the aircraft being stopped on the ground — the stop-detection
+  loop does not record the stop position.
+- **Stale Gate K artifact note:** `gate_k_land_cli.txt` still claims the CLI uses
+  the labelled demonstrator; at this HEAD it uses `ApproachController`. The
+  hardcoded note belongs to the gate-test owner.
+- **Approach fix is a direct physics seed** in `main.rs` (an initial condition,
+  not an in-flight control); principal integration should decide whether to move
+  it behind the setup contract.
+- **Synthetic clicks are not OS pointer / HID input**; no hardware device test.
+- **APPR still uses a NavState geometry surrogate** — no ILS state exists in the
+  frozen contract; no validated autopilot-driven ILS approach.
+- **Device-side GPU upload** is only indirectly covered by the bounded window
+  gate; Gate I verifies the CPU helper/byte contract, not a standalone device
+  upload. **Hardware audio** remains unverified (recording mixer only).
+- **AP remains experimental and uncertified** despite the 30-minute finite
+  simulation gate; the CLI's `# integrated flight: OK` still means finite, not
+  stable. `# landing: braking=true` and `on_ground=1` mean the ground model
+  stopped the aircraft, not that handling qualities were validated.
+- **No certification, Airbus/CFM proprietary data, or long-duration
+  performance/stability run.** Wave-4 code was not re-measured by this role;
+  later in-progress edits by other agents are not represented by these numbers.

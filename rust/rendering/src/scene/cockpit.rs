@@ -37,22 +37,43 @@ use super::{DrawLayer, Material, Part, Scene, SceneStats, MAT_DOUBLE_SIDED, MAT_
 
 const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 
-/// Material descriptors for cockpit pieces (baked-colour approximation).
+/// Material descriptors for cockpit pieces.
+///
+/// Solid panels use cells of the shared procedural atlas; display surfaces and
+/// glazing stay untextured because their pixels come from dynamic B1 rasters /
+/// a future transparency pass.
 pub mod materials {
+    use crate::scene::texture::{
+        CELL_COCKPIT_LABEL, CELL_COCKPIT_METAL, CELL_COCKPIT_PANEL, CELL_COCKPIT_TRIM,
+    };
     use super::{DrawLayer, Material, MAT_DOUBLE_SIDED, MAT_UNLIT, MAT_VERTEX_COLOR};
 
     fn unlit(name: &str, color: [f32; 4], layer: DrawLayer) -> Material {
         Material {
             name: name.to_owned(), base_color: color, metallic: 0.0, roughness: 1.0,
-            emissive: [0.0; 3], flags: MAT_UNLIT | MAT_VERTEX_COLOR, layer,
+            emissive: [0.0; 3], flags: MAT_UNLIT | MAT_VERTEX_COLOR, layer, texture: None,
         }
     }
 
-    pub fn panel() -> Material { unlit("cockpit-panel", [0.16, 0.18, 0.20, 1.0], DrawLayer::Opaque) }
-    pub fn trim() -> Material { unlit("cockpit-trim", [0.09, 0.10, 0.11, 1.0], DrawLayer::Opaque) }
-    pub fn metal() -> Material { unlit("cockpit-metal", [0.38, 0.41, 0.44, 1.0], DrawLayer::Opaque) }
-    pub fn lever() -> Material { unlit("cockpit-lever", [0.24, 0.27, 0.30, 1.0], DrawLayer::Opaque) }
-    pub fn label() -> Material { unlit("cockpit-label", [0.70, 0.78, 0.82, 1.0], DrawLayer::Opaque) }
+    fn textured(name: &str, color: [f32; 4], layer: DrawLayer, cell: &'static str) -> Material {
+        unlit(name, color, layer).with_atlas_cell(cell)
+    }
+
+    pub fn panel() -> Material {
+        textured("cockpit-panel", [0.16, 0.18, 0.20, 1.0], DrawLayer::Opaque, CELL_COCKPIT_PANEL)
+    }
+    pub fn trim() -> Material {
+        textured("cockpit-trim", [0.09, 0.10, 0.11, 1.0], DrawLayer::Opaque, CELL_COCKPIT_TRIM)
+    }
+    pub fn metal() -> Material {
+        textured("cockpit-metal", [0.38, 0.41, 0.44, 1.0], DrawLayer::Opaque, CELL_COCKPIT_METAL)
+    }
+    pub fn lever() -> Material {
+        textured("cockpit-lever", [0.24, 0.27, 0.30, 1.0], DrawLayer::Opaque, CELL_COCKPIT_METAL)
+    }
+    pub fn label() -> Material {
+        textured("cockpit-label", [0.70, 0.78, 0.82, 1.0], DrawLayer::Opaque, CELL_COCKPIT_LABEL)
+    }
 
     /// Tinted, double-sided placeholder glazing. Alpha is **not** honoured by
     /// the current baked-colour upload path; it is recorded for a future
@@ -73,6 +94,7 @@ pub mod materials {
             emissive: [tint[0] * intensity, tint[1] * intensity, tint[2] * intensity],
             flags: MAT_UNLIT | MAT_DOUBLE_SIDED,
             layer: DrawLayer::Emissive,
+            texture: None,
         }
     }
 }
@@ -207,8 +229,12 @@ fn part(
     name: impl Into<String>, mesh: Mesh, material: Material, transform: Transform,
     slot: Option<&'static str>,
 ) -> CockpitPart {
+    // Part::new remaps UVs into the material's atlas cell (when bound); the
+    // dynamic display slots have no binding and keep their full [0,1] UVs.
+    let name = name.into();
+    let p = Part::new(name.clone(), mesh, material).with_transform(transform);
     CockpitPart {
-        name: name.into(), mesh, material, transform,
+        name, mesh: p.mesh, material: p.material, transform: p.transform,
         casts_shadow: true, receives_shadow: true, texture_slot: slot,
     }
 }
@@ -685,6 +711,38 @@ mod tests {
                 assert_eq!(scene.draw_commands().iter().filter(|cmd| cmd.name == quad).count(), 1,
                     "{quad} must appear exactly once under its stable id");
             }
+        }
+    }
+
+    #[test]
+    fn cockpit_panel_materials_bind_atlas_cells_with_cell_local_uvs() {
+        use crate::scene::texture::{
+            uv_rect, CELL_COCKPIT_LABEL, CELL_COCKPIT_METAL, CELL_COCKPIT_PANEL, CELL_COCKPIT_TRIM,
+        };
+        let c = cockpit();
+        for (name, cell) in [
+            ("cockpit/instrument-panel", CELL_COCKPIT_PANEL),
+            ("cockpit/glareshield", CELL_COCKPIT_PANEL),
+            ("cockpit/glareshield/labels", CELL_COCKPIT_LABEL),
+            ("cockpit/fcu/knobs", CELL_COCKPIT_METAL),
+            ("cockpit/overhead/panel", CELL_COCKPIT_PANEL),
+            ("cockpit/overhead/controls", CELL_COCKPIT_TRIM),
+        ] {
+            let p = named(&c, name);
+            let binding = p.material.texture.as_ref().unwrap_or_else(|| panic!("{name} has no atlas cell"));
+            assert_eq!(binding.cell, cell, "{name}");
+            assert_eq!(binding.uv_rect, uv_rect(cell).unwrap(), "{name}");
+            let [u0, v0, u1, v1] = binding.uv_rect;
+            assert!(p.mesh.vertices.iter().all(|v| v.uv[0] >= u0 - 1e-6 && v.uv[0] <= u1 + 1e-6
+                && v.uv[1] >= v0 - 1e-6 && v.uv[1] <= v1 + 1e-6), "{name}: UV outside cell");
+        }
+        // The three live display slots stay unbound so their UVs cover [0,1].
+        for slot in [SLOT_PFD, SLOT_ND, SLOT_ECAM] {
+            let p = named(&c, &format!("cockpit/screen/{slot}/quad"));
+            assert!(p.material.texture.is_none(), "{slot} must use its dynamic slot");
+            let lo = p.mesh.vertices.iter().map(|v| v.uv[0]).fold(f32::INFINITY, f32::min);
+            let hi = p.mesh.vertices.iter().map(|v| v.uv[0]).fold(f32::NEG_INFINITY, f32::max);
+            assert!(lo.abs() < 1e-6 && (hi - 1.0).abs() < 1e-6, "{slot}: {lo}..{hi}");
         }
     }
 

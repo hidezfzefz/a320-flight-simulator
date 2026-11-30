@@ -326,6 +326,8 @@ pub struct WindowTestReport {
     /// (three per cockpit frame). Zero when the source never uses cockpit
     /// mode; this is evidence, not an extra pass condition.
     pub cockpit_texture_uploads: u64,
+    /// Depth-only sun shadow passes submitted during the self-test.
+    pub shadow_passes: u64,
 }
 
 impl WindowTestReport {
@@ -564,6 +566,9 @@ mod tests {
 
         let mut state = sim_types::state::AircraftState::default();
         state.physics = A320PhysicsState::parked();
+        // Noon so A2's sun descriptor has positive intensity and the depth
+        // pass is actually exercised by this window test.
+        state.t = 43_200.0;
         SceneParts::new()
             .with_cockpit(crate::scene::Scene::from_cockpit(&state))
             .with_exterior(
@@ -594,6 +599,10 @@ mod tests {
         assert!(
             report.cockpit_texture_uploads >= 3 * report.frames_presented,
             "B1 screen textures were not uploaded for every cockpit frame: {report:?}"
+        );
+        assert!(
+            report.shadow_passes >= report.frames_presented,
+            "A2 sun shadow depth pass was not submitted for every frame: {report:?}"
         );
     }
 

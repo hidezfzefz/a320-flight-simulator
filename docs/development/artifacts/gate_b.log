@@ -1,10 +1,20 @@
+warning: variable does not need to be mutable
+   --> rust/app/src/gui.rs:168:13
+    |
+168 |     let mut sim = Simulator::new()?;
+    |         ----^^^
+    |         |
+    |         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
 warning: unused variable: `parts`
-  --> rust/app/src/gui.rs:98:9
-   |
-98 |     let parts: rendering::ScenePartsHandle = None;
-   |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_parts`
-   |
-   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+   --> rust/app/src/gui.rs:182:9
+    |
+182 |     let parts: rendering::ScenePartsHandle = None;
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_parts`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
 
 warning: enum `PrimaryAction` is never used
   --> rust/app/src/approach.rs:25:10
@@ -115,6 +125,26 @@ warning: function `rudder_pedal` is never used
     |
 164 | fn rudder_pedal(cmd: &LandingCommand, state: &AircraftState) -> f64 {
     |    ^^^^^^^^^^^^
+
+warning: fields `cursor` and `window` are never read
+  --> rust/app/src/gui.rs:20:5
+   |
+18 | struct MenuState {
+   |        --------- fields in this struct
+19 |     flow: AppFlow,
+20 |     cursor: (f64, f64),
+   |     ^^^^^^
+21 |     window: (u32, u32),
+   |     ^^^^^^
+
+warning: method `normalised_click` is never used
+  --> rust/app/src/gui.rs:37:8
+   |
+26 | impl MenuState {
+   | -------------- method in this implementation
+...
+37 |     fn normalised_click(&mut self) -> Result<(), SimError> {
+   |        ^^^^^^^^^^^^^^^^
 
 warning: associated constant `ALL` is never used
   --> rust/app/src/manual_flight.rs:46:15
@@ -262,9 +292,9 @@ help: if you wish to disregard this recommendation, use `let _ = ...` to ignore 
 111 |     let _ = setup.set_weather(WeatherPreset::Clear);
     |     +++++++
 
-warning: `a320-sim` (bin "a320-sim") generated 19 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 1 suggestion)
+warning: `a320-sim` (bin "a320-sim") generated 22 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 2 suggestions)
 warning: `a320-sim` (test "gates_b_manual_flight") generated 8 warnings
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
      Running tests/gates_b_manual_flight.rs (target/debug/build/a320-sim/40d50b1ed3dffaec/out/gates_b_manual_flight-40d50b1ed3dffaec)
 
 running 3 tests
@@ -272,5 +302,5 @@ test gate_b_no_direct_physics_write_between_actions_and_step ... ok
 test gate_b_manual_climb_turn_descent ... ok
 test gate_b_manual_taxi_and_takeoff ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
 

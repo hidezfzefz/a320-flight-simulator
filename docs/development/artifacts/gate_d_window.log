@@ -23,8 +23,16 @@ help: if you wish to disregard this recommendation, use `let _ = ...` to ignore 
 111 |     let _ = setup.set_weather(WeatherPreset::Clear);
     |     +++++++
 
-   Compiling a320-sim v0.1.0 (/home/user/a320-flight-simulator/rust/app)
-warning: `a320-sim` (test "gates_d_renderer") generated 2 warnings
+warning: variable does not need to be mutable
+   --> rust/app/src/gui.rs:168:13
+    |
+168 |     let mut sim = Simulator::new()?;
+    |         ----^^^
+    |         |
+    |         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
 warning: enum `PrimaryAction` is never used
   --> rust/app/src/approach.rs:25:10
    |
@@ -177,8 +185,9 @@ warning: function `run_experimental_ap` is never used
 390 | pub fn run_experimental_ap(
     |        ^^^^^^^^^^^^^^^^^^^
 
-warning: `a320-sim` (bin "a320-sim") generated 18 warnings
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.67s
+warning: `a320-sim` (test "gates_d_renderer") generated 2 warnings
+warning: `a320-sim` (bin "a320-sim") generated 19 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
      Running tests/gates_d_renderer.rs (target/debug/build/a320-sim/92c96f0e3871a0fe/out/gates_d_renderer-92c96f0e3871a0fe)
 
 running 1 test
@@ -186,5 +195,5 @@ running 1 test
 [gate D] bounded GPU window OK: backend=gpu-wgpu-30 adapter=32902 / 39745 (IntegratedGpu, backend Vulkan) frames=3/3
 test gate_d_gpu_bounded_window_presents_frames ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.71s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.36s
 

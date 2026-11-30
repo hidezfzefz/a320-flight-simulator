@@ -33,8 +33,15 @@ cargo run -p a320-sim -- run --scenario parked --seconds 10
 cargo run -p a320-sim -- info
 
 # Interactive 3D window (real wgpu-30/winit-0.30 backend; requires GPU feature):
-cargo run -p a320-sim --features gpu -- --gui --scenario ready
+cargo run -p a320-sim --features gpu -- gui
 ```
+
+The window opens on the real menu; mouse clicks drive `AppFlow` through
+aircraft/runway/weather/start-mode selection before physics starts. On this
+host the Vulkan driver does not expose `VK_KHR_wayland_surface`, so launching the
+full window here fails with a surface-creation error; the bounded GPU window
+test (Gate D) still proves real wgpu frames. Set `WINIT_UNIX_BACKEND=x11` or use
+a driver with Wayland surface support on your desktop.
 
 `--verbose` prints the ASCII PFD with a developer/debug overlay. The renderer
 is deliberately a **software HUD**, not a 3D view (see `docs/LIMITATIONS.md`).

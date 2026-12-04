@@ -146,7 +146,7 @@ help: if you wish to disregard this recommendation, use `let _ = ...` to ignore 
 
 warning: `a320-sim` (bin "a320-sim") generated 11 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 2 suggestions)
 warning: `a320-sim` (test "gates_j_wave4") generated 2 warnings
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
      Running tests/gates_j_wave4.rs (target/debug/build/a320-sim/6bde301003632626/out/gates_j_wave4-6bde301003632626)
 
 running 3 tests
@@ -154,5 +154,5 @@ test gate_j_appr_capture_telemetry_is_bounded_read_only_and_deterministic ... ok
 test gate_j_menu_clicks_produce_a_validated_setup_for_the_real_simulator ... ok
 test gate_j_third_airport_dataset_catalogue_and_visual_are_loadable ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 

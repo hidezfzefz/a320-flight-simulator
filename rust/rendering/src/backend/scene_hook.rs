@@ -16,6 +16,7 @@
 use std::sync::Arc;
 
 use crate::backend::cockpit_textures::CockpitScreenSlot;
+use crate::backend::emissive::{ambient_scale, emissive_tint, is_emissive};
 use crate::backend::renderer_impl::{SceneContext, SceneHook};
 use crate::backend::shadow::ShadowMap;
 use crate::backend::DEPTH_FORMAT;
@@ -230,6 +231,8 @@ pub struct MaterialRange {
     pub receive_shadow: f32,
     /// True when A2 says the part casts sun shadows.
     pub casts_shadow: bool,
+    /// True for A2 emissive/additive parts (nav lights, airport lights).
+    pub emissive: bool,
 }
 
 /// CPU-side material upload built only from A2 scene data. Headless-testable.
@@ -256,6 +259,7 @@ fn build_material_data(scene: &Scene) -> MaterialData {
             continue;
         }
         let unlit = cmd.material.flags & (MAT_UNLIT | MAT_ADDITIVE) != 0;
+        let emissive = is_emissive(&cmd.material);
         let has_texture = if cmd.material.texture.is_some() { 1.0 } else { 0.0 };
         let receive = if cmd.receives_shadow && !unlit && cmd.material.layer != DrawLayer::Sky {
             1.0
@@ -272,7 +276,11 @@ fn build_material_data(scene: &Scene) -> MaterialData {
                 cmd.material.base_color[1] * v.color[1],
                 cmd.material.base_color[2] * v.color[2],
             ];
-            let rgb = if unlit {
+            let rgb = if emissive {
+                // A2's LightData intensity is already folded into
+                // `Material::glow`; additive blending supplies the glow.
+                emissive_tint(&cmd.material)
+            } else if unlit {
                 [
                     base[0] + cmd.material.emissive[0],
                     base[1] + cmd.material.emissive[1],
@@ -306,6 +314,7 @@ fn build_material_data(scene: &Scene) -> MaterialData {
             index_count: mesh.indices.len() as u32,
             receive_shadow: receive,
             casts_shadow: casts,
+            emissive,
         });
     }
     data
@@ -388,10 +397,12 @@ fn replaced_by_texture(name: &str) -> bool {
 pub struct SceneDrawHook {
     device: wgpu::Device,
     material: MaterialData,
-    lighting: Lighting,
+    /// Lighting baked into the scene when A2 built it (ambient ratio base).
+    baked_lighting: Lighting,
     vertex_buffer: wgpu::Buffer,
     index_buffer: wgpu::Buffer,
     pipeline: wgpu::RenderPipeline,
+    emissive_pipeline: wgpu::RenderPipeline,
     textured_quads: TexturedQuads,
 }
 
@@ -427,84 +438,22 @@ impl SceneDrawHook {
             ],
             immediate_size: 0,
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("a2-scene-pipeline"),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vs"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: MATERIAL_VERTEX_FLOATS as u64 * std::mem::size_of::<f32>() as u64,
-                    step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &[
-                        wgpu::VertexAttribute {
-                            format: wgpu::VertexFormat::Float32x3,
-                            offset: 0,
-                            shader_location: 0,
-                        },
-                        wgpu::VertexAttribute {
-                            format: wgpu::VertexFormat::Float32x3,
-                            offset: 12,
-                            shader_location: 1,
-                        },
-                        wgpu::VertexAttribute {
-                            format: wgpu::VertexFormat::Float32,
-                            offset: 24,
-                            shader_location: 2,
-                        },
-                        wgpu::VertexAttribute {
-                            format: wgpu::VertexFormat::Float32x2,
-                            offset: 28,
-                            shader_location: 3,
-                        },
-                        wgpu::VertexAttribute {
-                            format: wgpu::VertexFormat::Float32,
-                            offset: 36,
-                            shader_location: 4,
-                        },
-                    ],
-                })],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("fs"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleList,
-                cull_mode: None,
-                ..Default::default()
-            },
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: DEPTH_FORMAT,
-                depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::Less),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: wgpu::MultisampleState {
-                count: sample_count.max(1),
-                ..Default::default()
-            },
-            multiview_mask: None,
-            cache: None,
-        });
+        let pipeline = build_scene_pipeline(
+            device, &module, &layout, format, sample_count, false,
+        );
+        let emissive_pipeline = build_scene_pipeline(
+            device, &module, &layout, format, sample_count, true,
+        );
         let textured_quads = TexturedQuads::new(device, &scene);
         Self {
-            device: device.clone(), material, lighting, vertex_buffer, index_buffer,
-            pipeline, textured_quads,
+            device: device.clone(), material, baked_lighting: lighting, vertex_buffer,
+            index_buffer, pipeline, emissive_pipeline, textured_quads,
         }
     }
 
     /// Replace the displayed scene. Buffers and lighting are rebuilt together.
     pub fn set_scene(&mut self, scene: Scene) {
-        self.lighting = scene.lighting().clone();
+        self.baked_lighting = scene.lighting().clone();
         self.material = build_material_data(&scene);
         self.vertex_buffer = create_buffer_for(
             &self.device, "a2-material-vertices", f32_bytes_len(&self.material.vertices),
@@ -521,22 +470,149 @@ impl SceneDrawHook {
     }
 }
 
+/// Apply the per-frame ambient ratio to lit vertices only. Emissive parts and
+/// unlit sky keep their baked A2 colours. Pure and headless-testable.
+fn ambient_adjusted_vertices(vertices: &[f32], scale: [f32; 3]) -> Vec<f32> {
+    let mut out = Vec::with_capacity(vertices.len());
+    for vertex in vertices.chunks_exact(MATERIAL_VERTEX_FLOATS) {
+        let lit = vertex[6] > 0.5;
+        for (index, &value) in vertex.iter().enumerate() {
+            out.push(if lit && (3..6).contains(&index) {
+                value * scale[index - 3]
+            } else {
+                value
+            });
+        }
+    }
+    out
+}
+
+/// Build the shared-geometry pipeline. `additive` switches to A2's light
+/// parts: source + destination colour, no depth writes, so beacons glow on
+/// top of the opaque scene without punching a hole in the depth buffer.
+fn build_scene_pipeline(
+    device: &wgpu::Device,
+    module: &wgpu::ShaderModule,
+    layout: &wgpu::PipelineLayout,
+    format: wgpu::TextureFormat,
+    sample_count: u32,
+    additive: bool,
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(if additive { "a2-emissive-pipeline" } else { "a2-scene-pipeline" }),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module,
+            entry_point: Some("vs"),
+            compilation_options: Default::default(),
+            buffers: &[Some(wgpu::VertexBufferLayout {
+                array_stride: MATERIAL_VERTEX_FLOATS as u64 * std::mem::size_of::<f32>() as u64,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &[
+                    wgpu::VertexAttribute {
+                        format: wgpu::VertexFormat::Float32x3,
+                        offset: 0,
+                        shader_location: 0,
+                    },
+                    wgpu::VertexAttribute {
+                        format: wgpu::VertexFormat::Float32x3,
+                        offset: 12,
+                        shader_location: 1,
+                    },
+                    wgpu::VertexAttribute {
+                        format: wgpu::VertexFormat::Float32,
+                        offset: 24,
+                        shader_location: 2,
+                    },
+                    wgpu::VertexAttribute {
+                        format: wgpu::VertexFormat::Float32x2,
+                        offset: 28,
+                        shader_location: 3,
+                    },
+                    wgpu::VertexAttribute {
+                        format: wgpu::VertexFormat::Float32,
+                        offset: 36,
+                        shader_location: 4,
+                    },
+                ],
+            })],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: Some("fs"),
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format,
+                blend: if additive {
+                    Some(wgpu::BlendState {
+                        color: wgpu::BlendComponent {
+                            src_factor: wgpu::BlendFactor::One,
+                            dst_factor: wgpu::BlendFactor::One,
+                            operation: wgpu::BlendOperation::Add,
+                        },
+                        alpha: wgpu::BlendComponent {
+                            src_factor: wgpu::BlendFactor::One,
+                            dst_factor: wgpu::BlendFactor::One,
+                            operation: wgpu::BlendOperation::Add,
+                        },
+                    })
+                } else {
+                    None
+                },
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            cull_mode: None,
+            ..Default::default()
+        },
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: DEPTH_FORMAT,
+            depth_write_enabled: Some(!additive),
+            depth_compare: Some(if additive {
+                wgpu::CompareFunction::LessEqual
+            } else {
+                wgpu::CompareFunction::Less
+            }),
+            stencil: Default::default(),
+            bias: Default::default(),
+        }),
+        multisample: wgpu::MultisampleState { count: sample_count.max(1), ..Default::default() },
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
 impl SceneHook for SceneDrawHook {
     fn record<'p>(&self, pass: &mut wgpu::RenderPass<'p>, ctx: &SceneContext<'_, '_>) {
-        ctx.queue
-            .write_buffer(&self.vertex_buffer, 0, &f32_bytes(&self.material.vertices));
+        // Re-bake only the ambient term each frame: emissive lights and sky
+        // keep their A2 colours, lit geometry follows time of day.
+        let scale = ambient_scale(&self.baked_lighting, ctx.lighting);
+        let vertices = ambient_adjusted_vertices(&self.material.vertices, scale);
+        ctx.queue.write_buffer(&self.vertex_buffer, 0, &f32_bytes(&vertices));
         ctx.queue
             .write_buffer(&self.index_buffer, 0, &u32_bytes(&self.material.indices));
         let has_textured_quads = !self.textured_quads.data.draws.is_empty();
-        pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, ctx.camera_bind_group, &[]);
         pass.set_bind_group(1, ctx.shadow.main_bind_group(), &[]);
         pass.set_bind_group(2, ctx.scene_textures.bind_group(), &[]);
         pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
         pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+
+        pass.set_pipeline(&self.pipeline);
+        let mut using_additive = false;
         for range in &self.material.ranges {
             if has_textured_quads && replaced_by_texture(&range.name) {
                 continue;
+            }
+            if range.emissive != using_additive {
+                pass.set_pipeline(if range.emissive {
+                    &self.emissive_pipeline
+                } else {
+                    &self.pipeline
+                });
+                using_additive = range.emissive;
             }
             pass.draw_indexed(
                 range.first_index..range.first_index + range.index_count,
@@ -571,7 +647,7 @@ impl SceneHook for SceneDrawHook {
         pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
         pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
         for range in &self.material.ranges {
-            if !range.casts_shadow {
+            if !range.casts_shadow || range.emissive {
                 continue;
             }
             pass.draw_indexed(
@@ -583,7 +659,7 @@ impl SceneHook for SceneDrawHook {
     }
 
     fn lighting(&self) -> Option<&Lighting> {
-        Some(&self.lighting)
+        Some(&self.baked_lighting)
     }
 }
 
@@ -800,6 +876,7 @@ mod tests {
             cockpit_textures: &cockpit,
             shadow: &shadow,
             scene_textures: &atlas,
+            lighting: &lighting,
             frame: &frame,
             width: 64,
             height: 64,

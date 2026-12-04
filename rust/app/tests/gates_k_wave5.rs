@@ -235,13 +235,39 @@ fn gate_k_production_land_cli_reaches_a_stopped_touchdown() {
     assert!(alt_m < 10.0, "landing altitude implausible: {summary}");
     assert!(ground_speed_m_s < 2.0, "aircraft did not stop: {summary}");
 
+    // The production controller must finish in its own Stopped phase and the
+    // report must contain real stop telemetry, not the default zeros that a
+    // prematurely broken step loop used to leave behind.
+    assert!(
+        stdout.contains("# landing phase: Stopped"),
+        "controller did not reach Stopped:\n{stdout}"
+    );
+    let report = stdout
+        .lines()
+        .find(|line| line.starts_with("# landing report:"))
+        .expect("no landing report line");
+    assert!(
+        report.contains("stopped_on_runway: true"),
+        "report did not record a runway stop: {report}"
+    );
+    assert!(
+        report.contains("touchdown_on_runway: true"),
+        "report did not record a runway touchdown: {report}"
+    );
+    assert!(
+        !report.contains("stop_x_m: 0.0"),
+        "stop position was not filled in: {report}"
+    );
+
     write_artifact_k(
         "gate_k_land_cli.txt",
         &format!(
             "# Gate K: shipped `a320-sim land` binary (production CLI entry point)\n\
              STATUS: PASS\n\
              exit_code=0\n{summary}\n\
-             note=the CLI branch currently runs the labelled landing demonstrator in main.rs; wiring it to ApproachController is a principal integration need\n"
+             controller=app::approach::ApproachController (production guidance)\n\
+             report={report}\n\
+             note=the loop runs until the controller reports LandingPhase::Stopped; stop telemetry is asserted non-default\n"
         ),
     );
 }

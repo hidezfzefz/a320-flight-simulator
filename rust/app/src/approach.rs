@@ -298,7 +298,9 @@ mod cli_scenario_tests {
             p.pqr = [0.0; 3];
             p.quat = [(psi * 0.5).cos(), 0.0, 0.0, (psi * 0.5).sin()];
         }
-        sim.physics.reset(&sim.state).expect("reset at approach fix");
+        // No a320_reset here: main.rs deliberately continues from the live C++
+        // model so the engine spools are not zeroed (an 8 s relight outage).
+        // This fixture must match that production initial condition.
         sim
     }
 
@@ -341,9 +343,9 @@ mod cli_scenario_tests {
                            [sim.state.physics.position_ned[0],
                             sim.state.physics.position_ned[1]]));
             }
-            let gs = sim.state.physics.velocity_ned[0]
-                .hypot(sim.state.physics.velocity_ned[1]);
-            if td.is_some() && gs < STOP_SPEED_M_S { break; }
+            // Break on the guidance's own stop criterion so the report's stop
+            // position / distance fields are filled rather than left at zero.
+            if td.is_some() && ctl.phase() == LandingPhase::Stopped { break; }
         }
         let (touchdown_step, touchdown_sink_m_s, touchdown_contact, td_pos) =
             td.expect("production controller must touch down");
@@ -396,6 +398,10 @@ mod cli_scenario_tests {
         assert!(o.stopping_distance_m > 0.0
             && o.stopping_distance_m < hydraulics::landing::RUNWAY_LENGTH_M,
             "stopping distance out of range: {:.1} m", o.stopping_distance_m);
+        assert!(o.report.stopped_on_runway,
+            "report did not record a runway stop: {:?}", o.report);
+        assert!(o.report.stopping_distance_m > 0.0,
+            "report stopping distance was not filled: {:?}", o.report);
         assert!(o.all_finite, "non-finite state or command during the landing");
     }
 }

@@ -42,6 +42,8 @@ pub struct SceneContext<'a, 'f> {
     pub shadow: &'a ShadowMap,
     /// Uploaded A2 material atlas (group 2 of the shaded scene pipeline).
     pub scene_textures: &'a SceneTextures,
+    /// A2 lighting for this frame, used for time-of-day ambient adjustment.
+    pub lighting: &'a Lighting,
     pub frame: &'f FrameData<'f>,
     pub width: u32,
     pub height: u32,
@@ -509,14 +511,14 @@ impl WgpuRenderer {
             self.cockpit_textures.upload_frame(&self.queue, &frame.state)?;
         }
 
-        // A2's scene lighting drives the sun shadow volume. A mode-aware hook
-        // supplies the same `Lighting` snapshot its geometry was built with;
-        // without a hook we still use A2's state-derived lighting so the
-        // descriptor contract (direction/resolution/bias) has one source.
-        let fallback_lighting = lighting_from_state(&frame.state, None, None, 172);
-        let scene_lighting = self.scene_hook.as_ref().and_then(|hook| hook.lighting());
-        let has_shadow_casters = scene_lighting.is_some();
-        let lighting: &Lighting = scene_lighting.unwrap_or(&fallback_lighting);
+        // A2's state-derived lighting is recomputed every frame, so the sun
+        // shadow volume and the ambient adjustment follow time of day even
+        // when the scene geometry was built earlier. A mode-aware hook only
+        // tells us whether A2 casters exist (and carries its baked lighting
+        // for the hook's ambient ratio).
+        let current_lighting = lighting_from_state(&frame.state, None, None, 172);
+        let has_shadow_casters = self.scene_hook.as_ref().and_then(|hook| hook.lighting()).is_some();
+        let lighting: &Lighting = &current_lighting;
         let light_center = ned_to_render(frame.state.physics.position_ned);
         self.shadow.update(&self.queue, lighting, light_center);
 
@@ -572,6 +574,7 @@ impl WgpuRenderer {
                 cockpit_textures: &self.cockpit_textures,
                 shadow: &self.shadow,
                 scene_textures: &self.scene_textures,
+                lighting,
                 frame,
                 width: self.width,
                 height: self.height,
@@ -641,6 +644,7 @@ impl WgpuRenderer {
                     cockpit_textures: &self.cockpit_textures,
                     shadow: &self.shadow,
                     scene_textures: &self.scene_textures,
+                    lighting,
                     frame,
                     width: self.width,
                     height: self.height,

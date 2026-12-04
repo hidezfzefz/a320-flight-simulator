@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Phase 4 acceptance gates A-E, G and H -- TEAM E / ROLE 1.
+# Phase 4 acceptance gates A-E, G-L -- TEAM E / ROLE 1.
+# (Gate F is intentionally absent; gate letters follow the milestone board.)
 #
 # Runs the real thing and reports REAL results. It does not turn a skipped
 # test into a pass: Gate D's GPU window proof is only executed when an

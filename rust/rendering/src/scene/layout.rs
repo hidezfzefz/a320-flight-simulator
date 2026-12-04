@@ -125,11 +125,59 @@ pub struct BuildingData {
     pub from_dataset: bool,
 }
 
-/// A point light (roof lights, runway edge lights from a visual dataset).
+/// Semantic type of an aerodrome light, mirroring `world::visual::LightKind`
+/// by string (this crate cannot depend on `world`).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LightKind {
+    RunwayEdge,
+    Threshold,
+    RunwayEnd,
+    Approach,
+    TaxiwayCenterline,
+    Beacon,
+    Obstruction,
+    Other,
+}
+
+impl LightKind {
+    /// Parse the `kind` field of a `light_runs` / `point_lights` entry.
+    pub fn parse(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "runway_edge" => Self::RunwayEdge,
+            "threshold" => Self::Threshold,
+            "runway_end" => Self::RunwayEnd,
+            "approach" => Self::Approach,
+            "taxiway_centerline" => Self::TaxiwayCenterline,
+            "beacon" => Self::Beacon,
+            "obstruction" => Self::Obstruction,
+            _ => Self::Other,
+        }
+    }
+
+    /// Stable lowercase name used in draw-command names.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::RunwayEdge => "runway_edge",
+            Self::Threshold => "threshold",
+            Self::RunwayEnd => "runway_end",
+            Self::Approach => "approach",
+            Self::TaxiwayCenterline => "taxiway_centerline",
+            Self::Beacon => "beacon",
+            Self::Obstruction => "obstruction",
+            Self::Other => "other",
+        }
+    }
+}
+
+/// One expanded light position from a visual dataset (scene frame `[E,N,U]`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct LightData {
     pub position: [f64; 3],
     pub color: [f32; 3],
+    /// Dataset colour name (`white`, `green`, `red`, `blue`, ...).
+    pub color_name: String,
+    /// Semantic type from the dataset `kind` field.
+    pub kind: LightKind,
     /// Relative brightness (1.0 = nominal).
     pub intensity: f32,
 }
@@ -442,29 +490,34 @@ pub fn visual_from_json_text(text: &str, origin: &GeoOrigin) -> Result<VisualDat
     // --- point lights and light runs ---------------------------------------
     let point_lights = v.get("point_lights").or_else(|| v.get("lights"));
     for (i, l) in point_lights.and_then(Json::as_array).unwrap_or(&[]).iter().enumerate() {
+        let color_name = l.string_any(&["color", "colour", "color_name"]).unwrap_or("white").to_owned();
+        let kind = LightKind::parse(l.string_any(&["kind"]).unwrap_or("beacon"));
+        let intensity = opt_f64(l, &["intensity"], 1.0).clamp(0.0, 10.0) as f32;
         if let Some(mut position) = visual_ned_to_scene(l.get("position_ned").unwrap_or(&Json::Null)) {
             let color = color_from(l, "white");
             if position[2] < 0.0 { position[2] = 0.0; }
-            out.lights.push(LightData { position, color,
-                intensity: opt_f64(l, &["intensity"], 1.0).clamp(0.0, 10.0) as f32 });
+            out.lights.push(LightData { position, color, color_name, kind, intensity });
         } else if let Ok((lat, lon)) = lat_lon(l, &["latitude_deg", "lat_deg"], &format!("point_lights[{i}]")) {
             let mut position = geodetic_to_scene(lat, lon, 0.0, origin);
             position[2] = opt_f64(l, &["height_m"], 12.0);
-            out.lights.push(LightData { position, color: color_from(l, "white"),
-                intensity: opt_f64(l, &["intensity"], 1.0).clamp(0.0, 10.0) as f32 });
+            out.lights.push(LightData { position, color: color_from(l, "white"), color_name, kind, intensity });
         }
     }
     for run in v.get("light_runs").and_then(Json::as_array).unwrap_or(&[]) {
         let Some(a) = visual_ned_to_scene(run.get("start_ned").unwrap_or(&Json::Null)) else { continue; };
         let Some(b) = visual_ned_to_scene(run.get("end_ned").unwrap_or(&Json::Null)) else { continue; };
-        let count = (opt_f64(run, &["count"], 0.0) as usize).clamp(0, 64);
+        // Shipped LFPG/KSEA runs contain up to 119 bulbs; keep a generous
+        // upper bound for malformed data without dropping real lights.
+        let count = (opt_f64(run, &["count"], 0.0) as usize).clamp(0, 256);
         let up = opt_f64(run, &["up_m"], 0.1);
         let color = color_from(run, "white");
+        let color_name = run.string_any(&["color", "colour", "color_name"]).unwrap_or("white").to_owned();
+        let kind = LightKind::parse(run.string_any(&["kind"]).unwrap_or("runway_edge"));
         for k in 0..count {
             let t = if count > 1 { k as f64 / (count - 1) as f64 } else { 0.0 };
             out.lights.push(LightData {
                 position: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, up],
-                color, intensity: 1.0,
+                color, color_name: color_name.clone(), kind, intensity: 1.0,
             });
         }
     }
@@ -544,6 +597,35 @@ mod tests {
         // `point_lights[0].position_ned = [1720, 540, 57]` -> scene [E, N, U].
         assert!(v.lights.iter().any(|l| (l.position[0] - 540.0).abs() < 1e-6
             && (l.position[1] - 1720.0).abs() < 1e-6));
+    }
+
+    #[test]
+    fn all_shipped_visual_datasets_parse_aerodrome_light_kinds() {
+        // (ICAO, dataset text, expanded light count, explicit point-light count)
+        let datasets = [
+            ("KSFO", include_str!("../../../../data/airports/ksfo_visual.json"), 856, 2),
+            ("EGLL", include_str!("../../../../data/airports/egll_visual.json"), 621, 2),
+            ("LFPG", include_str!("../../../../data/airports/lfpg_visual.json"), 1072, 2),
+            ("KSEA", include_str!("../../../../data/airports/extra/ksea_visual.json"), 680, 2),
+        ];
+        for (icao, text, expected_lights, expected_points) in datasets {
+            let v = visual_from_json_text(text, &origin()).unwrap_or_else(|e| panic!("{icao}: {e}"));
+            assert_eq!(v, visual_from_json_text(text, &origin()).unwrap(), "{icao}: deterministic");
+            assert_eq!(v.lights.len(), expected_lights, "{icao}: expanded light count");
+            let kinds: std::collections::BTreeSet<LightKind> = v.lights.iter().map(|l| l.kind).collect();
+            for kind in [LightKind::RunwayEdge, LightKind::Threshold, LightKind::Approach,
+                         LightKind::TaxiwayCenterline, LightKind::RunwayEnd,
+                         LightKind::Beacon, LightKind::Obstruction] {
+                assert!(kinds.contains(&kind), "{icao}: missing {kind:?}");
+            }
+            let points = v.lights.iter().filter(|l| matches!(l.kind, LightKind::Beacon | LightKind::Obstruction)).count();
+            assert_eq!(points, expected_points, "{icao}: point lights");
+            assert!(v.lights.iter().all(|l| l.position.iter().all(|x| x.is_finite())));
+            assert!(v.lights.iter().all(|l| !l.color_name.is_empty()));
+        }
+        assert_eq!(LightKind::parse("runway_edge"), LightKind::RunwayEdge);
+        assert_eq!(LightKind::parse("unknown"), LightKind::Other);
+        assert_eq!(LightKind::TaxiwayCenterline.as_str(), "taxiway_centerline");
     }
 
     #[test]

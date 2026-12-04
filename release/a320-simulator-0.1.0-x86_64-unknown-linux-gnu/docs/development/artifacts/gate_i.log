@@ -1,28 +1,3 @@
-warning: unused `Result` that must be used
-   --> rust/app/tests/gates_common/mod.rs:110:5
-    |
-110 |     setup.set_start_mode(mode);
-    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
-    |
-    = note: this `Result` may be an `Err` variant, which should be handled
-    = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
-help: if you wish to disregard this recommendation, use `let _ = ...` to ignore the value
-    |
-110 |     let _ = setup.set_start_mode(mode);
-    |     +++++++
-
-warning: unused `Result` that must be used
-   --> rust/app/tests/gates_common/mod.rs:111:5
-    |
-111 |     setup.set_weather(WeatherPreset::Clear);
-    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    |
-    = note: this `Result` may be an `Err` variant, which should be handled
-help: if you wish to disregard this recommendation, use `let _ = ...` to ignore the value
-    |
-111 |     let _ = setup.set_weather(WeatherPreset::Clear);
-    |     +++++++
-
 warning: variable does not need to be mutable
    --> rust/app/src/gui.rs:168:13
     |
@@ -144,9 +119,34 @@ warning: function `run_experimental_ap` is never used
 390 | pub fn run_experimental_ap(
     |        ^^^^^^^^^^^^^^^^^^^
 
-warning: `a320-sim` (test "gates_i_wave2") generated 2 warnings
+warning: unused `Result` that must be used
+   --> rust/app/tests/gates_common/mod.rs:110:5
+    |
+110 |     setup.set_start_mode(mode);
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: this `Result` may be an `Err` variant, which should be handled
+    = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
+help: if you wish to disregard this recommendation, use `let _ = ...` to ignore the value
+    |
+110 |     let _ = setup.set_start_mode(mode);
+    |     +++++++
+
+warning: unused `Result` that must be used
+   --> rust/app/tests/gates_common/mod.rs:111:5
+    |
+111 |     setup.set_weather(WeatherPreset::Clear);
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: this `Result` may be an `Err` variant, which should be handled
+help: if you wish to disregard this recommendation, use `let _ = ...` to ignore the value
+    |
+111 |     let _ = setup.set_weather(WeatherPreset::Clear);
+    |     +++++++
+
 warning: `a320-sim` (bin "a320-sim") generated 11 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 2 suggestions)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+warning: `a320-sim` (test "gates_i_wave2") generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/gates_i_wave2.rs (target/debug/build/a320-sim/b27e98d61f486545/out/gates_i_wave2-b27e98d61f486545)
 
 running 3 tests
@@ -154,5 +154,5 @@ test gate_i_audio_state_update_is_edge_driven_read_only_and_deterministic ... ok
 test gate_i_appr_button_arms_then_captures_loc_and_gs_and_stays_sticky ... ok
 test gate_i_cockpit_raster_is_gpu_upload_ready_from_real_state ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
 

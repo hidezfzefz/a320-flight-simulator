@@ -44,12 +44,12 @@ pub use texture::{
 };
 pub use layout::{
     airport_from_json_text, geodetic_to_scene, named_color, terrain_height, visual_from_json_text,
-    visual_ned_to_scene, AirportData, ApronData, BuildingData, GeoOrigin, LightData, MarkingData,
+    visual_ned_to_scene, AirportData, ApronData, BuildingData, GeoOrigin, LightData, LightKind, MarkingData,
     RunwayData, RunwayEndData, TaxiwayData, TerrainConfig, VisualData, EARTH_RADIUS_M,
 };
 pub use lighting::{
-    lighting_from_state, sun_direction, AmbientLight, DirectionalLight, Lighting,
-    ShadowMapDescriptor,
+    aerodrome_light_intensity, lighting_from_state, sun_direction, AmbientLight,
+    DirectionalLight, Lighting, ShadowMapDescriptor,
 };
 
 use sim_types::SimError;
@@ -387,19 +387,34 @@ impl SceneBuilder {
         self
     }
 
-    /// Load `data/airports/ksfo_visual.json` (role 8's dataset) if it exists.
-    /// Search paths cover running from the repo root or from a crate directory.
-    pub fn with_ksfo_visual_dataset(&mut self) -> &mut Self {
+    /// Load `{icao}_visual.json` from the shipped dataset directories if it
+    /// exists. Both `data/airports/` and `data/airports/extra/` are searched;
+    /// paths cover running from the repo root or from a crate directory.
+    /// Missing or malformed files are ignored (procedural fallbacks remain).
+    pub fn with_visual_dataset(&mut self, icao: &str) -> &mut Self {
+        // Shipped visual datasets use lowercase ICAO filenames.
+        let file = format!("{}_visual.json", icao.trim().to_ascii_lowercase());
         for base in ["data/airports", "../data/airports", "../../data/airports", "../../../data/airports"] {
-            let path = std::path::Path::new(base).join("ksfo_visual.json");
-            if let Ok(text) = std::fs::read_to_string(&path) {
-                if let Ok(v) = layout::visual_from_json_text(&text, &self.airport_reference()) {
-                    self.visual = Some(v);
+            for dir in [base, /* extra airports live in a subdirectory */ ""] {
+                let path = if dir.is_empty() {
+                    std::path::Path::new(base).join("extra").join(&file)
+                } else {
+                    std::path::Path::new(dir).join(&file)
+                };
+                if let Ok(text) = std::fs::read_to_string(&path) {
+                    if let Ok(v) = layout::visual_from_json_text(&text, &self.airport_reference()) {
+                        self.visual = Some(v);
+                    }
+                    return self;
                 }
-                break;
             }
         }
         self
+    }
+
+    /// Load `data/airports/ksfo_visual.json` (role 8's dataset) if it exists.
+    pub fn with_ksfo_visual_dataset(&mut self) -> &mut Self {
+        self.with_visual_dataset("KSFO")
     }
 
     fn airport_reference(&self) -> GeoOrigin {
@@ -448,7 +463,7 @@ impl SceneBuilder {
         if self.visual.is_none() {
             let mut probe = self.clone();
             probe.airport = Some(airport.clone());
-            probe.with_ksfo_visual_dataset();
+            probe.with_visual_dataset(&airport.icao);
             // `with_ksfo_visual_dataset` mutates `probe`; copy only the result.
             let visual = probe.visual;
             let mut own = self.clone();
@@ -461,6 +476,15 @@ impl SceneBuilder {
     fn build_with_airport(&self, state: &sim_types::AircraftState, airport: AirportData) -> Result<Scene, SceneError> {
         let lighting = lighting_from_state(state, self.time_of_day_s, self.latitude_deg, self.day_of_year);
         let visual_markings = self.visual.as_ref().map(|v| !v.markings.is_empty()).unwrap_or(false);
+        // A visual dataset that supplies runway-edge light runs (all four
+        // shipped airports do) already places those bulbs. Emitting the coarse
+        // procedural edge lights as well duplicates every bulb and leaves a
+        // full-brightness set in the daytime; keep them only as a fallback.
+        let visual_lights: &[LightData] = self.visual.as_ref()
+            .map(|v| v.lights.as_slice()).unwrap_or(&[]);
+        let dataset_has_runway_edge = visual_lights.iter()
+            .any(|l| l.kind == LightKind::RunwayEdge);
+        let runway_fallback_lights = self.lights && !dataset_has_runway_edge;
         let mut parts = Vec::new();
         if self.sky {
             parts.push(geometry::sky_dome(&lighting));
@@ -469,7 +493,7 @@ impl SceneBuilder {
             parts.push(geometry::terrain_grid(&airport, self.terrain_extent_m, self.terrain_step_m));
         }
         for runway in &airport.runways {
-            parts.extend(geometry::runway(runway, self.lights, !visual_markings));
+            parts.extend(geometry::runway(runway, runway_fallback_lights, !visual_markings));
         }
         for taxiway in &airport.taxiways {
             parts.extend(geometry::taxiway(taxiway, !visual_markings));
@@ -495,8 +519,8 @@ impl SceneBuilder {
             parts.extend(cockpit::cockpit_parts(state, self.aircraft_position_offset));
         }
         if self.lights {
-            let visual_lights = self.visual.as_ref().map(|v| v.lights.as_slice()).unwrap_or(&[]);
-            parts.extend(geometry::point_lights(buildings, visual_lights));
+            let night_factor = aerodrome_light_intensity(&lighting);
+            parts.extend(geometry::aerodrome_lights(buildings, visual_lights, night_factor));
         }
         let stats = SceneStats {
             vertices: parts.iter().map(|p| p.mesh.vertex_count()).sum(),
@@ -624,6 +648,174 @@ mod tests {
         let pfd = cockpit.draw_commands().iter()
             .find(|c| c.name == "cockpit/screen/pfd/quad").unwrap();
         assert!(pfd.material.texture.is_none());
+    }
+
+    #[test]
+    fn night_scene_brightens_aerodrome_lights_without_moving_geometry() {
+        use sim_types::state::AircraftState;
+
+        let state = AircraftState::default();
+        let airport = airport_from_json_text(default_airport_json()).unwrap();
+        let visual_text = include_str!("../../../../data/airports/ksfo_visual.json");
+        let day = SceneBuilder::new().with_airport(airport.clone())
+            .with_visual_json(visual_text).unwrap()
+            .with_time_of_day_s(43_200.0).build(&state).unwrap();
+        let night = SceneBuilder::new().with_airport(airport.clone())
+            .with_visual_json(visual_text).unwrap()
+            .with_time_of_day_s(0.0).build(&state).unwrap();
+
+        fn edge<'a>(s: &'a Scene) -> &'a DrawCommand {
+            s.draw_commands().iter()
+                .find(|c| c.name == "airport/lights/runway_edge/white").unwrap()
+        }
+        let (a, b) = (edge(&day), edge(&night));
+        assert!(b.material.emissive.iter().sum::<f32>() > a.material.emissive.iter().sum::<f32>(),
+            "night edge lights must be brighter");
+        assert_eq!(day.mesh(a.mesh), night.mesh(b.mesh), "night must not move the bulbs");
+        assert!(day.stats().light_count > 0);
+        assert_eq!(day.stats().vertices, night.stats().vertices);
+
+        // Without an explicit clock, the read-only state.t fallback drives it.
+        let mut fallback_state = AircraftState::default();
+        fallback_state.t = 0.0;
+        let state_night = SceneBuilder::new().with_airport(airport.clone())
+            .with_visual_json(visual_text).unwrap().build(&fallback_state).unwrap();
+        fallback_state.t = 43_200.0;
+        let state_day = SceneBuilder::new().with_airport(airport.clone())
+            .with_visual_json(visual_text).unwrap().build(&fallback_state).unwrap();
+        assert!(edge(&state_night).material.emissive.iter().sum::<f32>()
+            > edge(&state_day).material.emissive.iter().sum::<f32>(),
+            "state.t fallback must drive aerodrome light brightness");
+
+        let dark = SceneBuilder::new().with_airport(airport)
+            .with_visual_json(visual_text).unwrap()
+            .set_lights(false).build(&state).unwrap();
+        assert!(!dark.draw_commands().iter().any(|c| c.name.starts_with("airport/lights/")));
+
+        // Filesystem loader (KSFO by default, extra/ for other ICAO codes).
+        let loaded = SceneBuilder::new().with_visual_dataset("KSFO").build(&state).unwrap();
+        assert!(loaded.draw_commands().iter().any(|c| c.name.starts_with("airport/lights/")));
+        assert_eq!(loaded, SceneBuilder::new().with_ksfo_visual_dataset().build(&state).unwrap());
+    }
+
+    fn dataset_scene(airport_text: &str, visual_text: &str, seconds: f64) -> Scene {
+        let airport = airport_from_json_text(airport_text).expect("airport dataset");
+        SceneBuilder::new()
+            .with_airport(airport)
+            .with_visual_json(visual_text).expect("visual dataset")
+            .with_time_of_day_s(seconds)
+            .build(&AircraftState::default()).expect("scene")
+    }
+
+    #[test]
+    fn shipped_visual_datasets_expose_deterministic_day_night_emissive_lights() {
+        use std::collections::BTreeSet;
+
+        let datasets = [
+            ("KSFO", include_str!("../../../../data/airports/ksfo.json"),
+                include_str!("../../../../data/airports/ksfo_visual.json")),
+            ("EGLL", include_str!("../../../../data/airports/egll.json"),
+                include_str!("../../../../data/airports/egll_visual.json")),
+            ("LFPG", include_str!("../../../../data/airports/lfpg.json"),
+                include_str!("../../../../data/airports/lfpg_visual.json")),
+            ("KSEA", include_str!("../../../../data/airports/extra/ksea.json"),
+                include_str!("../../../../data/airports/extra/ksea_visual.json")),
+        ];
+
+        for (icao, airport_text, visual_text) in datasets {
+            let day = dataset_scene(airport_text, visual_text, 43_200.0);
+            let night = dataset_scene(airport_text, visual_text, 0.0);
+            // Fixed airport + clock must reproduce an identical scene.
+            assert_eq!(day, dataset_scene(airport_text, visual_text, 43_200.0), "{icao}: day not deterministic");
+            assert_eq!(night, dataset_scene(airport_text, visual_text, 0.0), "{icao}: night not deterministic");
+
+            let emissive: Vec<_> = day.draw_commands().iter()
+                .filter(|c| c.layer() == DrawLayer::Emissive).collect();
+            assert!(!emissive.is_empty(), "{icao}: no emissive parts");
+            assert_eq!(emissive.len(), day.stats().light_count, "{icao}: light_count");
+
+            // One grouped draw command per (kind, colour) in the shipped runs.
+            let light_parts: Vec<_> = day.draw_commands().iter()
+                .filter(|c| c.name.starts_with("airport/lights/")).collect();
+            assert_eq!(light_parts.len(), 7, "{icao}: expected 7 grouped aerodrome light parts");
+            let mut kinds = BTreeSet::new();
+            for c in &light_parts {
+                assert_eq!(c.layer(), DrawLayer::Emissive, "{}", c.name);
+                assert!(!c.casts_shadow && !c.receives_shadow, "{}: lights must not cast shadows", c.name);
+                kinds.insert(c.name.split('/').nth(2).expect("kind segment"));
+            }
+            for kind in ["runway_edge", "threshold", "approach", "taxiway_centerline",
+                         "runway_end", "beacon", "obstruction"] {
+                assert!(kinds.contains(kind), "{icao}: missing {kind} lights");
+            }
+            // The dataset's runway-edge runs replace the coarse procedural
+            // fallback; emitting both would double every bulb.
+            assert!(!day.draw_commands().iter().any(|c| c.name.ends_with("/edge-lights")),
+                "{icao}: dataset edge lights must not be duplicated by the fallback");
+
+            // Night changes only the emissive term: same commands, meshes,
+            // positions and UVs, strictly brighter bulbs. Day is 6% nominal.
+            assert_eq!(day.draw_commands().len(), night.draw_commands().len());
+            let mut day_sum = 0.0_f32;
+            let mut night_sum = 0.0_f32;
+            for (d, n) in day.draw_commands().iter().zip(night.draw_commands()) {
+                assert_eq!(d.name, n.name, "{icao}");
+                if !d.name.starts_with("airport/lights/") { continue; }
+                assert_eq!(day.mesh(d.mesh), night.mesh(n.mesh),
+                    "{}: night must not move the bulbs", d.name);
+                for (a, b) in d.material.emissive.iter().zip(&n.material.emissive) {
+                    assert!(a.is_finite() && *a >= 0.0, "{}: day emissive {:?}", d.name, d.material.emissive);
+                    assert!(b.is_finite() && *b >= 0.0, "{}: night emissive {:?}", d.name, n.material.emissive);
+                    assert!(a < b, "{}: day must be dimmer than night ({a} >= {b})", d.name);
+                    day_sum += a;
+                    night_sum += b;
+                }
+            }
+            assert!((day_sum - 0.06 * night_sum).abs() <= 1e-4 * night_sum.max(1.0),
+                "{icao}: day/night ratio {} / {}", day_sum, night_sum);
+
+            // Every light part: finite, non-negative colours and finite
+            // positions/normals/UVs (no NaN can reach the upload buffer).
+            for c in &emissive {
+                let m = &c.material;
+                assert!(m.base_color.iter().chain(m.emissive.iter())
+                    .all(|v| v.is_finite() && *v >= 0.0),
+                    "{}: non-finite/negative colour {:?} {:?}", c.name, m.base_color, m.emissive);
+                let mesh = day.mesh(c.mesh).expect("usable mesh");
+                assert!(!mesh.vertices.is_empty() && !mesh.indices.is_empty(), "{}", c.name);
+                for v in &mesh.vertices {
+                    assert!(v.position.iter().chain(v.normal.iter()).chain(v.uv.iter())
+                        .all(|x| x.is_finite()), "{}: non-finite vertex {:?}", c.name, v);
+                }
+                assert!(mesh.indices.iter().all(|i| (*i as usize) < mesh.vertices.len()),
+                    "{}: index out of range", c.name);
+            }
+
+            // The procedural runway-edge fallback is still used when no
+            // visual light data exists. Call the private builder path directly
+            // so the filesystem auto-loader cannot attach the shipped file.
+            let airport = airport_from_json_text(airport_text).unwrap();
+            let without_visual = SceneBuilder::new()
+                .with_airport(airport.clone())
+                .with_time_of_day_s(43_200.0)
+                .build_with_airport(&AircraftState::default(), airport).unwrap();
+            assert!(without_visual.draw_commands().iter().any(|c| c.name.ends_with("/edge-lights")),
+                "{icao}: fallback edge lights should exist without visual data");
+
+            // A visual dataset without runway-edge runs must not suppress the
+            // fallback (only a matching dataset replaces it).
+            let point_only_visual = r#"{"schema_version":1,"visual_dataset":{"point_lights":[{"position_ned":[0,0,10],"kind":"beacon","color":"red"}]}}"#;
+            let airport = airport_from_json_text(airport_text).unwrap();
+            let with_point_only = SceneBuilder::new()
+                .with_airport(airport)
+                .with_visual_json(point_only_visual).unwrap()
+                .with_time_of_day_s(43_200.0)
+                .build(&AircraftState::default()).unwrap();
+            assert!(with_point_only.draw_commands().iter().any(|c| c.name.ends_with("/edge-lights")),
+                "{icao}: non-edge visual data must keep the fallback edge lights");
+            assert!(with_point_only.draw_commands().iter()
+                .any(|c| c.name == "airport/lights/beacon/red"));
+        }
     }
 
     #[test]

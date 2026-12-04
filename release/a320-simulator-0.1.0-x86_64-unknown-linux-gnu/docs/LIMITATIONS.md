@@ -6,11 +6,12 @@ simulation and is not an aircraft, flight-control system, or a substitute for
 qualified aviation training.
 
 **Snapshot: 2026-11-22 (TEAM E / ROLE 2 baseline pass); wave-5 update
-2026-11-30 (§5).** This report records what was actually observed by this role,
-not what agents intend. Where a result comes from a clean worktree at the
-baseline tag `v0.1.0-core` / `7ace958`, or from committed wave-5 HEAD `fb8e965`,
-that is stated explicitly. Older sections are retained as history; §5 is the
-current state.
+2026-11-30 (§5); wave-6 update 2026-11-30 (§6); wave-7 update 2026-12-04 (§7).**
+This report records what was actually observed by this role, not what agents
+intend. Where a result comes from a clean worktree at the baseline tag
+`v0.1.0-core` / `7ace958`, or from committed wave-5 HEAD `fb8e965`, that is
+stated explicitly. Older sections are retained as history; §7 is the current
+state.
 
 ## 0. Current integration state (why fidelity claims are limited)
 
@@ -102,11 +103,18 @@ Each item below is an absence or an unverified approximation, not a success.
   ASCII `SoftwareRenderer`; the legacy `GpuRenderer` stub is retained only for
   the default contract test and is documented as such.
 - Procedural geometry now covers an A320 exterior, runway/markings, taxiways,
-  apron, buildings, terrain, sky and point lights (see
+  apron, buildings, terrain, sky and aerodrome lights (see
   `rust/rendering/src/scene/**` and `data/airports/ksfo_visual.json`).
-- Still absent: textured/liveried aircraft models, a full 3D cockpit interior
-  mesh, ground traffic, PBR materials/shadow maps beyond descriptors, and any
-  visual fidelity validation against a real A320.
+- Wave 7 adds night/aerodrome lighting: the scene emits `DrawLayer::Emissive`
+  runway edge/threshold/approach/taxiway lights from the shipped visual
+  datasets; the backend classifies those materials, draws them additively and
+  applies a per-frame time-of-day ambient scale clamped to `[0.15, 2.0]`.
+  `scene/lighting.rs` uses an emissive multiplier of 0.06 by day and 1.0 at
+  night. This is a procedural time-of-day cue, **not** a validated photometric
+  lighting model, and its cost is not measured by the benchmark.
+- Still absent: liveried/PBR aircraft models, a full 3D cockpit interior mesh,
+  ground traffic, and visual validation of the texture, single directional
+  shadow pass and night lighting against a real A320.
 - The bounded GPU window self-test **runs and passes** with an interactive
   display and `--features gpu` (Gate D: 1 passed, 0 failed — real Vulkan wgpu
   frames). Only the separate capability **probe** is `#[ignore]`d and is never
@@ -165,11 +173,13 @@ Each item below is an absence or an unverified approximation, not a success.
   feedback. Input is a software control-state model.
 
 ### 2.6 Application / integration
-- No validated CLI scenario runner: the headless `run` harness exists but no
-  scenario has been validated in an integrated, passing build.
-- The full fixed-step orchestration order (INTERFACES.md §6) is **not** wired
-  end-to-end; `sim-core` supplies stepping primitives, but `rust/app` drives
-  the C++ model directly with a demonstrator law.
+- The CLI scenario runner is integration-tested but not validated as a flight
+  procedure: `./scripts/acceptance.sh` passes 5/5 scenarios as finite simulation
+  outputs, not as operational evidence.
+- `run --scenario ...` drives the C++ model directly with a scripted
+  demonstrator law; `fly --scenario ...` uses the full `Simulator::step()`
+  orchestration. The mandated order is implemented and exercised, but it is not
+  validated against a real aircraft.
 - No save/load or replay acceptance test has passed in an integrated tree,
   despite persistence/replay code existing in `sim-core`.
 - No integrated flight-behaviour regression test that asserts *stability* or
@@ -322,12 +332,12 @@ run individually and passed (54 passed, 0 failed across 16 suites), including
   directly. See `docs/development/PERFORMANCE_PHASE5.md`.
 - **GPU utilization percent / GPU time per frame remain unmeasured** (no timer
   query, `intel_gpu_top` permission denied). Report **unavailable**, not 0 %.
-- **Landing telemetry gap:** `stopped_on_runway: false` and zeroed `stop_*`
-  fields despite the aircraft being stopped on the ground — the stop-detection
-  loop does not record the stop position.
-- **Stale Gate K artifact note:** `gate_k_land_cli.txt` still claims the CLI uses
-  the labelled demonstrator; at this HEAD it uses `ApproachController`. The
-  hardcoded note belongs to the gate-test owner.
+- **Landing stop telemetry (resolved in wave 7):** the `land` loop now runs to
+  `LandingPhase::Stopped`, so the report records the stop position, stopping
+  distance and `stopped_on_runway: true`; Gate K asserts those fields. The
+  approach is still one fixed KSFO configuration, not general autoland.
+- **Gate K artifact note (resolved):** `gate_k_land_cli.txt` now records the
+  production `ApproachController` and the asserted stop telemetry.
 - **Approach fix is a direct physics seed** in `main.rs` (an initial condition,
   not an in-flight control); principal integration should decide whether to move
   it behind the setup contract.
@@ -344,3 +354,98 @@ run individually and passed (54 passed, 0 failed across 16 suites), including
 - **No certification, Airbus/CFM proprietary data, or long-duration
   performance/stability run.** Wave-4 code was not re-measured by this role;
   later in-progress edits by other agents are not represented by these numbers.
+
+## 6. Wave-6 update (2026-11-30) — visual/shadow and Gate L, current state
+
+Measured by this role on committed HEAD `87defd2` ("procedural textures, shadow
+mapping, Gate L window click-through"), clean tree, 11:12–11:13 UTC.
+
+**Verified green:** `cargo build --workspace` exit 0; `cargo test --workspace`
+**589 passed / 0 failed / 4 ignored**; `./scripts/acceptance.sh` PASS;
+`./tools/check_interfaces.sh` PASS. All 16 app integration suites passed when
+run individually (54 passed, 0 failed). `gates_l_gui_sink` runs **0 tests**
+without `--features gpu` and **1 passed / 0 failed** with it — do not count the
+featureless run as a gate pass.
+
+**What wave 6 actually changed:** the wgpu backend now uploads a procedural
+texture atlas and A2 material flags, and renders one directional shadow pass
+(depth-only `Depth32Float`, comparison sampling, constant bias) from the
+read-only `Lighting` snapshot. Rendering device/unit tests pass. An optional
+`gpu-timer-query` Cargo feature exposes `last_gpu_frame_ns()`. Gate L presented
+12/12 real frames in a bounded window and applied 7 synthetic winit
+`CursorMoved`/`MouseInput` events through `WindowEventSink`, reaching
+`Simulation` at EGLL/27R.
+
+**Caveats that remain explicit (do not read the older text as resolved):**
+
+- **ILS surrogate unchanged.** APPR capture is still validated against NavState
+  geometry; the frozen contract has no ILS state and there is no certified or
+  autopilot-driven ILS approach. No wave-6 change touches this.
+- **Hardware audio unchanged.** Cues still drive a deterministic recording
+  mixer; no audio playback device, no samples/decoder, no hardware test.
+- **Visual fidelity is still procedural.** The new atlas, materials and single
+  orthographic shadow cascade are approximations: no liveried/PBR assets, no
+  cascade fitting beyond the descriptor, no visual comparison against a real
+  A320, and no measured cost of these passes in the benchmark (it calls
+  `run_window_test_with_source`, which installs no A2 `SceneParts`). The CPU-side
+  `scene/lighting.rs` comments still describe a descriptor with "no shadow
+  pass" while the GPU backend now implements one — an owner-side doc mismatch.
+- **Gate L input is synthetic.** Events are injected by the test frame source
+  through `WindowEventSink`; winit's own event loop is not yet wired to an input
+  sink. No OS pointer device or HID test.
+- **GPU utilization / per-frame GPU time still unmeasured by the benchmark.**
+  The timer-query feature exists but is not enabled by `performance.rs`; report
+  `unavailable`, never 0 %. The 60 fps target remains unpaced (171–329 fps wall
+  throughput across runs); the 1% low is the 2nd-slowest of 119 intervals.
+- **Wave-6 headline performance** (Release, real window): 1 887.002 µs average
+  displayed frame, 47 125.095 µs 1% low, 529.9 / 21.2 fps, 4.135 µs physics,
+  41.814 µs integrated update, 84.2 % CPU of one core, 60.2 MiB peak RSS,
+  120/120 frames. Headless is a separate regime (29.539 µs average CPU
+  iteration, 5.2 MiB peak). See `docs/development/PERFORMANCE_PHASE5.md`.
+- **AP remains experimental and uncertified**; the CLI's `OK` means finite, not
+  stable. No certification, proprietary Airbus/CFM data, or long-duration
+  performance/stability run. Later in-progress edits by other agents are not
+  represented by these numbers.
+
+## 7. Wave-7 release limitations (2026-12-04, E2) — current state
+
+`docs/RELEASE_NOTES.md` uses the descriptive label **v0.2.0-phase4 / wave 7**;
+the wave-6 parent is `87defd2`. The rolling `v0.2.0-phase4` tag is republished at
+the wave-7 commit; there is no `v0.3.0` tag or 0.3.0 package because the
+workspace manifest is frozen at 0.1.0.
+
+**Verified on this tree:** `cargo test --workspace` **594 passed / 0 failed /
+4 ignored**; `cargo check -p a320-sim --features gpu,audio` pass;
+`./scripts/acceptance_phase4.sh` **PASS** with Gates A, B, C, D software,
+D window, E, H, I, I GPU upload, J, K, K GUI window and L all PASS;
+`./scripts/package.sh` pass with **96 checksummed files**. The new
+`scripts/cleanroom_verify.sh` and CI `cleanroom` job automate clean-room
+checking; the results above are from the current tree, not a separate cleanroom
+transcript.
+
+These caveats are the release-position version of §2–§6 and remain explicit:
+
+- **Not a certified product.** Non-certified engineering simulation; estimated
+  or openly sourced coefficients; no handling-quality, performance-envelope or
+  failure-behaviour validation.
+- **ILS surrogate:** APPR capture is validated against NavState geometry; the
+  frozen contract has no ILS state and there is no certified ILS/APPR approach.
+- **Hardware audio:** state-derived cues drive a recording mixer only; no
+  playback device, samples/decoder or hardware test.
+- **Visual fidelity:** wave 6's atlas/materials and single shadow cascade plus
+  wave 7's emissive aerodrome lights and time-of-day ambient scale are
+  procedural approximations; no livery/PBR assets, no photometric validation of
+  the night lighting, no real-aircraft visual comparison, and no profiled cost
+  of those passes in the benchmark.
+- **Input:** Gate L clicks are synthetic winit events through `WindowEventSink`;
+  no OS pointer/HID device test.
+- **GPU usage:** optional `gpu-timer-query` exists but the benchmark does not
+  enable it; report `unavailable`, never 0 %. The 60 fps target is unpaced.
+- **Telemetry/documentation status:** wave 7 populated the landing `stop_*`
+  fields, corrected the Gate K artifact note and the `scene/lighting.rs`
+  shadow-pass comment, and brought `INSTALLATION.md` / `USER_GUIDE.md` up to the
+  GUI. The fixed KSFO approach remains the limit of the `land` command.
+- **Release engineering:** the manifest and package directory are 0.1.0-named;
+  the rolling phase tag is `v0.2.0-phase4`. `scripts/cleanroom_verify.sh` and
+  the CI cleanroom job verify the committed tree; display-only gates are
+  honestly `IGNORED` on headless runners.

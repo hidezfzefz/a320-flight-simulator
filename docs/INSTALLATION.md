@@ -1,10 +1,15 @@
 # Installation (Linux-first)
 
 This project is an **engineering build** of a non-certified A320 simulator.
-It currently provides a headless CLI runner plus Rust libraries; **there is no
-graphical user interface, window or GPU renderer yet**. Installation therefore
-means building a Rust workspace and a C++ static library, not installing a
-desktop application.
+It provides a headless CLI runner, a real wgpu/winit 3D window, a clickable
+menu, cockpit displays, and audio through cpal when the optional features are
+enabled. The default build still needs no external crates; `gpu` and `audio`
+are opt-in features.
+
+The GUI on Linux needs a working display and a Vulkan (or other wgpu) adapter.
+On hosts that expose both Wayland and X11, the renderer prefers X11 so a driver
+that only implements `VK_KHR_xcb_surface` can still present. Headless CI skips
+the display-only window gates rather than faking them.
 
 ## Prerequisites (Debian/Ubuntu example)
 
@@ -15,6 +20,8 @@ desktop application.
 | C++17 compiler | GCC 9+ / Clang 10+ | `g++` or `clang++` with C++17 support. |
 | Build tool | Make or Ninja | Whatever CMake selects as generator. |
 | Bash + coreutils | any recent | Required by `scripts/*.sh` (`sha256sum` for release checksums). |
+| GPU stack (optional) | Vulkan or equivalent | Only for `--features gpu -- gui`; headless builds and tests do not need it. |
+| Audio stack (optional) | ALSA/PulseAudio + cpal | Only for `--features audio`; the default mixer records events without a device. |
 
 Install with, for example:
 
@@ -55,6 +62,7 @@ subsequent builds are incremental.
 ./scripts/test.sh           # cargo test --workspace + CTest for native C++ tests
 cargo test -p ui            # UI state-machine, validation, JSON and menu tests
 cargo run -p a320-sim -- info
+cargo run -p a320-sim --features gpu -- gui   # interactive window (needs a display)
 ```
 
 `a320-sim info` prints the C++ ABI version, implementation string and physics
@@ -94,12 +102,16 @@ The checksum manifest lists every packaged file except itself. It is generated
 from a sorted file list, so identical inputs produce identical output; binaries
 themselves are only as reproducible as the toolchain used to compile them.
 
-## Where the UI code fits
+## Where the UI and renderer fit
 
-`rust/ui` provides a screen state machine, validated flight-setup and settings
-models, and a text-menu renderer. **No GUI toolkit is used**: the CLI does not
-currently construct or display the UI state machine, and it does not load the
-settings JSON. See `rust/ui/README.md` and `docs/USER_GUIDE.md`.
+`rust/ui` provides the screen state machine, validated flight-setup and
+settings models, and the menu renderer. The real GUI consumes that state:
+clicks are normalised and routed through `AppFlow`, physics starts only after
+a validated setup, and the renderer draws 3D scene parts plus cockpit screens.
+`rust/rendering` owns the wgpu backend (software fallback included) and
+`rust/cockpit` owns the PFD/ND/ECAM data and raster textures. See
+`rust/ui/README.md`, `rust/rendering/src/scene/README.md` and
+`docs/USER_GUIDE.md`.
 
 ## Safety notice
 

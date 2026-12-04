@@ -27,6 +27,8 @@ pub mod cockpit_textures;
 #[cfg(feature = "gpu")]
 pub mod device;
 #[cfg(feature = "gpu")]
+pub mod emissive;
+#[cfg(feature = "gpu")]
 pub mod event_loop;
 #[cfg(feature = "gpu")]
 pub mod renderer_impl;
@@ -46,6 +48,10 @@ pub use cockpit_textures::{
 };
 #[cfg(feature = "gpu")]
 pub use device::GpuContext;
+#[cfg(feature = "gpu")]
+pub use emissive::{
+    ambient_scale, emissive_tint, is_emissive, AMBIENT_SCALE_MAX, AMBIENT_SCALE_MIN,
+};
 #[cfg(feature = "gpu")]
 pub use renderer_impl::{SceneContext, SceneHook, WgpuRenderer};
 #[cfg(feature = "gpu")]

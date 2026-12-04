@@ -54,7 +54,9 @@ Legend: `[x]` integrated + tested · `[~]` implemented, verification in progress
 ## Phase 6 — Release engineering — PARTIAL
 - [x] `scripts/package.sh` produces a checksummed release directory
 - [x] `scripts/acceptance.sh` runs full build/test/scenario gate
-- [ ] Final clean-room build and release notes after all open defects close
+- [x] Clean-room verification script and CI job added
+  (`scripts/cleanroom_verify.sh`, `cleanroom` job in `.github/workflows/ci.yml`)
+- [ ] Final tagged clean-room run and release package after open defects close
 
 **Scope note:** This board tracks integrated, tested work, not agent claims.
 
@@ -196,16 +198,13 @@ tree. Wave 5 is a prototype refinement, not a validated aircraft.
 
 ### Honest remaining gaps (wave 5, E2)
 
-- [ ] **Landing report does not record the final stop.** Re-run shows
-      `stopped_on_runway: false` and `stop_x_m/stop_y_m/stopping_distance_m = 0`
-      even though the aircraft is stopped on the ground. The stop-detection loop
-      exits on ground speed < 1 m/s without filling those fields — a telemetry
-      gap for principal integration.
-- [ ] **Stale Gate K artifact note.** `gate_k_land_cli.txt` still says the CLI
-      "runs the labelled landing demonstrator ... wiring it to
-      `ApproachController` is a principal integration need", but at `fb8e965`
-      `main.rs` already uses `ApproachController` through `CockpitAction`. The
-      note is hardcoded in the test and must be corrected by its owner.
+- [x] **Landing report now records the final stop (wave 7).** The `land` loop
+      waits for `LandingPhase::Stopped` instead of breaking at 1 m/s; the report
+      contains `stop_x_m`, `stop_y_m`, a nonzero stopping distance and
+      `stopped_on_runway: true`. Gate K asserts the fields.
+- [x] **Gate K artifact note corrected (wave 7).** `gate_k_land_cli.txt` now
+      names the production `ApproachController` and records the asserted report;
+      the stale demonstrator note is gone.
 - [ ] **Approach fix is a direct physics seed** in `main.rs` (position, velocity,
       attitude written before the controller runs). It is an initial condition,
       not an in-flight input, but principal integration should decide whether to
@@ -216,6 +215,137 @@ tree. Wave 5 is a prototype refinement, not a validated aircraft.
       counter, permission denied); **60 fps pacing** still not demonstrated.
 - [ ] **APPR capture surrogate, device-side GPU upload, hardware audio,
       AP certification** remain open from wave 3; see §8 and `LIMITATIONS.md`.
-- [ ] **Phase 6 clean-room build / release notes** still open. Gate
-      certification (A–K) remains TEAM E / ROLE 1's ownership; this role quotes
-      recorded results and does not re-certify them.
+- [x] **Clean-room build / release notes (wave 7).** `scripts/cleanroom_verify.sh`
+      and the CI `cleanroom` job run the four stages from a clone at HEAD;
+      `docs/RELEASE_NOTES.md` records the measured results openly. Gate
+      certification (A–L) remains TEAM E / ROLE 1's ownership.
+
+## Phase 4 wave 6 — TEAM E / ROLE 2 final docs addendum (2026-11-30)
+
+Backed by commands this role ran on committed HEAD `87defd2` ("procedural
+textures, shadow mapping, Gate L window click-through"), clean tree. Wave 6 is
+a visual/acceptance prototype refinement, not a validated aircraft.
+
+- [x] Wave 6 committed (`87defd2`): procedural atlas, textured material upload,
+      directional shadow pass in the wgpu backend, Gate L window click-through.
+- [x] Workspaces green **at `87defd2`** (2026-11-30 11:12–11:13 UTC):
+      `cargo build --workspace` exit 0; `cargo test --workspace` →
+      **589 passed, 0 failed, 4 ignored**; `./scripts/acceptance.sh` → **PASS**;
+      `./tools/check_interfaces.sh` → **PASS**.
+- [x] App integration suites run individually, all green: `ffi_contract` 7,
+      `gate_ap_30min` 1, `gate_ap_long_duration` 1, `gates_a_fbw` 3,
+      `gates_b_manual_flight` 3, `gates_c_landing` 2, `gates_d_renderer` 3,
+      `gates_e_state_agreement` 3, `gates_g_regression` 3, `gates_h_new_wave` 4,
+      `gates_i_wave2` 3, `gates_j_wave4` 3, `gates_k_wave5` 2,
+      `manual_flight_diag` 8, `performance` 3, `physics_behavior` 5
+      (**54 passed, 0 failed** across 16 suites). `gates_l_gui_sink` runs
+      **0 tests without `--features gpu`**; with the feature it passes
+      **1 passed, 0 failed**.
+- [x] Gate L (with `--features gpu`): bounded wgpu window presented **12/12**
+      real frames; synthetic winit `CursorMoved` + `MouseInput` events through
+      `WindowEventSink` applied 7 clicks, reached `Simulation` at EGLL/27R,
+      with 1 resize and 7 cursor / 7 press events
+      (`gate_l_gui_sink.txt`).
+- [x] Gate L recorded PASS in acceptance summary alongside A–K; gate command
+      failures 0, `PHASE 4 ACCEPTANCE: PASS`.
+- [x] Visual/shadow implementation has device-side coverage in the rendering
+      crate (`real_device_records_shadow_and_material_passes_without_validation_errors`,
+      atlas/material-upload tests); these are unit/device tests, not a visual
+      fidelity comparison against a real A320.
+- [x] Real-window performance re-measured (this role): 3 × Release+GPU and
+      1 × Debug+GPU, **3 passed / 0 failed each**, 120/120 real frames.
+      Headline displayed frame time **1 887.002 µs** avg, **47 125.095 µs** 1%
+      low; physics **4.135 µs**; integrated update **41.814 µs**; CPU **84.2 %**
+      one core; peak RSS **60.2 MiB**; GPU utilization **unavailable**. The
+      benchmark uses `run_window_test_with_source`, so it does **not** measure
+      the new textured/shadow scene path. Details: `PERFORMANCE_PHASE5.md`.
+
+### Honest remaining gaps (wave 6, E2)
+
+- [ ] **Gate L clicks are synthetic winit events injected by the test frame
+      source**, delivered through `WindowEventSink`; the bounded API does not
+      yet wire winit's own event loop to a real input sink. Not an OS pointer
+      device test, not a HID test.
+- [ ] **Visual fidelity remains procedural.** The new atlas/materials and single
+      orthographic shadow cascade are approximations (constant bias, no cascade
+      fitting, no PBR/livery validation, no visual comparison against a real
+      aircraft). The `scene/lighting.rs` comments still describe the descriptor
+      as "no shadow pass" in the CPU-side module; the GPU backend now has one.
+- [ ] **ILS surrogate unchanged** — no ILS state in the frozen contract; no
+      certified ILS/APPR approach. **Hardware audio unchanged** — deterministic
+      recording mixer only, no playback device test.
+- [ ] **GPU utilization / per-frame GPU time** still unmeasured by the benchmark.
+      An optional `gpu-timer-query` feature now exists in `rendering`, but this
+      harness does not enable it. **60 fps pacing** still not demonstrated.
+- [ ] **Wave-6 visual cost not profiled** — the performance harness does not
+      install A2 `SceneParts`, so textured/shadow frame-time cost is unknown.
+- [ ] **AP certification and Phase 6 clean-room build/release notes** remain
+      open. Gate certification (A–L) stays TEAM E / ROLE 1's ownership; this
+      role quotes results and does not re-certify them.
+
+## Requested v0.3.0 label — release-notes addendum (2026-11-30, historical)
+
+This section recorded the requested `v0.3.0` label for committed HEAD `87defd2`
+(wave 6). No `v0.3.0` tag, version bump or package was ever created; the
+published tag remains `v0.2.0-phase4` at `87defd2`. The section is retained as
+history; wave 7 is the next section.
+
+- [x] **Release notes written** with the implemented/verified surface at wave 6,
+      known limitations and install/run instructions (`docs/RELEASE_NOTES.md`).
+- [x] **Release-tree checks run by E2 at wave 6:** `cargo build --workspace`
+      exit 0; `cargo test --workspace` → **589 passed / 0 failed / 4 ignored**;
+      `./scripts/test.sh` → **6 C++ tests passed, 0 failed**;
+      `./tools/check_interfaces.sh` → PASS. Recorded gate summary at the same
+      HEAD: gates A–L PASS, 0 gate command failures, `PHASE 4 ACCEPTANCE: PASS`.
+- [x] `gates_l_gui_sink` correctly reported as **0 tests without `--features
+      gpu`** and **1 passed / 0 failed with it**; the featureless run is not a
+      gate pass.
+- [ ] **No v0.3.0 version/tag/package.** The manifest still says 0.1.0 (frozen
+      for this role), the packaged directory is 0.1.0-named, and the published
+      tag is `v0.2.0-phase4` (points at `87defd2`).
+- [ ] **Blockers unchanged at wave 6:** ILS surrogate, hardware audio, hardware
+      pointer/HID input, visual fidelity validation, GPU timing/utilization in
+      the benchmark, AP certification, stale companion docs (`INSTALLATION.md`,
+      `USER_GUIDE.md`, Gate K note), landing `stop_*` telemetry, and the
+      `scene/lighting.rs` shadow-descriptor comment.
+
+## Phase 4 wave 7 — TEAM E / ROLE 2 docs addendum (2026-12-04)
+
+Wave 7 is a working tree on top of committed `87defd2` (wave 6). It adds
+night/aerodrome lighting and clean-room verification; it is not a validated
+aircraft and not a tagged release.
+
+- [x] **Night/aerodrome lighting:** the procedural scene emits
+      `DrawLayer::Emissive` runway edge/threshold/approach/taxiway lights from
+      the shipped visual datasets. The backend (`rust/rendering/src/backend/
+      emissive.rs`) classifies emissive materials, draws them additively and
+      applies a per-frame time-of-day ambient scale clamped to `[0.15, 2.0]`;
+      `scene/lighting.rs` uses an emissive multiplier of 0.06 by day and 1.0 at
+      night. The wave-6 directional shadow pass is retained.
+- [x] **Clean-room verification added:** `scripts/cleanroom_verify.sh` clones
+      HEAD into a temporary directory and runs `cargo build --workspace`,
+      `cargo test --workspace`, CTest and `acceptance_phase4.sh`; a `cleanroom`
+      job was added to `.github/workflows/ci.yml`.
+- [x] **Verified on the wave-7 tree (2026-12-04):** `cargo test --workspace` →
+      **594 passed / 0 failed / 4 ignored**; gate baseline **594 / 0 / 4**;
+      `cargo check -p a320-sim --features gpu,audio` pass;
+      `./scripts/acceptance_phase4.sh` **PASS** with Gates A, B, C, D software,
+      D window, E, H, I, I GPU upload, J, K, K GUI window and L all PASS;
+      `./scripts/package.sh` pass with **96 checksummed files** in
+      `release/a320-simulator-0.1.0-x86_64-unknown-linux-gnu`.
+- [x] **Gate summary at 2026-12-04:** 627 passed / 0 failed / 4 ignored summed
+      across recorded runs; 0 gate command failures;
+      `PHASE 4 ACCEPTANCE: PASS`.
+- [ ] **No wave-7 version/tag/package.** The manifest remains 0.1.0; the
+      published tag `v0.2.0-phase4` points at `87defd2` and excludes wave 7;
+      there is no `v0.3.0` tag or 0.3.0 package. A final clean-room run on the
+      tagged tree remains part of this step; the script and CI job automate it,
+      but a separate cleanroom transcript is not included here.
+- [ ] **Remaining blockers:** ILS/APPR surrogate (no ILS state in the frozen
+      contract); hardware audio unvalidated (recording mixer only); visuals
+      procedural, not photorealistic/PBR, with no measured cost of the lighting
+      or shadow passes; Gate L uses synthetic winit events with no real HID
+      test; GPU time/utilization unavailable; AP experimental; landing `stop_*`
+      fixed KSFO-only `land` initial condition; ILS surrogate and visual
+      fidelity remain approximate. The wave-5 telemetry/documentation gaps
+      listed above were closed in wave 7.

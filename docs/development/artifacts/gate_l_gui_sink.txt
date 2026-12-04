@@ -2,7 +2,7 @@
 STATUS: PASS
 backend=gpu-wgpu-30
 adapter=32902 / 39745 (IntegratedGpu, backend Vulkan)
-dimensions=948x1036
+dimensions=467x513
 frames_requested=12
 frames_presented=12
 resized_events=1

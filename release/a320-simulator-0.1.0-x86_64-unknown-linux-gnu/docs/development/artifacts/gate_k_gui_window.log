@@ -91,6 +91,8 @@ warning: function `run_experimental_ap` is never used
 390 | pub fn run_experimental_ap(
     |        ^^^^^^^^^^^^^^^^^^^
 
+   Compiling a320-sim v0.1.0 (/home/user/a320-flight-simulator/rust/app)
+warning: `a320-sim` (bin "a320-sim") generated 8 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 1 suggestion)
 warning: unused `Result` that must be used
    --> rust/app/tests/gates_common/mod.rs:110:5
     |
@@ -116,14 +118,13 @@ help: if you wish to disregard this recommendation, use `let _ = ...` to ignore 
 111 |     let _ = setup.set_weather(WeatherPreset::Clear);
     |     +++++++
 
-warning: `a320-sim` (bin "a320-sim") generated 8 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 1 suggestion)
 warning: `a320-sim` (test "gates_k_wave5") generated 2 warnings
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.04s
      Running tests/gates_k_wave5.rs (target/debug/build/a320-sim/37c2f69e2d140bea/out/gates_k_wave5-37c2f69e2d140bea)
 
 running 1 test
 [rendering] GPU: 32902 / 39745 (IntegratedGpu, backend Vulkan)
 test gate_k_gpu_menu_click_through_bounded_window ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.38s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.18s
 

@@ -18,6 +18,7 @@ mod manual_flight;
 mod simulation;
 
 use a320_ffi::{FlightModel, Status};
+use hydraulics::landing::LandingPhase;
 use sim_types::state::A320PhysicsState;
 use sim_types::units::{kt_to_m_s, m_s_to_kt, rad_to_deg};
 
@@ -356,9 +357,11 @@ fn main() {
                     let _ = sim.apply_action(CockpitAction::BrakePedals { left: 1.0, right: 1.0 });
                     let _ = sim.apply_action(CockpitAction::ParkingBrake(true));
                 }
-                if braking
-                    && (sim.state.physics.velocity_ned[0].powi(2)
-                        + sim.state.physics.velocity_ned[1].powi(2)).sqrt() < 1.0
+                // Let the guidance itself declare the stop. Its threshold is
+                // the physically calibrated one (0.4 m/s), so the report gets
+                // real stop position / stopping-distance fields instead of the
+                // default zeros when this loop breaks early.
+                if braking && ctrl.phase() == LandingPhase::Stopped
                 { break; }
             }
             println!("# landing report: {:?}", ctrl.report());

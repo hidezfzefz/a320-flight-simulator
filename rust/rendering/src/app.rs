@@ -593,6 +593,11 @@ mod tests {
     fn cockpit_scene_part_renders_real_frames() {
         let mut source = DemoFrameSource::new();
         source.set_camera_mode(CameraMode::Cockpit);
+        // The renderer now derives the sun shadow volume from each frame's
+        // state, so the demonstrator must use the same noon snapshot as the
+        // scene parts; otherwise its t=0 default means solar midnight and the
+        // expected depth pass is (correctly) skipped.
+        source.state_mut().t = 43_200.0;
         let report = run_window_test_with_parts(parts_window_config(), Box::new(source), Some(a2_scene_parts()))
             .expect("cockpit interior scene must present real frames");
         assert!(report.satisfied(), "{report:?}");

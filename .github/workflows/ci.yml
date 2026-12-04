@@ -43,6 +43,22 @@ jobs:
       # CI runners are headless: gate_k_gpu_menu_click_through_bounded_window is
       # skipped above and only recorded by acceptance_phase4.sh on a display.
 
+  cleanroom:
+    name: Cleanroom verify from HEAD
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cleanroom build dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake g++ ninja-build libwayland-dev libxkbcommon-dev
+      # Same four stages as scripts/cleanroom_verify.sh: a fresh clone at HEAD
+      # is built, unit-tested, CTested and put through acceptance_phase4.sh.
+      # Headless runners honestly IGNORE the display-only window gates.
+      - name: Cleanroom verify (clone at HEAD)
+        run: ./scripts/cleanroom_verify.sh
+
   cpp:
     name: C++ native tests (CTest)
     runs-on: ubuntu-latest

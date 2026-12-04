@@ -19,7 +19,7 @@ use crate::mesh::primitives::{
 };
 use crate::mesh::{Mesh, Transform, Vertex};
 
-use super::layout::{terrain_height, AirportData, ApronData, BuildingData, LightData, RunwayData, TaxiwayData, TerrainConfig, VisualData};
+use super::layout::{terrain_height, AirportData, ApronData, BuildingData, LightData, LightKind, RunwayData, TaxiwayData, TerrainConfig, VisualData};
 use super::lighting::Lighting;
 use super::{materials, Material, Part};
 
@@ -406,20 +406,63 @@ pub fn building(b: &BuildingData, index: usize) -> Part {
     Part::new(format!("airport/building/{}", b.id), mesh, materials::building())
 }
 
-/// Simple emissive point lights: dataset light positions when available,
-/// otherwise four roof-corner lights per procedural building.
-pub fn point_lights(buildings: &[BuildingData], visual_lights: &[LightData]) -> Vec<Part> {
-    let mut out = Vec::new();
-    if !visual_lights.is_empty() {
-        for (i, l) in visual_lights.iter().enumerate() {
-            let mut m = Mesh::new(format!("airport/light/{}", i));
-            box_into(&mut m, f32v(l.position), [0.9, 0.9, 0.9], WHITE);
-            let color = l.color;
-            let material = Material::glow(&format!("light-{}", i), color, l.intensity);
-            out.push(Part::new(format!("airport/light/{}", i), m, material).no_shadow());
-        }
-        return out;
+/// Nominal emissive strength of an aerodrome light colour.
+/// Presentation approximation, not photometric/certified intensity.
+fn light_base_gain(color_name: &str) -> f32 {
+    match color_name.trim().to_ascii_lowercase().as_str() {
+        "white" => 3.0,
+        "green" => 2.6,
+        "red" => 2.8,
+        "blue" => 2.4,
+        "amber" | "yellow" => 2.7,
+        _ => 2.2,
     }
+}
+
+/// Bulb size (metres) by semantic type. Visual approximation only.
+fn light_bulb_size(kind: LightKind) -> [f32; 3] {
+    match kind {
+        LightKind::Approach => [0.22, 0.22, 0.16],
+        LightKind::Threshold | LightKind::RunwayEnd => [0.20, 0.20, 0.16],
+        LightKind::RunwayEdge => [0.28, 0.28, 0.24],
+        LightKind::TaxiwayCenterline => [0.18, 0.18, 0.12],
+        LightKind::Beacon | LightKind::Obstruction => [0.60, 0.60, 0.60],
+        LightKind::Other => [0.30, 0.30, 0.24],
+    }
+}
+
+/// Emissive aerodrome lights expanded from a visual dataset.
+///
+/// Runway edge / threshold / runway-end / approach and taxiway-centreline
+/// lights are grouped into one mesh per `(kind, colour)` so a whole airport
+/// costs a handful of draw calls instead of one call per bulb. `night_factor`
+/// (see [`super::aerodrome_light_intensity`]) scales only the emissive term:
+/// positions and meshes are bit-identical at every time of day.
+pub fn aerodrome_lights(
+    buildings: &[BuildingData], visual_lights: &[LightData], night_factor: f32,
+) -> Vec<Part> {
+    use std::collections::BTreeMap;
+    let gain = night_factor.clamp(0.0, 1.0);
+    let mut groups: BTreeMap<(LightKind, String), ([f32; 3], Mesh, f32)> = BTreeMap::new();
+    for l in visual_lights {
+        let key = (l.kind, l.color_name.clone());
+        let name = format!("airport/lights/{}/{}", l.kind.as_str(), l.color_name);
+        let entry = groups.entry(key).or_insert_with(|| (l.color, Mesh::new(name), l.intensity));
+        box_into(&mut entry.1, f32v(l.position), light_bulb_size(l.kind), WHITE);
+    }
+    if !groups.is_empty() {
+        return groups.into_iter().map(|((kind, color_name), (color, mesh, intensity))| {
+            let name = format!("airport/lights/{}/{}", kind.as_str(), color_name);
+            let material = Material::glow(
+                &format!("{}-{}", color_name, kind.as_str()), color,
+                light_base_gain(&color_name) * intensity * gain,
+            );
+            Part::new(name, mesh, material).no_shadow()
+        }).collect();
+    }
+
+    // Dataset absent: four roof-corner lights per procedural building.
+    let mut out = Vec::new();
     for b in buildings {
         let mut m = Mesh::new(format!("airport/building/{}/lights", b.id));
         let yaw = Transform::from_yaw_rad(b.heading_true_deg.to_radians());
@@ -437,10 +480,16 @@ pub fn point_lights(buildings: &[BuildingData], visual_lights: &[LightData]) -> 
                 box_into(&mut m, p, [0.6, 0.6, 0.6], WHITE);
             }
         }
-        out.push(Part::new(format!("airport/building/{}/lights", b.id), m,
-            materials::light_white()).no_shadow());
+        let mut material = materials::light_white();
+        for e in &mut material.emissive { *e *= gain; }
+        out.push(Part::new(format!("airport/building/{}/lights", b.id), m, material).no_shadow());
     }
     out
+}
+
+/// Backwards-compatible entry point (nominal daytime-bright emissive value).
+pub fn point_lights(buildings: &[BuildingData], visual_lights: &[LightData]) -> Vec<Part> {
+    aerodrome_lights(buildings, visual_lights, 1.0)
 }
 
 // ---------------------------------------------------------------------------
@@ -765,6 +814,65 @@ mod tests {
         assert!(winglet.mesh.vertices.iter().all(|v| v.uv[0] >= rect[0] - 1e-6));
         assert!(winglet.mesh.vertices.iter().any(|v| v.uv[0] > rect[0] + 1e-6),
             "UVs must span the cell, not collapse to one corner");
+    }
+
+    #[test]
+    fn aerodrome_lights_are_data_driven_emissive_and_time_stable() {
+        use super::super::layout::{airport_from_json_text, visual_from_json_text};
+        use super::super::DrawLayer;
+        use std::collections::BTreeSet;
+
+        let datasets = [
+            ("KSFO", include_str!("../../../../data/airports/ksfo.json"),
+                include_str!("../../../../data/airports/ksfo_visual.json")),
+            ("EGLL", include_str!("../../../../data/airports/egll.json"),
+                include_str!("../../../../data/airports/egll_visual.json")),
+            ("LFPG", include_str!("../../../../data/airports/lfpg.json"),
+                include_str!("../../../../data/airports/lfpg_visual.json")),
+            ("KSEA", include_str!("../../../../data/airports/extra/ksea.json"),
+                include_str!("../../../../data/airports/extra/ksea_visual.json")),
+        ];
+        for (icao, airport_text, visual_text) in datasets {
+            let airport = airport_from_json_text(airport_text).unwrap();
+            let visual = visual_from_json_text(visual_text, &airport.reference).unwrap();
+            let day = aerodrome_lights(&[], &visual.lights, 0.06);
+            let night = aerodrome_lights(&[], &visual.lights, 1.0);
+            assert_eq!(day.len(), night.len(), "{icao}: light-part count must be stable");
+            assert!(day.len() >= 7, "{icao}: only {} light groups", day.len());
+
+            let mut kinds = BTreeSet::new();
+            for (a, b) in day.iter().zip(&night) {
+                assert_eq!(a.name, b.name, "{icao}");
+                assert_eq!(a.material.layer, DrawLayer::Emissive, "{}", a.name);
+                assert!(!a.casts_shadow && !a.receives_shadow, "{}", a.name);
+                assert_eq!(a.mesh.vertices, b.mesh.vertices, "{icao}: geometry must not change at night");
+                assert_eq!(a.mesh.index_data(), b.mesh.index_data());
+                let peak = |m: &super::Material| m.emissive.iter().cloned().fold(0.0_f32, f32::max);
+                assert!(peak(&a.material) < peak(&b.material), "{}: night must be brighter", a.name);
+                assert_eq!(a.mesh.vertex_count() % 24, 0, "{}: one box per bulb", a.name);
+                kinds.insert(a.name.split('/').nth(2).unwrap());
+            }
+            for kind in ["runway_edge", "threshold", "approach", "taxiway_centerline",
+                         "runway_end", "beacon", "obstruction"] {
+                assert!(kinds.contains(kind), "{icao}: missing {kind} lights");
+            }
+            let boxes = day.iter().map(|p| p.mesh.vertex_count() / 24).sum::<usize>();
+            assert_eq!(boxes, visual.lights.len(), "{icao}: one bulb per expanded dataset light");
+            assert_eq!(night, aerodrome_lights(&[], &visual.lights, 1.0), "{icao}: deterministic");
+        }
+
+        // With no visual dataset, roof-corner fallback lights still respond to
+        // the day/night factor and remain deterministic.
+        let airport = airport_from_json_text(super::super::default_airport_json()).unwrap();
+        let buildings = fallback_buildings(&airport);
+        let dim = aerodrome_lights(&buildings, &[], 0.06);
+        let bright = aerodrome_lights(&buildings, &[], 1.0);
+        assert_eq!(dim.len(), buildings.len());
+        for (a, b) in dim.iter().zip(&bright) {
+            assert_eq!(a.mesh.vertices, b.mesh.vertices);
+            assert!(a.material.emissive[0] < b.material.emissive[0], "{}", a.name);
+        }
+        assert_eq!(bright, aerodrome_lights(&buildings, &[], 1.0));
     }
 
     #[test]

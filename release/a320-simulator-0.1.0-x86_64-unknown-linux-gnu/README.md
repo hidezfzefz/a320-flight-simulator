@@ -1,18 +1,23 @@
 # A320 Flight Simulator (engineering build)
 
 A Rust-orchestrated, C++-computed Airbus A320-200 (CFM56-5B) desktop flight
-simulator. **Status: Phase 0–3 integrated foundation; Phase 4–6 incomplete.**
-This is a non-certified software simulation; it is not an aircraft,
-flight-control system, or substitute for qualified aviation training.
+simulator. **Status: Phase 0–4 integrated foundation (waves 1–7), engineering
+build — not certified.** The interactive 3D window, clickable menu, manual
+flight/landing, cockpit displays, four airports, procedural textures, shadows
+and night aerodrome lighting are implemented and gated. This is a non-certified
+software simulation; it is not an aircraft, flight-control system, or
+substitute for qualified aviation training.
 
 ## Build & test
 
 ```bash
 cd a320-flight-simulator
 ./scripts/build.sh
-./scripts/test.sh          # 260 Rust tests + 6 C++ CTest cases
+./scripts/test.sh          # 594 Rust tests + 6 C++ CTest cases
 bash tools/check_interfaces.sh
 ./scripts/acceptance.sh    # full build/test/scenario gate
+./scripts/acceptance_phase4.sh   # Phase 4 gates A–L (incl. real GPU window)
+./scripts/cleanroom_verify.sh    # clone at HEAD, build/test/CTest/gates
 ```
 
 Requirements: Rust (nightly or stable 1.75+), CMake 3.20+, C++17 compiler.
@@ -44,8 +49,11 @@ present (verified here: the window opened and stayed alive until the test
 timeout). If neither backend can create a surface, the error is reported
 honestly rather than replaced with an ASCII fallback.
 
-`--verbose` prints the ASCII PFD with a developer/debug overlay. The renderer
-is deliberately a **software HUD**, not a 3D view (see `docs/LIMITATIONS.md`).
+The renderer is a real wgpu 3D scene (procedural aircraft, cockpit, airport and
+scenery) with a procedural texture atlas, a directional shadow pass, and
+emissive runway/taxiway lighting that brightens at night. `--verbose` on the
+CLI still prints the ASCII PFD with a developer/debug overlay. Visual fidelity
+is procedural, not photorealistic or liveried (see `docs/LIMITATIONS.md`).
 
 ## Architecture
 
@@ -64,6 +72,8 @@ is deliberately a **software HUD**, not a 3D view (see `docs/LIMITATIONS.md`).
 - `docs/architecture/STATE_OWNERSHIP.md` — single-writer state ownership
 - `docs/architecture/INTEGRATION_PLAN.md` — how subsystems are wired
 - `docs/MILESTONES.md` — integrated/tested milestone board
+- `docs/RELEASE_NOTES.md` — current release contents, evidence and limitations
+- `docs/USER_GUIDE.md` — commands, GUI controls and telemetry
 - `docs/FLIGHT_REPORT.md` — measured scenario results
 - `docs/data-sources/` — provenance and licensing
 - `docs/LIMITATIONS.md` — honest current limitations

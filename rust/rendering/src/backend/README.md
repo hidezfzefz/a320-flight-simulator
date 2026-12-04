@@ -38,6 +38,14 @@ device/queue, creates a `Surface`, configures the swap chain, and builds:
   `Lighting` / `ShadowMapDescriptor` (resolution, orthographic volume, bias),
   followed by comparison-sampler shadow lookup in the main pass. The shadow
   target is `Depth32Float`; the pass is skipped at night or without a scene.
+* Emissive aerodrome/navigation lights (`emissive.rs`, `scene_hook.rs`): A2's
+  `DrawLayer::Emissive` / `MAT_ADDITIVE` parts are classified read-only, given
+  their `Material::glow` tint (A2 already folds dataset intensity and the
+  time-of-day night factor into it), and drawn in a second pass with simple
+  `src + dst` additive blending, depth testing but no depth writes. Lit parts
+  are scaled each frame by the bounded ratio of the current state-derived
+  ambient term to the one baked into the scene. No HDR bloom or physically
+  correct falloff is claimed; this is a visual cue only.
 
 Redraws are paced by wall-clock time via `ControlFlow::WaitUntil` and a target
 FPS (default 60), never by the physics timestep. `WindowEvent::Resized`

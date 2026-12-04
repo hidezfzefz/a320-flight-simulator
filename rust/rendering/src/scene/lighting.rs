@@ -6,10 +6,11 @@
 //! calendar or site longitude; it is a *visual cue*, not an ephemeris.
 //! Weather (`state.weather`) attenuates intensity and tints the sky.
 //!
-//! **Implementation status:** this module produces descriptors only. It does
-//! not render a shadow map, and no shadow pass is implemented anywhere in this
-//! crate. A backend must create a depth target and issue the extra pass; see
-//! `ShadowMapDescriptor` and `scene/README.md`.
+//! **Implementation status:** this module produces descriptors only; the
+//! wgpu backend consumes them to render one directional shadow map
+//! (`backend::shadow`, `Depth32Float`, comparison sampling) in `gpu` builds.
+//! A headless consumer can ignore the descriptor without losing determinism;
+//! see `ShadowMapDescriptor` and `scene/README.md`.
 
 use sim_types::state::AircraftState;
 
@@ -105,6 +106,16 @@ fn lerp3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
 fn smoothstep(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
+}
+
+/// Emissive multiplier for aerodrome lights (0.06 by day, 1.0 at night).
+///
+/// Pure function of the same `daylight` factor used for the sun, which is
+/// derived from `time_of_day_s` (explicit weather clock or read-only `state.t`),
+/// latitude and day-of-year. Weather's visibility/precipitation attenuation is
+/// already reflected in the ambient sky colour, changing perceived contrast.
+pub fn aerodrome_light_intensity(lighting: &Lighting) -> f32 {
+    0.06 + 0.94 * (1.0 - lighting.daylight.clamp(0.0, 1.0))
 }
 
 /// Build the descriptor set from a read-only frame snapshot.
@@ -211,9 +222,26 @@ mod tests {
     }
 
     #[test]
+    fn aerodrome_lights_brighten_as_daylight_fades() {
+        let mut s = AircraftState::default();
+        s.nav.latitude_deg = 37.619806;
+        let day = lighting_from_state(&s, Some(43_200.0), None, 172);
+        let dusk = lighting_from_state(&s, Some(68_400.0), None, 172); // 19:00 local solar
+        let night = lighting_from_state(&s, Some(0.0), None, 172);
+        let day_gain = aerodrome_light_intensity(&day);
+        let dusk_gain = aerodrome_light_intensity(&dusk);
+        let night_gain = aerodrome_light_intensity(&night);
+        assert!((day_gain - 0.06).abs() < 1e-6, "{day_gain}");
+        assert!(dusk_gain > day_gain && night_gain > dusk_gain, "{day_gain} {dusk_gain} {night_gain}");
+        assert!((night_gain - 1.0).abs() < 1e-6, "{night_gain}");
+        // Same function of the read-only snapshot: deterministic.
+        assert_eq!(aerodrome_light_intensity(&night), aerodrome_light_intensity(&night));
+    }
+
+    #[test]
     fn shadow_descriptor_is_honestly_labelled() {
         let shadow = ShadowMapDescriptor::default();
-        assert!(shadow.enabled); // intent only: no pass is implemented
+        assert!(shadow.enabled); // consumed by backend::shadow in gpu builds
         assert!(shadow.cascade_count >= 1);
         assert!(shadow.resolution_px > 0);
         assert!(shadow.depth_bias.is_finite() && shadow.normal_bias.is_finite());

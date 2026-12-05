@@ -392,6 +392,26 @@ fi
 log "Gate L: $L_DECISION"
 
 # ---------------------------------------------------------------------------
+# Gate M (wave 8): hardware-free proof that OS-shaped winit/gilrs input
+# identities reach `CockpitAction` through the real `InputHub`, and that the
+# approach controller can be built from shipped airport/runway datasets. Both
+# are deterministic and need no window, device or display, so they run on every
+# host; the winit key-event limitation is documented in the test module.
+log ""
+log "=== Gate M: winit/gilrs input identities -> cockpit actions ==="
+run_recorded gate_m_input "winit/gilrs identities -> InputHub -> CockpitAction (no window/device)" \
+    cargo test -p input-audio --test winit_to_cockpit_actions -- --nocapture
+run_recorded gate_m_approach "airport/runway-parametric approach controller (shipped datasets)" \
+    cargo test -p a320-sim --bin a320-sim approach::tests -- --nocapture
+
+M_DECISION="PASSED"
+if grep -q '^RESULT gate_m_input: FAIL' "$SUMMARY" \
+   || grep -q '^RESULT gate_m_approach: FAIL' "$SUMMARY"; then
+    M_DECISION="FAILED"
+fi
+log "Gate M: $M_DECISION (input identities and airport-parametric approach controller)"
+
+# ---------------------------------------------------------------------------
 log ""
 log "=== Ignored tests (with reasons from source) ==="
 grep -h -A1 '#\[ignore' rust/app/tests/gates_*.rs 2>/dev/null | tee -a "$SUMMARY" || true
@@ -408,6 +428,7 @@ log "Gate J wave 4: $J_DECISION"
 log "Gate K wave 5: $K_DECISION"
 log "Gate K GUI click-through window: $K_WINDOW_DECISION"
 log "Gate L GUI winit sink: $L_DECISION"
+log "Gate M wave 8: $M_DECISION"
 if [[ $GATE_FAILURES -eq 0 && $FAIL_TOTAL -eq 0 ]]; then
     log "PHASE 4 ACCEPTANCE: PASS"
 else

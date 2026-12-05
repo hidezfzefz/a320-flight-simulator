@@ -488,6 +488,18 @@ pub mod device_input {
 
         // ---- internals -----------------------------------------------------
 
+        /// Whether the physical axis behind `source` has actually been
+        /// reported. `joystick_axis:N` sources address the first joystick
+        /// device; a device that has never reported axis N is treated as
+        /// absent, so an absolute throttle binding cannot fabricate a zero
+        /// reading and override the keyboard.
+        fn absolute_axis_present(&self, source: &InputSource) -> bool {
+            match source {
+                InputSource::JoystickAxis(axis) => self.joysticks.state().has_axis(0, *axis),
+                _ => true,
+            }
+        }
+
         fn source_level(
             source: &InputSource,
             axes: &[f64],
@@ -540,6 +552,14 @@ pub mod device_input {
                 match action {
                     A::Throttle1Axis | A::Throttle2Axis => {
                         let engine = if action == A::Throttle1Axis { 0 } else { 1 };
+                        // An absolute axis may only take over the lever when the
+                        // hardware axis actually exists. The default config
+                        // always binds the first joystick's throttle axes, so
+                        // without this check a missing joystick reads 0.0 and
+                        // silently overwrites every keyboard throttle command.
+                        if !self.absolute_axis_present(&source) {
+                            continue;
+                        }
                         let unipolar = self.config.axis_config(&binding.source)
                             .map(|a| a.unipolar).unwrap_or(true);
                         let value = if unipolar {

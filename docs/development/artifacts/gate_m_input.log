@@ -1,0 +1,15 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/winit_to_cockpit_actions.rs (target/debug/build/input-audio/b8d2fcc6ae54c8e5/out/winit_to_cockpit_actions-b8d2fcc6ae54c8e5)
+
+running 8 tests
+test gilrs_identities_reach_throttle_brake_and_gear_actions ... ok
+test winit_and_gilrs_actions_flow_into_cockpit_controls_without_writing_state ... ok
+test present_physical_throttle_axis_overrides_keyboard_throttle ... ok
+test winit_cursor_window_events_reach_sidestick_actions ... ok
+test winit_keyboard_identities_reach_sidestick_brake_and_rate_throttle_actions ... ok
+test identical_os_shaped_event_replays_produce_identical_actions ... ok
+test winit_mouse_button_and_top_level_event_adapters_are_wired ... ok
+test winit_keyboard_identities_emit_discrete_gear_actions_once_per_edge ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

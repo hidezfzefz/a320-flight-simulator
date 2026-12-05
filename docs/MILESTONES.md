@@ -349,3 +349,55 @@ aircraft and not a tagged release.
       fixed KSFO-only `land` initial condition; ILS surrogate and visual
       fidelity remain approximate. The wave-5 telemetry/documentation gaps
       listed above were closed in wave 7.
+
+## Phase 4 wave 8 — integration addendum (2026-12-05)
+
+Wave 8 is a working tree on top of committed `fd308bb` (wave 7). It adds a
+hardware-free input proof, an airport-parametric approach frame and a measured
+night-lighting profile; it is not a validated aircraft and not a new version.
+
+- [x] **Real input identities:** `rust/input-audio/tests/winit_to_cockpit_actions.rs`
+      (8 tests) feeds OS-shaped winit cursor/mouse-button/wheel/top-level events
+      and the `KeyboardEvent`/`JoystickEvent` values produced by the crate's
+      winit/gilrs adapters through the real `InputHub`, asserting the resulting
+      `CockpitAction`s, cockpit effects, deterministic replay and zero physics
+      writes. `from_winit_key_parts` exposes the exact conversion used by
+      `from_winit_key_event` because winit 0.30 cannot construct `KeyEvent`
+      headlessly.
+- [x] **Throttle precedence fixed:** absolute joystick throttle axes now
+      override the keyboard only after the device has reported that axis
+      (`JoystickState::has_axis`). This fixes the default config silently
+      zeroing keyboard throttle input on machines without a joystick; a present
+      axis still wins. Covered by two tests, including a positive override case.
+- [x] **Airport/runway-parametric approach:** `ApproachRunwayFrame` and
+      `ApproachController::for_icao`/`for_runway`/`with_runway_frame`/`frame`/
+      `cross_track_m` read the shipped schema-1 datasets through `world` and
+      prime the frozen `LandingGuidance` with a synthetic on-axis fix state.
+      Five unit tests cover ICAO construction, runway-end metadata, invalid
+      airports/runways, cross-track sign and no caller-state writes. `new()`
+      and the shipped `land` path are unchanged.
+- [x] **Night scene measured:** the GPU performance test installs the real
+      wave-7 `SceneParts` and forces midnight for 60 presented frames and dusk
+      for 60, recording frame/work times and shadow-pass counts. On this host
+      (Intel UHD, Vulkan, Release+GPU): **3 passed / 0 failed**, 120/120 frames,
+      frame avg **3162.5 µs**, p99 **22439.1 µs**, work avg **2966.0 µs**,
+      midnight shadow passes **0**, dusk shadow passes **60**, GPU timestamps
+      unavailable (feature not enabled). This measures one scene on one host.
+- [x] **Gate M added:** `scripts/acceptance_phase4.sh` records the input tests
+      (`gate_m_input`) and the approach-controller tests (`gate_m_approach`).
+- [x] **Verified on the wave-8 tree (2026-12-05):** `cargo test --workspace` →
+      **608 passed / 0 failed / 4 ignored** across 68 test-result groups;
+      `./scripts/acceptance_phase4.sh` → **PASS** with Gates A–M;
+      **657 passed / 0 failed / 4 ignored** summed across recorded runs and
+      **0** gate command failures; `tools/check_interfaces.sh` and
+      `cargo check -p a320-sim --features gpu,audio` pass; Release+GPU
+      performance **3 passed / 0 failed**.
+- [ ] **No wave-8 version/tag/package:** the manifest remains 0.1.0; the rolling
+      tag `v0.2.0-phase4` is republished at the wave-8 commit; there is no
+      `v0.3.0` tag or 0.3.0 package.
+- [ ] **Remaining blockers:** APPR remains a NavState surrogate (no ILS state);
+      the approach frame API is not approach-procedure validation; input is
+      proven through adapters, not a physical HID device or live event loop;
+      GPU timing/utilization remain unavailable; visuals are procedural and the
+      night profile is a single-host measurement; hardware audio and AP
+      certification remain out of scope.

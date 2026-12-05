@@ -227,6 +227,10 @@ impl JoystickState {
     pub fn axis(&self, device: usize, axis: usize) -> f64 {
         self.axes.get(&device).and_then(|a| a.get(axis)).copied().unwrap_or(0.0)
     }
+    /// True when the device has reported this axis at least once.
+    pub fn has_axis(&self, device: usize, axis: usize) -> bool {
+        self.axes.get(&device).map_or(false, |a| axis < a.len())
+    }
     pub fn button(&self, device: usize, button: usize) -> bool {
         self.buttons.get(&device).and_then(|b| b.get(button)).copied().unwrap_or(false)
     }

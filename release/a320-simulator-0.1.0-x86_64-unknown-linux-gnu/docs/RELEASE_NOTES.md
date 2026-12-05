@@ -1,4 +1,34 @@
-# v0.2.0-phase4 / wave 7 — Release notes (engineering build, **not certified**)
+# v0.2.0-phase4 / wave 8 — Release notes (engineering build, **not certified**)
+
+Wave-8 integration, **2026-12-05**, on top of the wave-7 commit `fd308bb`.
+Wave 8 adds a hardware-free proof that OS-shaped winit/gilrs input reaches
+cockpit actions, an airport/runway-parametric approach controller, and a
+measured night-lighting/shadow scene profile. The wave-7 record below is
+retained unchanged as history; §0 is the current wave.
+
+## 0. Wave 8 addendum (2026-12-05)
+
+| Area | Implemented | Evidence |
+|---|---|---|
+| Real input identities | `winit_to_cockpit_actions` feeds OS-shaped winit key/cursor/mouse-button/wheel events and gilrs axis/button identities through the real `InputHub` into `CockpitAction` and `Cockpit`; asserts deterministic replay and that input never writes physics state. `from_winit_key_parts` exposes the same conversion as `from_winit_key_event` because winit 0.30 cannot construct `KeyEvent` headlessly. | `rust/input-audio/tests/winit_to_cockpit_actions.rs` (8 tests) |
+| Absolute-vs-keyboard throttle | Fixed a real integration bug: the default config always binds the first joystick's throttle axes, so a missing stick read `0.0` and silently overwrote every keyboard throttle command. Absolute axes now override the keyboard only when the device has actually reported that axis (`JoystickState::has_axis`); a present axis still wins. | `rust/input-audio/src/lib.rs`, `joystick.rs`, two tests in the file above |
+| Airport-parametric approach | `ApproachRunwayFrame` plus `ApproachController::for_icao`, `for_runway`, `with_runway_frame`, `frame()` and `cross_track_m()` build the approach from the shipped schema-version-1 datasets through `world`. The frozen `LandingGuidance` is primed once with a synthetic on-axis fix state; no caller physics field is written. `new()` keeps the historical `land` behaviour. | `rust/app/src/approach.rs`; five new unit tests |
+| Night-lighting profile | The GPU performance test installs the real wave-7 `SceneParts` (atlas textures, emissive lights, shadow hook) and forces midnight for half the presented frames and dusk for the other half, recording per-phase shadow-pass counts and optional GPU timestamps. On this host: 120/120 frames, midnight 0 shadow passes, dusk 60, frame avg 3162.5 µs (p99 22439.1 µs), work avg 2966.0 µs. | `rust/app/tests/performance.rs`; `docs/development/PERFORMANCE_WAVE8.md` |
+| Gate M | `scripts/acceptance_phase4.sh` now records Gate M: input identities plus the airport-parametric controller. Both are deterministic and run on every host. | `gate_m_input`, `gate_m_approach` artifacts |
+
+Verified on this tree (2026-12-05): `cargo test --workspace` → **608 passed /
+0 failed / 4 ignored**; `./scripts/acceptance_phase4.sh` → **PASS** with Gates
+A–M (657 passed / 0 failed / 4 ignored summed across recorded runs, 0 command
+failures); `tools/check_interfaces.sh` PASS;
+`cargo check -p a320-sim --features gpu,audio` PASS; Release+GPU performance
+**3 passed / 0 failed** with the night numbers in the table above.
+
+Honesty notes: APPR remains a NavState surrogate, not a certified ILS/autoland;
+the approach frame API is guidance plumbing, not approach-procedure validation;
+the input proof uses the exact adapters but not a physical HID device; and the
+night-lighting numbers measure one scene on this host, not a photometric claim.
+
+## Wave 7 record (retained)
 
 Owner: **TEAM E / ROLE 2 (E2)**. Notes authored **2026-12-04**. This label
 describes the wave-7 working tree; the last commit before wave 7 was `87defd2`

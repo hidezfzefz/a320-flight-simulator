@@ -6,12 +6,12 @@ simulation and is not an aircraft, flight-control system, or a substitute for
 qualified aviation training.
 
 **Snapshot: 2026-11-22 (TEAM E / ROLE 2 baseline pass); wave-5 update
-2026-11-30 (§5); wave-6 update 2026-11-30 (§6); wave-7 update 2026-12-04 (§7).**
-This report records what was actually observed by this role, not what agents
-intend. Where a result comes from a clean worktree at the baseline tag
-`v0.1.0-core` / `7ace958`, or from committed wave-5 HEAD `fb8e965`, that is
-stated explicitly. Older sections are retained as history; §7 is the current
-state.
+2026-11-30 (§5); wave-6 update 2026-11-30 (§6); wave-7 update 2026-12-04 (§7);
+wave-8 update 2026-12-05 (§8).** This report records what was actually observed
+by this role, not what agents intend. Where a result comes from a clean worktree
+at the baseline tag `v0.1.0-core` / `7ace958`, or from committed wave-5 HEAD
+`fb8e965`, that is stated explicitly. Older sections are retained as history;
+§8 is the current state.
 
 ## 0. Current integration state (why fidelity claims are limited)
 
@@ -449,3 +449,42 @@ These caveats are the release-position version of §2–§6 and remain explicit:
   the rolling phase tag is `v0.2.0-phase4`. `scripts/cleanroom_verify.sh` and
   the CI cleanroom job verify the committed tree; display-only gates are
   honestly `IGNORED` on headless runners.
+
+## 8. Wave-8 update (2026-12-05) — current state
+
+Wave 8 is a working tree on top of wave-7 commit `fd308bb`. It hardens the real
+input path, adds an airport-parametric approach frame and measures the wave-7
+night scene; it is not a certified system and not a new version.
+
+- **Input identities, not hardware:** `winit_to_cockpit_actions` feeds real
+  winit `WindowEvent` values (cursor, mouse buttons, wheel, top-level `Event`)
+  and the `KeyboardEvent`/`JoystickEvent` values produced by this crate's
+  winit/gilrs adapters through the real `InputHub`. It proves identity mapping,
+  edge handling, deterministic replay and that no physics state is written. It
+  does **not** open a window, read a physical keyboard/mouse/gamepad, or
+  exercise the winit event loop. winit 0.30 makes `KeyEvent` non-constructible
+  outside a live event, so keyboard tests use `from_winit_key_parts`, which is
+  exactly what `from_winit_key_event` calls.
+- **Joystick throttle precedence is now explicit:** the default config binds
+  the first joystick's throttle axes, so an absent stick used to read `0.0` and
+  overwrite keyboard throttle commands. Absolute axes now take precedence only
+  after the device reports that axis. A present axis still overrides the
+  keyboard; there is no merge or calibration of a real lever here.
+- **Approach is airport-parametric but still surrogate guidance:**
+  `ApproachController::for_icao`/`for_runway`/`with_runway_frame` read shipped
+  datasets and prime the frozen `LandingGuidance` with a synthetic fix state.
+  They do not validate an approach procedure, a STAR/IAP, obstacle clearance or
+  a certified ILS; APPR remains a NavState surrogate. The shipped `land` CLI
+  still uses the fixed KSFO initial condition and the historical lazy capture.
+- **Night lighting is measured, not photometrically validated:** the GPU
+  profile installs the real scene and reports night/dusk frame times, shadow
+  pass counts and optional GPU timestamps for one KSFO scene on this host.
+  There is no comparison with real aerodrome photometry, no multi-airport or
+  weather sweep, and no claim that the numbers transfer to other GPUs.
+- **Not validated for flight:** all earlier caveats remain: estimated
+  coefficients, no handling-qualities or failure-behaviour validation,
+  procedural visuals, recording-mixer-only audio, no physical HID/audio device
+  test, experimental AP, and no certified autoland.
+- **No wave-8 version/tag/package:** the frozen manifest stays `0.1.0`; the
+  rolling tag `v0.2.0-phase4` is republished at the wave-8 commit; there is no
+  `v0.3.0` tag or 0.3.0 package.

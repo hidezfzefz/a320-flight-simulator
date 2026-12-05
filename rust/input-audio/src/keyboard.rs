@@ -135,15 +135,31 @@ impl KeyboardEvent {
 
 /// Convert a real winit key event into the hardware-agnostic form.
 pub fn from_winit_key_event(event: &winit::event::KeyEvent) -> KeyboardEvent {
+    from_winit_key_parts(event.physical_key, &event.logical_key, event.state)
+}
+
+/// Convert the publicly constructible parts of a winit key event.
+///
+/// `from_winit_key_event` delegates here, so a caller that already has the
+/// physical key, logical key and element state (e.g. a headless test feeding
+/// real `winit::keyboard::KeyCode` values) gets exactly the same result as a
+/// real window event. This exists because winit 0.30 gives `KeyEvent` a
+/// `pub(crate)` field and no public constructor: a test cannot fabricate a
+/// `WindowEvent::KeyboardInput` without a live window.
+pub fn from_winit_key_parts(
+    physical_key: winit::keyboard::PhysicalKey,
+    logical_key: &winit::keyboard::Key,
+    state: winit::event::ElementState,
+) -> KeyboardEvent {
     use winit::keyboard::PhysicalKey;
-    let key = match event.physical_key {
+    let key = match physical_key {
         PhysicalKey::Code(code) => VirtualKey::from_winit_physical(code)
-            .unwrap_or_else(|| VirtualKey::from_winit_logical(&event.logical_key)),
-        PhysicalKey::Unidentified(_) => VirtualKey::from_winit_logical(&event.logical_key),
+            .unwrap_or_else(|| VirtualKey::from_winit_logical(logical_key)),
+        PhysicalKey::Unidentified(_) => VirtualKey::from_winit_logical(logical_key),
     };
     KeyboardEvent {
         key,
-        pressed: event.state.is_pressed(),
+        pressed: state.is_pressed(),
     }
 }
 
@@ -206,7 +222,7 @@ impl KeyboardState {
 mod tests {
     use super::*;
     use winit::event::ElementState;
-    use winit::keyboard::{Key, NamedKey};
+    use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
 
     #[test]
     fn keyboard_state_tracks_hold_and_edges() {
@@ -246,6 +262,40 @@ mod tests {
         );
         assert!(ElementState::Pressed.is_pressed());
         assert!(!ElementState::Released.is_pressed());
+    }
+
+    #[test]
+    fn winit_key_parts_produce_the_binding_events_used_by_the_hub() {
+        // Real winit key identities -> the exact KeyboardEvent the hub consumes.
+        let press = |code| {
+            from_winit_key_parts(
+                PhysicalKey::Code(code),
+                &Key::Character("ignored".into()),
+                ElementState::Pressed,
+            )
+        };
+        assert_eq!(press(KeyCode::KeyW), KeyboardEvent::press(VirtualKey::Char('w')));
+        assert_eq!(press(KeyCode::KeyD), KeyboardEvent::press(VirtualKey::Char('d')));
+        assert_eq!(press(KeyCode::KeyB), KeyboardEvent::press(VirtualKey::Char('b')));
+        assert_eq!(press(KeyCode::KeyU), KeyboardEvent::press(VirtualKey::Char('u')));
+        assert_eq!(press(KeyCode::KeyJ), KeyboardEvent::press(VirtualKey::Char('j')));
+        assert_eq!(
+            from_winit_key_parts(
+                PhysicalKey::Code(KeyCode::Space),
+                &Key::Named(NamedKey::Space),
+                ElementState::Released,
+            ),
+            KeyboardEvent::release(VirtualKey::Space)
+        );
+        // Unknown physical code falls back to the logical key.
+        assert_eq!(
+            from_winit_key_parts(
+                PhysicalKey::Code(KeyCode::F24),
+                &Key::Character("Z".into()),
+                ElementState::Pressed,
+            ),
+            KeyboardEvent::press(VirtualKey::Char('z'))
+        );
     }
 
     #[test]

@@ -1,0 +1,173 @@
+warning: variable does not need to be mutable
+   --> rust/app/src/gui.rs:168:13
+    |
+168 |     let mut sim = Simulator::new()?;
+    |         ----^^^
+    |         |
+    |         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `parts`
+   --> rust/app/src/gui.rs:182:9
+    |
+182 |     let parts: rendering::ScenePartsHandle = None;
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_parts`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: variants `Brake` and `Throttle` are never constructed
+   --> rust/app/src/approach.rs:227:5
+    |
+223 | pub enum PrimaryAction {
+    |          ------------- variants in this enum
+...
+227 |     Brake,
+    |     ^^^^^
+228 |     /// Both throttle levers.
+229 |     Throttle,
+    |     ^^^^^^^^
+    |
+    = note: `PrimaryAction` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated function `with_primary_action` is never used
+   --> rust/app/src/approach.rs:260:12
+    |
+250 | impl ApproachController {
+    | ----------------------- associated function in this implementation
+...
+260 |     pub fn with_primary_action(primary: PrimaryAction) -> Self {
+    |            ^^^^^^^^^^^^^^^^^^^
+
+warning: fields `ui`, `renderer`, and `demo_trim` are never read
+  --> rust/app/src/simulation.rs:28:9
+   |
+24 | pub struct Simulator {
+   |            --------- fields in this struct
+...
+28 |     pub ui: UiState,
+   |         ^^
+...
+44 |     pub renderer: SoftwareRenderer,
+   |         ^^^^^^^^
+...
+49 |     demo_trim: f64,
+   |     ^^^^^^^^^
+
+warning: multiple methods are never used
+   --> rust/app/src/simulation.rs:407:12
+    |
+ 52 | impl Simulator {
+    | -------------- methods in this implementation
+...
+407 |     pub fn run(&mut self, seconds: f64, verbose: bool) -> Result<InstrumentData, SimError> {
+    |            ^^^
+...
+421 |     pub fn run_takeoff_demo(&mut self, seconds: f64, verbose: bool)
+    |            ^^^^^^^^^^^^^^^^
+...
+452 |     pub fn run_cruise_demo(&mut self, seconds: f64, verbose: bool)
+    |            ^^^^^^^^^^^^^^^
+...
+475 |     pub fn hud(&mut self) -> String {
+    |            ^^^
+...
+488 |     pub fn menu(&self) -> String { ui::render_menu(&self.ui) }
+    |            ^^^^
+...
+491 |     pub fn set_wind(&mut self, direction_deg: f64, speed_kt: f64) {
+    |            ^^^^^^^^
+...
+496 |     pub fn set_demo_trim(&mut self, trim: f64) { self.demo_trim = trim; }
+    |            ^^^^^^^^^^^^^
+...
+499 |     pub fn set_ap(&mut self, on: bool) {
+    |            ^^^^^^
+...
+504 |     pub fn step_count(&self) -> u64 { self.step_count }
+    |            ^^^^^^^^^^
+505 |     pub fn last_guidance(&self) -> (f64, f64, f64) { self.autoflight.last_guidance() }
+    |            ^^^^^^^^^^^^^
+506 |     /// `nav.heading_true_deg` is already in degrees (double-conversion fix).
+507 |     pub fn heading_deg(&self) -> f64 { self.state.nav.heading_true_deg }
+    |            ^^^^^^^^^^^
+
+warning: fields `cursor` and `window` are never read
+  --> rust/app/src/gui.rs:20:5
+   |
+18 | struct MenuState {
+   |        --------- fields in this struct
+19 |     flow: AppFlow,
+20 |     cursor: (f64, f64),
+   |     ^^^^^^
+21 |     window: (u32, u32),
+   |     ^^^^^^
+
+warning: method `normalised_click` is never used
+  --> rust/app/src/gui.rs:37:8
+   |
+26 | impl MenuState {
+   | -------------- method in this implementation
+...
+37 |     fn normalised_click(&mut self) -> Result<(), SimError> {
+   |        ^^^^^^^^^^^^^^^^
+
+warning: associated constant `ALL` is never used
+  --> rust/app/src/manual_flight.rs:46:15
+   |
+45 | impl ManualScenario {
+   | ------------------- associated constant in this implementation
+46 |     pub const ALL: [Self; 8] = [
+   |               ^^^
+
+warning: associated items `csv_header`, `csv_row`, and `is_finite` are never used
+   --> rust/app/src/manual_flight.rs:105:12
+    |
+104 | impl TelemetrySample {
+    | -------------------- associated items in this implementation
+105 |     pub fn csv_header() -> &'static str {
+    |            ^^^^^^^^^^
+...
+112 |     pub fn csv_row(&self) -> String {
+    |            ^^^^^^^
+...
+131 |     pub fn is_finite(&self) -> bool {
+    |            ^^^^^^^^^
+
+warning: methods `to_csv`, `write_csv`, and `all_finite` are never used
+   --> rust/app/src/manual_flight.rs:153:12
+    |
+152 | impl ScenarioReport {
+    | ------------------- methods in this implementation
+153 |     pub fn to_csv(&self) -> String {
+    |            ^^^^^^
+...
+168 |     pub fn write_csv(&self, path: &Path) -> io::Result<()> {
+    |            ^^^^^^^^^
+...
+172 |     pub fn all_finite(&self) -> bool {
+    |            ^^^^^^^^^^
+
+warning: function `run_experimental_ap` is never used
+   --> rust/app/src/manual_flight.rs:390:8
+    |
+390 | pub fn run_experimental_ap(
+    |        ^^^^^^^^^^^^^^^^^^^
+
+warning: `a320-sim` (bin "a320-sim" test) generated 12 warnings (run `cargo fix --bin "a320-sim" -p a320-sim --tests` to apply 2 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running unittests src/main.rs (target/debug/build/a320-sim/4d86b6468255ab55/out/a320_sim-4d86b6468255ab55)
+
+running 8 tests
+test approach::tests::command_is_a_cockpit_action_and_never_writes_physics ... ok
+test approach::tests::flare_command_is_nose_up ... ok
+test approach::tests::cross_track_is_positive_to_the_right_of_the_axis ... ok
+test approach::tests::observe_records_flare_telemetry_with_command_fields ... ok
+test approach::tests::explicit_frame_primes_guidance_without_writing_caller_state ... ok
+test approach::tests::icao_frame_uses_the_shipped_airport_dataset ... ok
+test approach::tests::unknown_airport_or_runway_is_rejected ... ok
+test approach::tests::runway_end_selection_preserves_published_metadata ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+

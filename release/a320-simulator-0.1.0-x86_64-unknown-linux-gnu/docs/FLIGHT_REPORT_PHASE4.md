@@ -1,8 +1,8 @@
 # Phase 4 flight / integration report (measured, with explicit labels)
 
 Owner: **TEAM E / ROLE 2**. Snapshot: **2026-11-22**; wave-3 addendum:
-**2026-11-30 (§8)**; wave-7 addendum: **2026-12-04 (§10)**. Wave-5 and wave-6
-addenda are §0c and §0d/§9.
+**2026-11-30 (§8)**; wave-7 addendum: **2026-12-04 (§10)**; wave-8 addendum:
+**2026-12-05 (§11)**. Wave-5 and wave-6 addenda are §0c and §0d/§9.
 
 All numbers below were produced by actually running the commands shown. They
 are **simulation outputs**, not flight-test data and not evidence of A320
@@ -454,3 +454,50 @@ separate cleanroom transcript is not included in this report.
 - **Release engineering:** no wave-7 commit, tag, version bump or package. The
   manifest remains 0.1.0; the published tag `v0.2.0-phase4` points at `87defd2`
   and excludes wave 7; there is no `v0.3.0` tag or 0.3.0 package.
+
+## 11. Wave 8 addendum (2026-12-05, measured) — input identities, parametric approach, night profile
+
+Snapshot: the wave-8 working tree on top of the wave-7 commit `fd308bb`. All
+numbers below were produced by the commands shown on this tree.
+
+| Check | Command | Result |
+|---|---|---|
+| Workspace suite | `cargo test --workspace` | **608 passed / 0 failed / 4 ignored** (68 test-result groups) |
+| Phase-4 gates | `./scripts/acceptance_phase4.sh` | **PASS** — Gates A, B, C, D software, D window, E, H, I, I GPU upload, J, K, K GUI window, L and **M** all PASS; **657 passed / 0 failed / 4 ignored** summed across recorded runs; **0** gate command failures |
+| Input identities | `cargo test -p input-audio --test winit_to_cockpit_actions -- --nocapture` | **8 passed / 0 failed** — OS-shaped winit cursor/mouse/wheel/top-level events and winit/gilrs key/axis identities reach `CockpitAction` and `Cockpit`, replay deterministically, and never write physics state |
+| Approach controller | `cargo test -p a320-sim --bin a320-sim approach::tests -- --nocapture` | **8 passed / 0 failed** — includes ICAO/runway construction, selection and rejection, cross-track sign, no caller-state writes, plus the historical flare/command tests |
+| Land regression | `cli_land_scenario_touches_down_and_stops` | PASS — real touchdown/stop telemetry retained; Gate K also PASS |
+| Interface check | `tools/check_interfaces.sh` | PASS — frozen hashes, subsystem and unsafe policy |
+| Feature check | `cargo check -p a320-sim --features gpu,audio` | PASS (warnings only) |
+| Night scene profile | `cargo test --release --features gpu -p a320-sim --test performance -- --nocapture --test-threads=1` | **3 passed / 0 failed** — 120/120 frames; midnight **0** shadow passes, dusk **60**; frame avg **3162.5 µs** / p99 **22439.1 µs**; work avg **2966.0 µs**; GPU timestamps unavailable |
+
+### 11.1 What wave 8 actually demonstrated
+
+- **Input mapping is now proven end to end without hardware.** The test uses
+  real winit `WindowEvent` values and the crate's winit/gilrs adapters, then
+  runs `InputHub::poll_with_dt` and asserts the action stream. Keyboard events
+  use `from_winit_key_parts` because winit 0.30 has no public `KeyEvent`
+  constructor; that function is exactly what `from_winit_key_event` calls.
+- **A real throttle bug was found and fixed.** The default config binds the
+  first joystick's throttle axes; an absent joystick read `0.0` and overwrote
+  keyboard throttle commands every frame. Absolute axes now override only when
+  the device has reported that axis, and a present axis still wins.
+- **The approach controller is reusable across shipped airports.** Frames come
+  from `world` datasets and prime the frozen guidance with a synthetic on-axis
+  fix state; the controller never writes caller physics. `new()` and the
+  shipped `land` fixture are unchanged.
+- **The night scene profile is real and bounded.** The benchmark presents 120
+  real wgpu frames, splits them midnight/dusk, and verifies the shadow pass is
+  skipped at midnight and submitted once per dusk frame.
+
+### 11.2 Caveats after wave 8
+
+- APPR is still a NavState surrogate; the new frame API is not approach-procedure
+  validation and there is no certified ILS/autoland.
+- Input is adapter-level proof, not a physical HID device, live event loop or
+  window keyboard event.
+- The night profile is one KSFO scene on one Intel UHD host at 320x240; GPU
+  timestamps/utilization are unavailable and no photometric or smoothness claim
+  is made.
+- The manifest stays 0.1.0; no `v0.3.0` tag or package exists. Wave 8 is
+  republished under the rolling `v0.2.0-phase4` tag.

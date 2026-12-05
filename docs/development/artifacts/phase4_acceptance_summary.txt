@@ -1,5 +1,5 @@
 A320 Phase 4 acceptance gates A-E and G
-Started (UTC): 2026-12-04T15:58:18Z
+Started (UTC): 2026-12-05T09:51:32Z
 Host: Linux 7.2.3-gentoo-dist-bin x86_64
 Artifacts: docs/development/artifacts/
 
@@ -7,7 +7,7 @@ Artifacts: docs/development/artifacts/
 
 === gate_g_baseline: full baseline acceptance (build, workspace tests, C++ CTest, scenarios) ===
 $ ./scripts/acceptance.sh
-RESULT gate_g_baseline: PASS (exit=0; rust tests 594 passed / 0 failed / 4 ignored)
+RESULT gate_g_baseline: PASS (exit=0; rust tests 608 passed / 0 failed / 4 ignored)
 RESULT gate_g_interfaces: PASS (frozen hashes + subsystem + unsafe policy)
 
 === gate_a: real user inputs change state through FBW ===
@@ -89,6 +89,17 @@ RESULT gate_l: PASS (exit=0; rust tests 1 passed / 0 failed / 0 ignored)
 RESULT gate_l: PASSED (synthetic winit events through WindowEventSink reached Simulation)
 Gate L: PASSED
 
+=== Gate M: winit/gilrs input identities -> cockpit actions ===
+
+=== gate_m_input: winit/gilrs identities -> InputHub -> CockpitAction (no window/device) ===
+$ cargo test -p input-audio --test winit_to_cockpit_actions -- --nocapture
+RESULT gate_m_input: PASS (exit=0; rust tests 8 passed / 0 failed / 0 ignored)
+
+=== gate_m_approach: airport/runway-parametric approach controller (shipped datasets) ===
+$ cargo test -p a320-sim --bin a320-sim approach::tests -- --nocapture
+RESULT gate_m_approach: PASS (exit=0; rust tests 8 passed / 0 failed / 0 ignored)
+Gate M: PASSED (input identities and airport-parametric approach controller)
+
 === Ignored tests (with reasons from source) ===
 #[ignore = "requires an interactive display and a real GPU adapter; use the active bounded window test for Gate D"]
 fn gate_d_gpu_window_capability_probe_requires_interactive_display() {
@@ -115,7 +126,7 @@ fn gate_d_gpu_window_capability_probe_requires_interactive_display() {
 
 
 === Totals ===
-Rust/CTest test outcomes counted across all recorded runs: 627 passed / 0 failed / 4 ignored (ignored counted here only where a harness reported them).
+Rust/CTest test outcomes counted across all recorded runs: 657 passed / 0 failed / 4 ignored (ignored counted here only where a harness reported them).
 Gate command failures: 0
 Gate D window: PASSED
 Gate H new wave: PASSED
@@ -125,5 +136,6 @@ Gate J wave 4: PASSED
 Gate K wave 5: PASSED
 Gate K GUI click-through window: PASSED
 Gate L GUI winit sink: PASSED
+Gate M wave 8: PASSED
 PHASE 4 ACCEPTANCE: PASS
-Finished (UTC): 2026-12-04T15:58:33Z
+Finished (UTC): 2026-12-05T09:51:57Z

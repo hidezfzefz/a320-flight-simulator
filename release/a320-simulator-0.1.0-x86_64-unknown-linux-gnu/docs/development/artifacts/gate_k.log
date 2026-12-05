@@ -16,46 +16,131 @@ warning: unused variable: `parts`
     |
     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
 
-warning: variants `Brake` and `Throttle` are never constructed
-  --> rust/app/src/approach.rs:48:5
+warning: constant `GLIDE_TAN_D1` is never used
+  --> rust/app/src/approach.rs:60:7
    |
-44 | pub enum PrimaryAction {
-   |          ------------- variants in this enum
-...
-48 |     Brake,
-   |     ^^^^^
-49 |     /// Both throttle levers.
-50 |     Throttle,
-   |     ^^^^^^^^
+60 | const GLIDE_TAN_D1: f64 = 0.0524077793;
+   |       ^^^^^^^^^^^^
    |
-   = note: `PrimaryAction` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
-warning: field `primary` is never read
-  --> rust/app/src/approach.rs:57:5
+warning: constant `FRAME_PRIME_RA_MAX_M` is never used
+  --> rust/app/src/approach.rs:63:7
    |
-55 | pub struct ApproachController {
-   |            ------------------ field in this struct
-56 |     guidance: LandingGuidance,
-57 |     primary: PrimaryAction,
-   |     ^^^^^^^
-   |
-   = note: `ApproachController` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+63 | const FRAME_PRIME_RA_MAX_M: f64 = 199.0;
+   |       ^^^^^^^^^^^^^^^^^^^^
 
-warning: associated items `with_primary_action`, `telemetry`, and `command` are never used
-  --> rust/app/src/approach.rs:75:12
+warning: constant `FRAME_PRIME_SPEED_M_S` is never used
+  --> rust/app/src/approach.rs:65:7
    |
-66 | impl ApproachController {
-   | ----------------------- associated items in this implementation
+65 | const FRAME_PRIME_SPEED_M_S: f64 = 80.0;
+   |       ^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FRAME_THRESHOLD_MIN_M` is never used
+  --> rust/app/src/approach.rs:66:7
+   |
+66 | const FRAME_THRESHOLD_MIN_M: f64 = 200.0;
+   |       ^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FRAME_THRESHOLD_MAX_M` is never used
+  --> rust/app/src/approach.rs:68:7
+   |
+68 | const FRAME_THRESHOLD_MAX_M: f64 = 3800.0;
+   |       ^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `SCENARIO_FIX_DISTANCE_M` is never used
+  --> rust/app/src/approach.rs:73:11
+   |
+73 | pub const SCENARIO_FIX_DISTANCE_M: f64 = 2000.0;
+   |           ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `SCENARIO_FIX_RA_M` is never used
+  --> rust/app/src/approach.rs:75:11
+   |
+75 | pub const SCENARIO_FIX_RA_M: f64 = 120.0;
+   |           ^^^^^^^^^^^^^^^^^
+
+warning: associated items `new`, `from_icao`, `for_runway_end`, `direction`, `cross_track_m`, and `from_end` are never used
+   --> rust/app/src/approach.rs:110:12
+    |
+105 | impl ApproachRunwayFrame {
+    | ------------------------ associated items in this implementation
 ...
-75 |     pub fn with_primary_action(primary: PrimaryAction) -> Self {
-   |            ^^^^^^^^^^^^^^^^^^^
+110 |     pub fn new(
+    |            ^^^
 ...
-80 |     pub fn telemetry(&self) -> &[LandingTelemetry] { self.guidance.telemetry() }
-   |            ^^^^^^^^^
+156 |     pub fn from_icao(icao: &str) -> Result<Self, SimError> {
+    |            ^^^^^^^^^
 ...
-85 |     pub fn command(&mut self, state: &AircraftState) -> CockpitAction {
-   |            ^^^^^^^
+171 |     pub fn for_runway_end(icao: &str, end_id: &str) -> Result<Self, SimError> {
+    |            ^^^^^^^^^^^^^^
+...
+186 |     pub fn direction(&self) -> [f64; 2] {
+    |            ^^^^^^^^^
+...
+193 |     pub fn cross_track_m(&self, position_ned: [f64; 3]) -> f64 {
+    |            ^^^^^^^^^^^^^
+...
+200 |     fn from_end(airport: &Airport, runway: &Runway, end: &RunwayEnd) -> Result<Self, SimError> {
+    |        ^^^^^^^^
+
+warning: variants `Brake` and `Throttle` are never constructed
+   --> rust/app/src/approach.rs:227:5
+    |
+223 | pub enum PrimaryAction {
+    |          ------------- variants in this enum
+...
+227 |     Brake,
+    |     ^^^^^
+228 |     /// Both throttle levers.
+229 |     Throttle,
+    |     ^^^^^^^^
+    |
+    = note: `PrimaryAction` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: fields `primary` and `frame` are never read
+   --> rust/app/src/approach.rs:236:5
+    |
+234 | pub struct ApproachController {
+    |            ------------------ fields in this struct
+235 |     guidance: LandingGuidance,
+236 |     primary: PrimaryAction,
+    |     ^^^^^^^
+...
+241 |     frame: Option<ApproachRunwayFrame>,
+    |     ^^^^^
+    |
+    = note: `ApproachController` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: multiple associated items are never used
+   --> rust/app/src/approach.rs:260:12
+    |
+250 | impl ApproachController {
+    | ----------------------- associated items in this implementation
+...
+260 |     pub fn with_primary_action(primary: PrimaryAction) -> Self {
+    |            ^^^^^^^^^^^^^^^^^^^
+...
+269 |     pub fn for_icao(icao: &str) -> Result<Self, SimError> {
+    |            ^^^^^^^^
+...
+276 |     pub fn for_runway(icao: &str, end_id: &str) -> Result<Self, SimError> {
+    |            ^^^^^^^^^^
+...
+285 |     pub fn with_runway_frame(frame: ApproachRunwayFrame) -> Self {
+    |            ^^^^^^^^^^^^^^^^^
+...
+293 |     pub fn frame(&self) -> Option<&ApproachRunwayFrame> {
+    |            ^^^^^
+...
+305 |     fn prime_explicit_frame(&mut self, frame: &ApproachRunwayFrame) {
+    |        ^^^^^^^^^^^^^^^^^^^^
+...
+329 |     pub fn telemetry(&self) -> &[LandingTelemetry] {
+    |            ^^^^^^^^^
+...
+338 |     pub fn command(&mut self, state: &AircraftState) -> CockpitAction {
+    |            ^^^^^^^
 
 warning: fields `cursor` and `window` are never read
   --> rust/app/src/gui.rs:20:5
@@ -144,14 +229,14 @@ help: if you wish to disregard this recommendation, use `let _ = ...` to ignore 
 111 |     let _ = setup.set_weather(WeatherPreset::Clear);
     |     +++++++
 
-warning: `a320-sim` (bin "a320-sim") generated 11 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 2 suggestions)
+warning: `a320-sim` (bin "a320-sim") generated 19 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 2 suggestions)
 warning: `a320-sim` (test "gates_k_wave5") generated 2 warnings
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
      Running tests/gates_k_wave5.rs (target/debug/build/a320-sim/c45bf90668afc31b/out/gates_k_wave5-c45bf90668afc31b)
 
 running 2 tests
 test gate_k_fourth_airport_dataset_is_shipped_and_loadable ... ok
 test gate_k_production_land_cli_reaches_a_stopped_touchdown ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
 

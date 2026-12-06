@@ -1,0 +1,67 @@
+Clean-room verification — wave 9
+================================
+Date:        2026-12-06
+Source:      /home/user/a320-flight-simulator
+Commit:      207a386bd2767a993bc02c40ad696fc3973d60da
+             ("Phase 4 wave 9: four-airport landings, GPU timestamps,
+             terrain sign fixes")
+Checkout:    /tmp/opencode/a320-cleanroom.Kkuhcg (git clone --local --no-hardlinks)
+Method:      scripts/cleanroom_verify.sh — clone only the committed tree, then
+             build/test/gate in the clean checkout with no build artifacts or
+             uncommitted changes carried over.
+
+Stage results
+-------------
+  cargo_build  PASS  (cargo build --workspace)
+  cargo_test   PASS  (cargo test --workspace)
+  ctest        PASS  (cmake configure + build + ctest)
+  acceptance   PASS  (./scripts/acceptance_phase4.sh, Gates A-N)
+
+CLEANROOM VERIFY: PASS   (exit 0)
+
+Measured details
+----------------
+Workspace tests:  611 passed / 0 failed / 4 ignored
+C++ CTest:        6 / 6 passed
+Gate outcomes:    665 passed / 0 failed / 4 ignored summed across recorded runs
+Gate failures:    0
+Gate N:           PASSED (multi-airport landings 4/4; GPU timestamps MEASURED)
+
+Four-airport landings in the clean checkout
+-------------------------------------------
+KSFO 10L: touchdown sink 1.865 m/s, contact=6, frame cross-track 2.697 m,
+          stop distance 681.6 m, stopped_on_runway=true
+EGLL 27R: touchdown sink 0.835 m/s, contact=6, frame cross-track 0.028 m,
+          stop distance 564.3 m, stopped_on_runway=true
+LFPG 26R: touchdown sink 1.170 m/s, contact=6, frame cross-track 0.505 m,
+          stop distance 576.0 m, stopped_on_runway=true
+KSEA 34R: touchdown sink 2.052 m/s, contact=6, frame cross-track 5.164 m,
+          stop distance 637.9 m, stopped_on_runway=true
+
+GPU timestamp run in the clean checkout
+---------------------------------------
+[wave7-perf] gpu.timer_available  = true
+[wave7-perf] gpu.time.status      = available: 119 / 120 frames had a completed
+                                    render-pass timestamp (night 59, dusk 60)
+[wave7-perf] gpu.time.avg_us      = 32.524  (main colour pass only)
+[wave7-perf] gpu.time.p99_us      = 101.501 (n=119, nearest rank)
+[wave7-perf] gpu.time.night.avg_us= 35.355  (n=59)
+[wave7-perf] gpu.time.dusk.avg_us = 29.741  (n=60)
+[wave7-perf] gpu.usage            = unavailable (PMU permission denied;
+                                    perf_event_paranoid=2; no sysfs percentage)
+
+This run's average (32.5 µs) is higher than the direct Gate N run (20.4 µs)
+and the earlier runs (16.6 / 21.7 µs) on the same host. The spread is real
+short-run variance on a shared integrated GPU, not a code change; the
+dedicated GPU note lists every run and does not present one as a target.
+
+Caveats
+-------
+- GPU timestamps cover the main colour pass only; the shadow depth pass is not
+  timed. Utilization remains unavailable.
+- The clean-room run verifies commit 207a386. Any later commit must be
+  re-verified; this transcript is not evidence for a different tree.
+- Display-dependent gates ran on this host's X11 display; headless CI honestly
+  reports them IGNORED, not PASS.
+- The four-airport result is surrogate engineering guidance on a flat terrain
+  platform, not approach-procedure, obstacle, ILS or autoland validation.

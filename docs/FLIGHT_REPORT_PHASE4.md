@@ -560,11 +560,13 @@ autoland validation.
 ### 12.4 GPU timestamp measurement (optional feature)
 
 `--features "gpu,rendering/gpu-timer-query"` enables real Vulkan
-`TIMESTAMP_QUERY` readbacks without touching the frozen app manifest. The final
-Gate N run reported **117/120** completed readbacks, main-colour-pass average
-**20.428 µs**, p99 **67.332 µs**, midnight **17.477 µs** (n=57) and dusk
-**23.231 µs** (n=60). An earlier run on the same host averaged 16.645 µs, so the
-short-run variance is material; see `docs/development/GPU_TIMING_WAVE9.md`.
+`TIMESTAMP_QUERY` readbacks without touching the frozen app manifest. The
+direct Gate N run reported **117/120** completed readbacks, main-colour-pass
+average **20.428 µs**, p99 **67.332 µs**, midnight **17.477 µs** (n=57) and
+dusk **23.231 µs** (n=60). The clean-room run on commit `207a386` measured
+**32.524 µs** / **101.501 µs**, and across four runs the average ranged
+16.6–32.5 µs, so short-run variance is material; see
+`docs/development/GPU_TIMING_WAVE9.md`.
 
 ### 12.5 Caveats that remain explicit after wave 9
 
@@ -575,9 +577,11 @@ short-run variance is material; see `docs/development/GPU_TIMING_WAVE9.md`.
   measured from the flat-platform threshold, not a surveyed profile.
 - GPU timestamps cover only the main colour pass on one Intel UHD/Vulkan host at
   320x240; the shadow pass is not timed and GPU utilization remains unavailable.
-- The clean-room (`cleanroom_87b2a2b.txt`) and package-smoke
-  (`package_smoke_87b2a2b.txt`) transcripts were produced on wave-8 commit
-  `87b2a2b`; re-run both on the wave-9 commit before citing them for wave 9.
+- Clean-room verification passed all four stages on commit `207a386` (611
+  workspace tests, 6/6 CTest, Gates A–N with 665 outcomes and 0 failures);
+  the wave-9 package smoke test verifies 104 checksummed files and all five
+  headless CLI commands. Transcripts: `cleanroom_207a386.txt`,
+  `package_smoke_wave9.txt`.
 - The frozen CLI `help` text does not list the working `land` subcommand.
 - The manifest stays 0.1.0; wave 9 is republished under the rolling
   `v0.2.0-phase4` tag, with no `v0.3.0` tag or 0.3.0 package.

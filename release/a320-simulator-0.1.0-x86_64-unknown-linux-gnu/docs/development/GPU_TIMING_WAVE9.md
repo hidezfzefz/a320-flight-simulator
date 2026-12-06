@@ -76,28 +76,31 @@ Matching `[gpu-perf]` lines:
 
 ## Run-to-run variance (do not generalise one figure)
 
-Three runs of the same command on the same host produced:
+Four runs of the same command on the same host produced:
 
 | run | samples | avg µs | p99 µs | night avg µs | dusk avg µs |
 |---|---|---|---|---|---|
 | 1 | 118 / 120 | 21.650 | 54.776 | 23.669 | 19.699 |
 | 2 | 119 / 120 | 16.645 | 41.924 | 16.098 | 17.183 |
-| 3 (final, Gate N) | 117 / 120 | 20.428 | 67.332 | 17.477 | 23.231 |
+| 3 (direct Gate N) | 117 / 120 | 20.428 | 67.332 | 17.477 | 23.231 |
+| 4 (clean-room, commit 207a386) | 119 / 120 | 32.524 | 101.501 | 35.355 | 29.741 |
 
-The spread is real short-run variance on a shared integrated GPU, not a code
-change. All figures are stated; none is a performance target.
+The spread (16.6–32.5 µs average, 41.9–101.5 µs p99) is real short-run
+variance on a shared integrated GPU, not a code change. All figures are
+stated; none is a performance target.
 
 ## Interpretation
 
 - `gpu.timer_available = true`: the feature compiled in, the adapter and
   device both expose `TIMESTAMP_QUERY`, and a `GpuTimer` was created.
-- Final run: mean main-colour-pass GPU duration **20.428 µs**; p99
-  **67.332 µs** over 117 samples (nearest rank).
-- Final run: midnight frames averaged **17.477 µs** (n=57); dusk frames
-  averaged **23.231 µs** (n=60).
-- Three frames had no completed readback when sampled (three midnight frames),
-  so 57/60 night frames contributed. The 117/120 status is reported truthfully;
-  no missing sample was filled in.
+- Across four runs the main-colour-pass mean ranged **16.6–32.5 µs** and p99
+  **41.9–101.5 µs**; the direct Gate N run measured 20.428 µs / 67.332 µs and
+  the clean-room run measured 32.524 µs / 101.501 µs.
+- Per-phase averages also moved with the run: night 16.1–35.4 µs, dusk
+  17.2–29.7 µs. The scene content was identical; only the host's shared GPU
+  load differed.
+- Missing readbacks varied (1–3 midnight frames). Every run reports its own
+  `n` and never fills a missing sample.
 
 ## Caveats
 

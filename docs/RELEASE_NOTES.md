@@ -14,7 +14,7 @@ retained as history; §0 is the current wave.
 | Ground-contact elevation sign | `ground.cpp` read `ground_elevation_m` as a down-positive NED coordinate while every other consumer treats it as height above the datum. At LFPG (119.5 m) this put the contact plane 239 m too low, so a correctly flared aircraft fell through the surface and reported a ~26 m/s touchdown; KSFO (3.96 m) masked it. Fixed to `ground_z = -elevation`; the native contact test helper was aligned. | `cpp/ground_physics/src/ground.cpp`, `cpp/tests/test_ground_contact.cpp`; CTest 6/6 |
 | Radio-altitude sign | `radio_altitude_m` added the field elevation instead of subtracting it, inflating RA by twice the elevation (238 m at LFPG, 264 m at KSEA) and blocking guidance capture. Now `-z - elevation - gear`. | `rust/hydraulics/src/landing.rs` |
 | Approach fix geometry | The fix is now upwind of the threshold (`-distance * heading_direction`) with velocity toward it; `from_end` passes the true distance and `airport_elevation_m` (field elevation) to the guidance primer. | `rust/app/src/approach.rs` |
-| GPU timestamps | Optional `rendering/gpu-timer-query` (enabled from the command line; no frozen-file change) reports real Vulkan `TIMESTAMP_QUERY` values. Final run: **117/120** readbacks, main-colour-pass avg **20.428 µs**, p99 **67.332 µs**, night 17.477 µs (n=57), dusk 23.231 µs (n=60). A prior run averaged 16.645 µs, so short-run variance is large. | `docs/development/GPU_TIMING_WAVE9.md`; Gate N |
+| GPU timestamps | Optional `rendering/gpu-timer-query` (enabled from the command line; no frozen-file change) reports real Vulkan `TIMESTAMP_QUERY` values. Direct Gate N run: **117/120** readbacks, main-colour-pass avg **20.428 µs**, p99 **67.332 µs**, night 17.477 µs (n=57), dusk 23.231 µs (n=60). The clean-room run measured 32.524 µs / 101.501 µs; across four runs the average ranged 16.6–32.5 µs, so short-run variance is large. | `docs/development/GPU_TIMING_WAVE9.md`; Gate N |
 | Gate N | `scripts/acceptance_phase4.sh` records the multi-airport tests and the optional GPU-timestamp run, reporting `MEASURED` / `UNAVAILABLE` / `IGNORED` honestly. CI builds with `gpu,rendering/gpu-timer-query`. | `gate_n_multi_airport`, `gate_n_gpu_time` |
 
 Verified on this tree (2026-12-06): `cargo test --workspace` → **611 passed /
@@ -28,9 +28,10 @@ the airport frame is guidance plumbing, not approach-procedure or obstacle
 validation; the terrain platform is flat at field elevation, so these landings
 are not terrain/obstacle validation; GPU timestamps cover only the main colour
 pass on one Intel UHD/Vulkan host, utilization remains unavailable, and no
-utilization percentage is claimed. The clean-room and package-smoke transcripts
-in this tree were recorded on `87b2a2b` and must be re-run on the wave-9 commit
-before being cited for it.
+utilization percentage is claimed. Clean-room verification passed all four
+stages on commit `207a386` (611 workspace tests, 6/6 CTest, Gates A–N with 665
+outcomes and 0 failures); the package smoke test verifies 104 checksummed files
+and all five headless CLI commands.
 
 ## 0a. Wave 8 addendum (2026-12-05)
 

@@ -527,16 +527,19 @@ certified system and not a new version.
 - **GPU timestamps are measured on this host:** with
   `--features "gpu,rendering/gpu-timer-query"` (no frozen-file change) the
   benchmark reports real `TIMESTAMP_QUERY` readbacks: **117/120** frames in the
-  final run, main-colour-pass avg **20.428 µs**, p99 **67.332 µs** (night
-  17.477 µs / 57, dusk 23.231 µs / 60). Run-to-run variance is large
-  (16.6–21.7 µs averages across runs); it is one scene on one integrated
-  adapter at 320x240, the shadow pass is not timed, and GPU **utilization**
-  remains unavailable. No utilization percentage is claimed.
-- **Clean-room and package checks are for `87b2a2b`, not this tree:** the
-  recorded clean-room transcript and package smoke test were run on wave-8
-  commit `87b2a2b`. They must be re-run on the wave-9 commit before treating a
-  wave-9 package as release evidence; this wave reports the earlier transcripts
-  honestly rather than implying they cover the new fixes.
+  direct Gate N run, main-colour-pass avg **20.428 µs**, p99 **67.332 µs**
+  (night 17.477 µs / 57, dusk 23.231 µs / 60); the clean-room run measured
+  32.524 µs / 101.501 µs. Across four runs the average ranged **16.6–32.5 µs**
+  and p99 **41.9–101.5 µs**. It is one scene on one integrated adapter at
+  320x240, the shadow pass is not timed, and GPU **utilization** remains
+  unavailable. No utilization percentage is claimed.
+- **Clean-room and package checks:** `scripts/cleanroom_verify.sh` passed all
+  four stages on wave-9 commit `207a386` (build, 611 workspace tests, 6/6
+  CTest, Gates A–N with 665 outcomes and 0 failures); transcript
+  `cleanroom_207a386.txt`. The package smoke test
+  (`package_smoke_wave9.txt`) verifies 104 checksummed files and the five
+  headless CLI commands. Both are for this tree; any later commit needs a
+  re-run.
 - **Not validated for flight:** all earlier caveats remain: estimated
   coefficients, no handling-qualities or failure-behaviour validation,
   procedural visuals, recording-mixer-only audio, no physical HID/audio device

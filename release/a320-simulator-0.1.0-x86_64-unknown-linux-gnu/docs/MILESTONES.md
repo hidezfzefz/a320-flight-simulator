@@ -435,11 +435,13 @@ that proof exposed. It is not a validated aircraft and not a new version.
       (`airport_elevation_m`) to the guidance primer.
 - [x] **GPU timestamps measured:** with
       `--features "gpu,rendering/gpu-timer-query"` the wave-7 scene benchmark
-      reports real Vulkan `TIMESTAMP_QUERY` values. Final Gate N run:
+      reports real Vulkan `TIMESTAMP_QUERY` values. Direct Gate N run:
       **117/120** readbacks, main-colour-pass avg **20.428 µs**, p99
-      **67.332 µs**, night 17.477 µs (n=57), dusk 23.231 µs (n=60). Earlier
-      runs on the same host ranged 16.6–21.7 µs avg; this is run-to-run
-      variance, not a target. See `docs/development/GPU_TIMING_WAVE9.md`.
+      **67.332 µs**, night 17.477 µs (n=57), dusk 23.231 µs (n=60). The
+      clean-room run on commit `207a386` measured 32.524 µs / 101.501 µs;
+      across four runs the average ranged 16.6–32.5 µs and p99 41.9–101.5 µs.
+      This is run-to-run variance, not a target. See
+      `docs/development/GPU_TIMING_WAVE9.md`.
 - [x] **Gate N added:** `scripts/acceptance_phase4.sh` records the
       multi-airport tests and the optional GPU-timestamp run, reporting
       `MEASURED` / `UNAVAILABLE` / `IGNORED` honestly. CI also builds with
@@ -450,10 +452,16 @@ that proof exposed. It is not a validated aircraft and not a new version.
       `./scripts/acceptance_phase4.sh` → **PASS**, Gates A–N, **665 passed /
       0 failed / 4 ignored** summed across recorded runs and **0** gate command
       failures; Gate N multi-airport **4/4 PASS**, GPU timestamps **MEASURED**.
-- [ ] **Clean-room/package transcripts predate wave 9:** the recorded
-      `cleanroom_87b2a2b.txt` and `package_smoke_87b2a2b.txt` cover wave-8
-      commit `87b2a2b`. Re-run `scripts/cleanroom_verify.sh` and the package
-      smoke test on the wave-9 commit before citing them for wave 9.
+- [x] **Clean-room verification on wave 9:** `scripts/cleanroom_verify.sh`
+      cloned commit `207a386` and passed all four stages — cargo build,
+      **611 passed / 0 failed / 4 ignored** workspace tests, CTest **6/6**,
+      and Gates A–N (**665 passed / 0 failed / 4 ignored**, 0 gate failures,
+      Gate N multi-airport 4/4, GPU timestamps MEASURED). Transcript
+      `docs/development/artifacts/cleanroom_207a386.txt`.
+- [x] **Package smoke test on wave 9:** `package_smoke_wave9.txt` verifies
+      **104** checksummed files and `help` / `info` / `run --scenario parked` /
+      `fly --scenario cold` / `land --seconds 140` all exit 0; `land` stops on
+      the runway; the binary runs from `/tmp`; `ldd` shows no missing libraries.
 - [ ] **No wave-9 version/tag/package:** the manifest remains 0.1.0; the rolling
       tag `v0.2.0-phase4` is republished at the wave-9 commit; there is no
       `v0.3.0` tag or 0.3.0 package.

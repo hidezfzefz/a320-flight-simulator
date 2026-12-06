@@ -1,0 +1,117 @@
+Package smoke test — a320-simulator 0.1.0 (x86_64-unknown-linux-gnu)
+=====================================================================
+Date:       2026-12-06
+Host:       Linux 7.2.3-gentoo-dist-bin x86_64
+Base commit: 87b2a2baa686b90fc90ab82b0261ce20efbb98e0 (wave 8, published)
+Tree:       wave-9 working tree on top of 87b2a2b (uncommitted at test time)
+Package:    /home/user/a320-flight-simulator/release/a320-simulator-0.1.0-x86_64-unknown-linux-gnu
+
+Checksums and contents
+----------------------
+$ sha256sum -c SHA256SUMS
+... 104 entries checked ...
+every line: OK
+exit: 0
+
+SHA256SUMS line count: 104
+Files on disk:         105 (the 104 checksummed files plus SHA256SUMS itself)
+Top-level contents:
+  assets/  bin/  data/  docs/  LICENSE  README.md  SHA256SUMS
+
+Runtime dependencies (ldd)
+--------------------------
+$ ldd ./bin/a320-sim
+  linux-vdso.so.1
+  libstdc++.so.6 => /usr/lib/gcc/x86_64-pc-linux-gnu/16/libstdc++.so.6
+  libgcc_s.so.1  => /usr/lib/gcc/x86_64-pc-linux-gnu/16/libgcc_s.so.1
+  libm.so.6      => /usr/lib64/libm.so.6
+  libc.so.6      => /usr/lib64/libc.so.6
+  /lib64/ld-linux-x86-64.so.2
+exit: 0 — no "not found" libraries. No build-tree or Rust toolchain paths;
+only standard system C/C++ runtime libraries.
+
+Commands (all run from inside the package directory, no --gui)
+-------------------------------------------------------------
+1) $ ./bin/a320-sim help
+   exit: 0
+   Output:
+     A320 simulator — commands:
+       gui [--scenario MODE]      Interactive 3D window (requires --features gpu)
+       info                       Print build and ABI information
+       fly --scenario MODE        Run the FULLY INTEGRATED simulation
+            (cold|powered|ready|flight) --seconds N [--verbose]
+       run --scenario NAME        Run a physics-only regression scenario
+            --seconds N           Duration in simulated seconds
+            --verbose             Print telemetry every 5 seconds
+     Scenarios: parked, start, takeoff, cruise
+     This is a non-certified software simulation. Not for training or flight use.
+
+2) $ ./bin/a320-sim info
+   exit: 0
+   Output:
+     A320 simulator (headless integration harness)
+     C++ ABI version: 1
+     C++ implementation: a320_physics 0.2.0 (semi-implicit Euler 6-DOF; documented estimates)
+     Physics timestep: 0.008333 s
+     Scenarios: parked, start, takeoff, cruise
+
+3) $ ./bin/a320-sim run --scenario parked --seconds 3
+   exit: 0
+   Output:
+     # scenario=parked dt=0.008333s steps=360
+     t=   3.00s  h=     2.5m  IAS=   0.2kt  alpha=  0.0deg  pitch=  -0.0deg  bank=   0.0deg  hdg=   0.0deg  N1=[  0.0,  0.0]  g=1.00  grnd=1  qbar=     0.0Pa
+     # result: OK (final state finite)
+
+4) $ ./bin/a320-sim fly --scenario cold --seconds 3
+   exit: 0
+   Output:
+     # integrated flight: mode=cold seconds=3
+     # steps executed: 360
+     # IAS=8.0 kt  altitude=19.9 ft  N1=[0.0,0.0]  gear=1.00  FMA=---/---
+     # pitch=-0.0deg roll=-0.0deg alpha=-1.4deg on_ground=1 vs=0fpm AP=false
+     # integrated flight: OK
+   Note: altitude is now 19.9 ft (previously -5.1 ft). The wave-9 ground
+   contact elevation-sign fix places the parked/starting aircraft above the
+   real field elevation instead of below the datum.
+
+5) $ ./bin/a320-sim land --seconds 140
+   exit: 0
+   Output:
+     # landing report: LandingReport { touchdown_sink_rate_m_s: 2.143451301517055,
+       touchdown_speed_m_s: 67.27255577405317,
+       touchdown_x_m: -2948.5093535774818, touchdown_y_m: 5535.8850436062585,
+       touchdown_contact: 6, touchdown_distance_m: 2104.4166782495404,
+       stop_x_m: -3171.9581996322845, stop_y_m: 5962.875426946743,
+       stopping_distance_m: 481.90927207693676, elapsed_s: 65.19999999999796,
+       max_approach_sink_m_s: 7.478020000225058,
+       min_flare_sink_m_s: 0.06878758221412473,
+       max_cross_track_m: 6.322093877201496,
+       touchdown_on_runway: true, stopped_on_runway: true, samples: 7824 }
+     # landing phase: Stopped
+     # landing: braking=true
+     # final: alt=8.0m on_ground=1 gs=0.4m/s
+
+Standalone / data-resolution check
+----------------------------------
+$ cd /tmp && /home/user/a320-flight-simulator/release/a320-simulator-0.1.0-x86_64-unknown-linux-gnu/bin/a320-sim land --seconds 3
+exit: 0 — the binary runs from an unrelated working directory, so it has no
+dependency on the build tree or on being launched from the repo root.
+
+Airport datasets are compiled into the binary (KSFO/EGLL/LFPG/KSEA fallbacks in
+rust/world), and data/airports/*.json is also present in the package for runtime
+lookup.
+
+Caveats / findings (nothing modified to make tests pass)
+--------------------------------------------------------
+- `help` still does not list the `land` subcommand even though `land --seconds N`
+  works (exit 0, stopped on runway). The help text is in the frozen
+  `rust/app/src/main.rs`, so the gap is documented, not edited.
+- `info` does not report the shipped airports; the GUI menu emits the catalogue.
+- The shipped `land` demonstrator flares early and touches down ~2104 m past the
+  threshold (within the KSFO 3618 m runway). It stops on the runway, but this is
+  not a normal aiming point.
+- `--gui` was intentionally not exercised (no window opened).
+- Only the headless CLI paths were tested; GUI rendering/audio are out of scope.
+- All five commands exited 0 and all 104 checksummed files verified.
+- The clean-room transcript `cleanroom_87b2a2b.txt` covers wave-8 commit
+  `87b2a2b`; it is not evidence for this wave-9 tree.

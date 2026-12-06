@@ -61,85 +61,85 @@ warning: constant `SCENARIO_FIX_RA_M` is never used
    |           ^^^^^^^^^^^^^^^^^
 
 warning: associated items `new`, `from_icao`, `for_runway_end`, `direction`, `cross_track_m`, and `from_end` are never used
-   --> rust/app/src/approach.rs:110:12
+   --> rust/app/src/approach.rs:114:12
     |
-105 | impl ApproachRunwayFrame {
+109 | impl ApproachRunwayFrame {
     | ------------------------ associated items in this implementation
 ...
-110 |     pub fn new(
+114 |     pub fn new(
     |            ^^^
 ...
-156 |     pub fn from_icao(icao: &str) -> Result<Self, SimError> {
+163 |     pub fn from_icao(icao: &str) -> Result<Self, SimError> {
     |            ^^^^^^^^^
 ...
-171 |     pub fn for_runway_end(icao: &str, end_id: &str) -> Result<Self, SimError> {
+178 |     pub fn for_runway_end(icao: &str, end_id: &str) -> Result<Self, SimError> {
     |            ^^^^^^^^^^^^^^
 ...
-186 |     pub fn direction(&self) -> [f64; 2] {
+193 |     pub fn direction(&self) -> [f64; 2] {
     |            ^^^^^^^^^
 ...
-193 |     pub fn cross_track_m(&self, position_ned: [f64; 3]) -> f64 {
+200 |     pub fn cross_track_m(&self, position_ned: [f64; 3]) -> f64 {
     |            ^^^^^^^^^^^^^
 ...
-200 |     fn from_end(airport: &Airport, runway: &Runway, end: &RunwayEnd) -> Result<Self, SimError> {
+207 |     fn from_end(airport: &Airport, runway: &Runway, end: &RunwayEnd) -> Result<Self, SimError> {
     |        ^^^^^^^^
 
 warning: variants `Brake` and `Throttle` are never constructed
-   --> rust/app/src/approach.rs:227:5
+   --> rust/app/src/approach.rs:242:5
     |
-223 | pub enum PrimaryAction {
+238 | pub enum PrimaryAction {
     |          ------------- variants in this enum
 ...
-227 |     Brake,
+242 |     Brake,
     |     ^^^^^
-228 |     /// Both throttle levers.
-229 |     Throttle,
+243 |     /// Both throttle levers.
+244 |     Throttle,
     |     ^^^^^^^^
     |
     = note: `PrimaryAction` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
 
 warning: fields `primary` and `frame` are never read
-   --> rust/app/src/approach.rs:236:5
+   --> rust/app/src/approach.rs:251:5
     |
-234 | pub struct ApproachController {
+249 | pub struct ApproachController {
     |            ------------------ fields in this struct
-235 |     guidance: LandingGuidance,
-236 |     primary: PrimaryAction,
+250 |     guidance: LandingGuidance,
+251 |     primary: PrimaryAction,
     |     ^^^^^^^
 ...
-241 |     frame: Option<ApproachRunwayFrame>,
+256 |     frame: Option<ApproachRunwayFrame>,
     |     ^^^^^
     |
     = note: `ApproachController` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
 
 warning: multiple associated items are never used
-   --> rust/app/src/approach.rs:260:12
+   --> rust/app/src/approach.rs:275:12
     |
-250 | impl ApproachController {
+265 | impl ApproachController {
     | ----------------------- associated items in this implementation
 ...
-260 |     pub fn with_primary_action(primary: PrimaryAction) -> Self {
+275 |     pub fn with_primary_action(primary: PrimaryAction) -> Self {
     |            ^^^^^^^^^^^^^^^^^^^
 ...
-269 |     pub fn for_icao(icao: &str) -> Result<Self, SimError> {
+284 |     pub fn for_icao(icao: &str) -> Result<Self, SimError> {
     |            ^^^^^^^^
 ...
-276 |     pub fn for_runway(icao: &str, end_id: &str) -> Result<Self, SimError> {
+291 |     pub fn for_runway(icao: &str, end_id: &str) -> Result<Self, SimError> {
     |            ^^^^^^^^^^
 ...
-285 |     pub fn with_runway_frame(frame: ApproachRunwayFrame) -> Self {
+300 |     pub fn with_runway_frame(frame: ApproachRunwayFrame) -> Self {
     |            ^^^^^^^^^^^^^^^^^
 ...
-293 |     pub fn frame(&self) -> Option<&ApproachRunwayFrame> {
+308 |     pub fn frame(&self) -> Option<&ApproachRunwayFrame> {
     |            ^^^^^
 ...
-305 |     fn prime_explicit_frame(&mut self, frame: &ApproachRunwayFrame) {
+320 |     fn prime_explicit_frame(&mut self, frame: &ApproachRunwayFrame) {
     |        ^^^^^^^^^^^^^^^^^^^^
 ...
-329 |     pub fn telemetry(&self) -> &[LandingTelemetry] {
+348 |     pub fn telemetry(&self) -> &[LandingTelemetry] {
     |            ^^^^^^^^^
 ...
-338 |     pub fn command(&mut self, state: &AircraftState) -> CockpitAction {
+357 |     pub fn command(&mut self, state: &AircraftState) -> CockpitAction {
     |            ^^^^^^^
 
 warning: fields `cursor` and `window` are never read
@@ -239,14 +239,14 @@ help: if you wish to disregard this recommendation, use `let _ = ...` to ignore 
 
 warning: `a320-sim` (bin "a320-sim") generated 19 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 2 suggestions)
 warning: `a320-sim` (test "gates_d_renderer") generated 3 warnings (run `cargo fix --test "gates_d_renderer" -p a320-sim` to apply 1 suggestion)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
      Running tests/gates_d_renderer.rs (target/debug/build/a320-sim/ce66f52056f900a3/out/gates_d_renderer-ce66f52056f900a3)
 
 running 3 tests
-test gate_d_window_entry_point_requires_gpu_feature ... ok
 [gate D] display=true legacy_backend=gpu-wgpu-stub
 test gate_d_display_capability_report ... ok
+test gate_d_window_entry_point_requires_gpu_feature ... ok
 test gate_d_software_renderer_produces_a_real_state_derived_scene ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Phase 4 acceptance gates A-E, G-L -- TEAM E / ROLE 1.
+# Phase 4 acceptance gates A-E, G-N -- TEAM E / ROLE 1.
 # (Gate F is intentionally absent; gate letters follow the milestone board.)
 #
 # Runs the real thing and reports REAL results. It does not turn a skipped
@@ -412,6 +412,48 @@ fi
 log "Gate M: $M_DECISION (input identities and airport-parametric approach controller)"
 
 # ---------------------------------------------------------------------------
+# Gate N (wave 9): full approach/landing evidence at multiple shipped airports,
+# and (only when the host can provide it) real GPU render-pass timestamps.
+# The multi-airport test is deterministic and needs no display. The GPU half is
+# honestly IGNORED when the feature is not wired, no display exists, or the
+# adapter cannot return completed timestamp readbacks.
+log ""
+log "=== Gate N: multi-airport landings ==="
+run_recorded gate_n_multi_airport "production approach/landing at shipped airports" \
+    cargo test -p a320-sim --bin a320-sim cli_scenario_tests -- --nocapture
+
+log ""
+log "=== Gate N: optional GPU timestamp capability ==="
+N_GPU_DECISION="IGNORED"
+if ! display_available || ! gpu_backend_real || ! gpu_feature_wired; then
+    log "RESULT gate_n_gpu_time: IGNORED -- reason: no display / real wgpu backend / gpu feature wiring"
+elif ! grep -Eq '^gpu-timer-query[[:space:]]*=' rust/rendering/Cargo.toml; then
+    log "RESULT gate_n_gpu_time: IGNORED -- reason: rendering crate has no gpu-timer-query feature"
+else
+    run_recorded gate_n_gpu_time "real GPU scene profile with render-pass timestamp queries" \
+        cargo test --release --features "gpu,rendering/gpu-timer-query" -p a320-sim --test performance \
+        integrated_gpu_simulation_full_profile -- --exact --nocapture --test-threads=1
+    artifact="$ARTIFACTS/gate_n_gpu_time.log"
+    if grep -q '^RESULT gate_n_gpu_time: FAIL' "$SUMMARY"; then
+        N_GPU_DECISION="FAILED"
+    elif [[ -f "$artifact" ]] \
+         && grep -q 'gpu.timer_available *= *true' "$artifact" \
+         && grep -q 'gpu.time.status *= *available' "$artifact"; then
+        N_GPU_DECISION="MEASURED"
+        log "GPU timestamps: measured on this adapter (see gate_n_gpu_time.log)"
+    else
+        N_GPU_DECISION="UNAVAILABLE"
+        log "GPU timestamps: UNAVAILABLE on this adapter/device (test passed; no figure claimed)"
+    fi
+fi
+
+N_DECISION="PASSED"
+if grep -q '^RESULT gate_n_multi_airport: FAIL' "$SUMMARY" || [[ "$N_GPU_DECISION" == "FAILED" ]]; then
+    N_DECISION="FAILED"
+fi
+log "Gate N: $N_DECISION (multi-airport landings; GPU timestamps: $N_GPU_DECISION)"
+
+# ---------------------------------------------------------------------------
 log ""
 log "=== Ignored tests (with reasons from source) ==="
 grep -h -A1 '#\[ignore' rust/app/tests/gates_*.rs 2>/dev/null | tee -a "$SUMMARY" || true
@@ -429,6 +471,7 @@ log "Gate K wave 5: $K_DECISION"
 log "Gate K GUI click-through window: $K_WINDOW_DECISION"
 log "Gate L GUI winit sink: $L_DECISION"
 log "Gate M wave 8: $M_DECISION"
+log "Gate N wave 9: $N_DECISION (GPU timestamps: $N_GPU_DECISION)"
 if [[ $GATE_FAILURES -eq 0 && $FAIL_TOTAL -eq 0 ]]; then
     log "PHASE 4 ACCEPTANCE: PASS"
 else

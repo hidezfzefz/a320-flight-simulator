@@ -1,12 +1,38 @@
-# v0.2.0-phase4 / wave 8 — Release notes (engineering build, **not certified**)
+# v0.2.0-phase4 / wave 9 — Release notes (engineering build, **not certified**)
 
-Wave-8 integration, **2026-12-05**, on top of the wave-7 commit `fd308bb`.
-Wave 8 adds a hardware-free proof that OS-shaped winit/gilrs input reaches
-cockpit actions, an airport/runway-parametric approach controller, and a
-measured night-lighting/shadow scene profile. The wave-7 record below is
-retained unchanged as history; §0 is the current wave.
+Wave-9 integration, **2026-12-06**, on top of the wave-8 commit `87b2a2b`.
+Wave 9 proves the production controller lands at four shipped airports,
+measures optional GPU timestamps without changing frozen files, and fixes two
+real terrain/altitude sign bugs the proof exposed. Earlier records below are
+retained as history; §0 is the current wave.
 
-## 0. Wave 8 addendum (2026-12-05)
+## 0. Wave 9 addendum (2026-12-06)
+
+| Area | Implemented | Evidence |
+|---|---|---|
+| Four-airport landings | The production `ApproachController` flies KSFO 10L, EGLL 27R, LFPG 26R and KSEA 34R through the real `Simulator`/`Hydraulics`/FBW/C++ model. All four touch down mains-first and stop on the runway. Measured touchdown sink **0.835–2.052 m/s**, peak explicit-frame cross-track **0.028–5.164 m**, stop distance **564–682 m**. | `cli_land_scenario_lands_at_{ksfo_10l,egll_27r,lfpg_26r,ksea_34r}`; Gate N |
+| Ground-contact elevation sign | `ground.cpp` read `ground_elevation_m` as a down-positive NED coordinate while every other consumer treats it as height above the datum. At LFPG (119.5 m) this put the contact plane 239 m too low, so a correctly flared aircraft fell through the surface and reported a ~26 m/s touchdown; KSFO (3.96 m) masked it. Fixed to `ground_z = -elevation`; the native contact test helper was aligned. | `cpp/ground_physics/src/ground.cpp`, `cpp/tests/test_ground_contact.cpp`; CTest 6/6 |
+| Radio-altitude sign | `radio_altitude_m` added the field elevation instead of subtracting it, inflating RA by twice the elevation (238 m at LFPG, 264 m at KSEA) and blocking guidance capture. Now `-z - elevation - gear`. | `rust/hydraulics/src/landing.rs` |
+| Approach fix geometry | The fix is now upwind of the threshold (`-distance * heading_direction`) with velocity toward it; `from_end` passes the true distance and `airport_elevation_m` (field elevation) to the guidance primer. | `rust/app/src/approach.rs` |
+| GPU timestamps | Optional `rendering/gpu-timer-query` (enabled from the command line; no frozen-file change) reports real Vulkan `TIMESTAMP_QUERY` values. Final run: **117/120** readbacks, main-colour-pass avg **20.428 µs**, p99 **67.332 µs**, night 17.477 µs (n=57), dusk 23.231 µs (n=60). A prior run averaged 16.645 µs, so short-run variance is large. | `docs/development/GPU_TIMING_WAVE9.md`; Gate N |
+| Gate N | `scripts/acceptance_phase4.sh` records the multi-airport tests and the optional GPU-timestamp run, reporting `MEASURED` / `UNAVAILABLE` / `IGNORED` honestly. CI builds with `gpu,rendering/gpu-timer-query`. | `gate_n_multi_airport`, `gate_n_gpu_time` |
+
+Verified on this tree (2026-12-06): `cargo test --workspace` → **611 passed /
+0 failed / 4 ignored**; CTest **6/6 PASS**; `tools/check_interfaces.sh` PASS;
+`./scripts/acceptance_phase4.sh` → **PASS** with Gates A–N (**665 passed /
+0 failed / 4 ignored** summed across recorded runs, **0** command failures);
+Gate N multi-airport **4/4 PASS**, GPU timestamps **MEASURED**.
+
+Honesty notes: APPR remains a NavState surrogate, not a certified ILS/autoland;
+the airport frame is guidance plumbing, not approach-procedure or obstacle
+validation; the terrain platform is flat at field elevation, so these landings
+are not terrain/obstacle validation; GPU timestamps cover only the main colour
+pass on one Intel UHD/Vulkan host, utilization remains unavailable, and no
+utilization percentage is claimed. The clean-room and package-smoke transcripts
+in this tree were recorded on `87b2a2b` and must be re-run on the wave-9 commit
+before being cited for it.
+
+## 0a. Wave 8 addendum (2026-12-05)
 
 | Area | Implemented | Evidence |
 |---|---|---|

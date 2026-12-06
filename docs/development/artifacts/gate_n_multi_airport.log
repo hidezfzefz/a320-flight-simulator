@@ -1,0 +1,177 @@
+warning: variable does not need to be mutable
+   --> rust/app/src/gui.rs:168:13
+    |
+168 |     let mut sim = Simulator::new()?;
+    |         ----^^^
+    |         |
+    |         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `parts`
+   --> rust/app/src/gui.rs:182:9
+    |
+182 |     let parts: rendering::ScenePartsHandle = None;
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_parts`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: variants `Brake` and `Throttle` are never constructed
+   --> rust/app/src/approach.rs:242:5
+    |
+238 | pub enum PrimaryAction {
+    |          ------------- variants in this enum
+...
+242 |     Brake,
+    |     ^^^^^
+243 |     /// Both throttle levers.
+244 |     Throttle,
+    |     ^^^^^^^^
+    |
+    = note: `PrimaryAction` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated function `with_primary_action` is never used
+   --> rust/app/src/approach.rs:275:12
+    |
+265 | impl ApproachController {
+    | ----------------------- associated function in this implementation
+...
+275 |     pub fn with_primary_action(primary: PrimaryAction) -> Self {
+    |            ^^^^^^^^^^^^^^^^^^^
+
+warning: fields `ui`, `renderer`, and `demo_trim` are never read
+  --> rust/app/src/simulation.rs:28:9
+   |
+24 | pub struct Simulator {
+   |            --------- fields in this struct
+...
+28 |     pub ui: UiState,
+   |         ^^
+...
+44 |     pub renderer: SoftwareRenderer,
+   |         ^^^^^^^^
+...
+49 |     demo_trim: f64,
+   |     ^^^^^^^^^
+
+warning: multiple methods are never used
+   --> rust/app/src/simulation.rs:407:12
+    |
+ 52 | impl Simulator {
+    | -------------- methods in this implementation
+...
+407 |     pub fn run(&mut self, seconds: f64, verbose: bool) -> Result<InstrumentData, SimError> {
+    |            ^^^
+...
+421 |     pub fn run_takeoff_demo(&mut self, seconds: f64, verbose: bool)
+    |            ^^^^^^^^^^^^^^^^
+...
+452 |     pub fn run_cruise_demo(&mut self, seconds: f64, verbose: bool)
+    |            ^^^^^^^^^^^^^^^
+...
+475 |     pub fn hud(&mut self) -> String {
+    |            ^^^
+...
+488 |     pub fn menu(&self) -> String { ui::render_menu(&self.ui) }
+    |            ^^^^
+...
+491 |     pub fn set_wind(&mut self, direction_deg: f64, speed_kt: f64) {
+    |            ^^^^^^^^
+...
+496 |     pub fn set_demo_trim(&mut self, trim: f64) { self.demo_trim = trim; }
+    |            ^^^^^^^^^^^^^
+...
+499 |     pub fn set_ap(&mut self, on: bool) {
+    |            ^^^^^^
+...
+504 |     pub fn step_count(&self) -> u64 { self.step_count }
+    |            ^^^^^^^^^^
+505 |     pub fn last_guidance(&self) -> (f64, f64, f64) { self.autoflight.last_guidance() }
+    |            ^^^^^^^^^^^^^
+506 |     /// `nav.heading_true_deg` is already in degrees (double-conversion fix).
+507 |     pub fn heading_deg(&self) -> f64 { self.state.nav.heading_true_deg }
+    |            ^^^^^^^^^^^
+
+warning: fields `cursor` and `window` are never read
+  --> rust/app/src/gui.rs:20:5
+   |
+18 | struct MenuState {
+   |        --------- fields in this struct
+19 |     flow: AppFlow,
+20 |     cursor: (f64, f64),
+   |     ^^^^^^
+21 |     window: (u32, u32),
+   |     ^^^^^^
+
+warning: method `normalised_click` is never used
+  --> rust/app/src/gui.rs:37:8
+   |
+26 | impl MenuState {
+   | -------------- method in this implementation
+...
+37 |     fn normalised_click(&mut self) -> Result<(), SimError> {
+   |        ^^^^^^^^^^^^^^^^
+
+warning: associated constant `ALL` is never used
+  --> rust/app/src/manual_flight.rs:46:15
+   |
+45 | impl ManualScenario {
+   | ------------------- associated constant in this implementation
+46 |     pub const ALL: [Self; 8] = [
+   |               ^^^
+
+warning: associated items `csv_header`, `csv_row`, and `is_finite` are never used
+   --> rust/app/src/manual_flight.rs:105:12
+    |
+104 | impl TelemetrySample {
+    | -------------------- associated items in this implementation
+105 |     pub fn csv_header() -> &'static str {
+    |            ^^^^^^^^^^
+...
+112 |     pub fn csv_row(&self) -> String {
+    |            ^^^^^^^
+...
+131 |     pub fn is_finite(&self) -> bool {
+    |            ^^^^^^^^^
+
+warning: methods `to_csv`, `write_csv`, and `all_finite` are never used
+   --> rust/app/src/manual_flight.rs:153:12
+    |
+152 | impl ScenarioReport {
+    | ------------------- methods in this implementation
+153 |     pub fn to_csv(&self) -> String {
+    |            ^^^^^^
+...
+168 |     pub fn write_csv(&self, path: &Path) -> io::Result<()> {
+    |            ^^^^^^^^^
+...
+172 |     pub fn all_finite(&self) -> bool {
+    |            ^^^^^^^^^^
+
+warning: function `run_experimental_ap` is never used
+   --> rust/app/src/manual_flight.rs:390:8
+    |
+390 | pub fn run_experimental_ap(
+    |        ^^^^^^^^^^^^^^^^^^^
+
+warning: `a320-sim` (bin "a320-sim" test) generated 12 warnings (run `cargo fix --bin "a320-sim" -p a320-sim --tests` to apply 2 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running unittests src/main.rs (target/debug/build/a320-sim/4d86b6468255ab55/out/a320_sim-4d86b6468255ab55)
+
+running 4 tests
+CLI land: touchdown step=6111 (t=50.9s) sink=1.865 m/s contact=6 cross-track=2.697 m stopping-distance=681.6 m final gs=0.373 m/s phase-samples=8489
+CLI land report: LandingReport { touchdown_sink_rate_m_s: 1.8646414806339522, touchdown_speed_m_s: 67.54764167478432, touchdown_x_m: -1080.471816080735, touchdown_y_m: 2038.4699227214517, touchdown_contact: 6, touchdown_distance_m: 2063.7840150428387, stop_x_m: -1401.213377100613, stop_y_m: 2639.8983734793874, stopping_distance_m: 681.6087425251881, elapsed_s: 70.74166666666903, max_approach_sink_m_s: 7.484503266635782, min_flare_sink_m_s: 0.3444906411762393, max_cross_track_m: 2.6974983452726065, touchdown_on_runway: true, stopped_on_runway: true, samples: 8489 }
+test approach::cli_scenario_tests::cli_land_scenario_touches_down_and_stops ... ok
+KSEA 34R: KSEA/34R (3627 m, 0.0 deg) touchdown step=5057 (t=42.1s) sink=2.052 m/s contact=6 frame-cross-track=5.164 m report-cross-track=5.164 m stop-dist=637.9 m final-gs=0.395 m/s phase-samples=7347
+KSEA 34R report: LandingReport { touchdown_sink_rate_m_s: 2.0521159285478445, touchdown_speed_m_s: 69.32519429240708, touchdown_x_m: 1354.625662528208, touchdown_y_m: 4.175224352655806, touchdown_contact: 6, touchdown_distance_m: 1354.6256625282083, stop_x_m: 1992.5299929171606, stop_y_m: 4.15615994204913, stopping_distance_m: 637.9043303889525, elapsed_s: 61.224999999997166, max_approach_sink_m_s: 7.2612601330580695, min_flare_sink_m_s: -0.6708082451853337, max_cross_track_m: 5.164417437772712, touchdown_on_runway: true, stopped_on_runway: true, samples: 7347 }
+test approach::cli_scenario_tests::cli_land_scenario_lands_at_ksea_34r ... ok
+LFPG 26R: LFPG/26R (4215 m, 265.0 deg) touchdown step=6141 (t=51.2s) sink=1.170 m/s contact=6 frame-cross-track=0.505 m report-cross-track=0.505 m stop-dist=576.0 m final-gs=0.381 m/s phase-samples=8309
+LFPG 26R report: LandingReport { touchdown_sink_rate_m_s: 1.1703373127619947, touchdown_speed_m_s: 70.02851584712, touchdown_x_m: -164.8066979823249, touchdown_y_m: -1878.7190965469117, touchdown_contact: 6, touchdown_distance_m: 1885.9338533561868, stop_x_m: -214.83368224633358, stop_y_m: -2452.495669096957, stopping_distance_m: 575.9533184345642, elapsed_s: 69.24166666666784, max_approach_sink_m_s: 7.7579792594638874, min_flare_sink_m_s: -1.195674191768985, max_cross_track_m: 0.5052699953856745, touchdown_on_runway: true, stopped_on_runway: true, samples: 8309 }
+test approach::cli_scenario_tests::cli_land_scenario_lands_at_lfpg_26r ... ok
+EGLL 27R: EGLL/27R (3901 m, 270.0 deg) touchdown step=6395 (t=53.3s) sink=0.835 m/s contact=6 frame-cross-track=0.028 m report-cross-track=0.028 m stop-dist=564.3 m final-gs=0.394 m/s phase-samples=8542
+EGLL 27R report: LandingReport { touchdown_sink_rate_m_s: 0.8350373634944501, touchdown_speed_m_s: 69.28185120755556, touchdown_x_m: -0.01082853145784073, touchdown_y_m: -2029.5540420316815, touchdown_contact: 6, touchdown_distance_m: 2029.554042031682, stop_x_m: -0.009947319818681646, stop_y_m: -2593.8815373727557, stopping_distance_m: 564.3274953410742, elapsed_s: 71.18333333333605, max_approach_sink_m_s: 7.891203885151829, min_flare_sink_m_s: -2.0092980877078093, max_cross_track_m: 0.027516274708780458, touchdown_on_runway: true, stopped_on_runway: true, samples: 8542 }
+test approach::cli_scenario_tests::cli_land_scenario_lands_at_egll_27r ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.38s
+

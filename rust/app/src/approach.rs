@@ -98,6 +98,10 @@ pub struct ApproachRunwayFrame {
     pub fix_ned_m: [f64; 2],
     pub threshold_along_m: f64,
     pub threshold_elevation_m: f64,
+    /// Airport field elevation (the flat platform height used by the world terrain).
+    /// This differs from the threshold elevation at many airports and is required
+    /// for correct radio-altitude calculation during guidance priming.
+    pub airport_elevation_m: f64,
     pub runway_length_m: f64,
     pub runway_width_m: f64,
 }
@@ -115,6 +119,7 @@ impl ApproachRunwayFrame {
         fix_ned_m: [f64; 2],
         threshold_along_m: f64,
         threshold_elevation_m: f64,
+        airport_elevation_m: f64,
         runway_length_m: f64,
         runway_width_m: f64,
     ) -> Result<Self, SimError> {
@@ -124,6 +129,7 @@ impl ApproachRunwayFrame {
             fix_ned_m[1],
             threshold_along_m,
             threshold_elevation_m,
+            airport_elevation_m,
             runway_length_m,
             runway_width_m,
         ];
@@ -146,6 +152,7 @@ impl ApproachRunwayFrame {
             threshold_along_m: threshold_along_m
                 .clamp(FRAME_THRESHOLD_MIN_M, FRAME_THRESHOLD_MAX_M),
             threshold_elevation_m,
+            airport_elevation_m,
             runway_length_m,
             runway_width_m,
         })
@@ -199,9 +206,12 @@ impl ApproachRunwayFrame {
 
     fn from_end(airport: &Airport, runway: &Runway, end: &RunwayEnd) -> Result<Self, SimError> {
         let angle = end.heading_true_deg.to_radians();
+        // The approach fix is UPWIND of the threshold: the aircraft flies FROM the fix
+        // TO the threshold along the landing heading. In the threshold-centered NED frame
+        // (threshold at [0,0]), the fix is at -distance * heading_direction.
         let fix_ned_m = [
-            SCENARIO_FIX_DISTANCE_M * angle.cos(),
-            SCENARIO_FIX_DISTANCE_M * angle.sin(),
+            -SCENARIO_FIX_DISTANCE_M * angle.cos(),
+            -SCENARIO_FIX_DISTANCE_M * angle.sin(),
         ];
         Self::new(
             airport.icao.clone(),
@@ -209,8 +219,13 @@ impl ApproachRunwayFrame {
             end.id.clone(),
             end.heading_true_deg,
             fix_ned_m,
-            SCENARIO_FIX_RA_M / GLIDE_TAN_D1,
+            // Geometric fix-to-threshold distance. The guidance derives its
+            // threshold from the priming RA via `threshold_along_m`; using the
+            // true distance keeps its runway frame aligned with the dataset
+            // instead of placing the threshold 289 m beyond it.
+            SCENARIO_FIX_DISTANCE_M,
             end.elevation_m,
+            airport.elevation_m,
             runway.length_m,
             runway.width_m,
         )
@@ -308,11 +323,15 @@ impl ApproachController {
             .min(FRAME_PRIME_RA_MAX_M)
             .max(1.0);
         let mut seed = A320PhysicsState::default();
-        seed.ground_elevation_m = frame.threshold_elevation_m;
+        // Use the airport field elevation: the world terrain is a flat platform
+        // at that height, and the guidance's RA = -z - elevation - gear. Using the
+        // threshold elevation here made LFPG's seed RA ~309 m (above the 200 m
+        // capture gate) because the field sits ~23 m above the 26R threshold.
+        seed.ground_elevation_m = frame.airport_elevation_m;
         seed.position_ned = [
             frame.fix_ned_m[0],
             frame.fix_ned_m[1],
-            -(ra + frame.threshold_elevation_m - GEAR_HEIGHT_M),
+            -(frame.airport_elevation_m + ra + GEAR_HEIGHT_M),
         ];
         seed.velocity_ned = [
             dir[0] * FRAME_PRIME_SPEED_M_S,
@@ -507,11 +526,14 @@ mod tests {
         assert!(frame.threshold_elevation_m.is_finite());
         let dir = frame.direction();
         assert!((dir[0].hypot(dir[1]) - 1.0).abs() < 1e-9);
-        // The synthetic fix lies on the approach axis at the documented range.
+        // The synthetic fix lies on the approach axis at the documented range,
+        // UPWIND of the threshold. In the threshold-centered frame the fix is at
+        // -distance * heading_direction, so its projection along the approach axis
+        // is -distance.
         let fix_range = frame.fix_ned_m[0].hypot(frame.fix_ned_m[1]);
         assert!((fix_range - SCENARIO_FIX_DISTANCE_M).abs() < 1e-9);
         let along = frame.fix_ned_m[0] * dir[0] + frame.fix_ned_m[1] * dir[1];
-        assert!((along - SCENARIO_FIX_DISTANCE_M).abs() < 1e-9);
+        assert!((along + SCENARIO_FIX_DISTANCE_M).abs() < 1e-9);
     }
 
     #[test]
@@ -530,8 +552,10 @@ mod tests {
         assert!(ApproachController::for_icao("ZZZZ").is_err());
         assert!(ApproachController::for_runway("KSFO", "99Z").is_err());
         assert!(
-            ApproachRunwayFrame::new("TEST", "18", "18", 0.0, [0.0, 0.0], 1000.0, 0.0, 0.0, 45.0)
-                .is_err(),
+            ApproachRunwayFrame::new(
+                "TEST", "18", "18", 0.0, [0.0, 0.0], 1000.0, 0.0, 0.0, 0.0, 45.0
+            )
+            .is_err(),
             "zero runway length must be rejected"
         );
     }
@@ -546,6 +570,7 @@ mod tests {
             0.0,
             [0.0, 0.0],
             1000.0,
+            0.0,
             0.0,
             2000.0,
             45.0,
@@ -621,14 +646,48 @@ mod cli_scenario_tests {
     const MAX_CROSS_TRACK_M: f64 = 25.0;
     const STOP_SPEED_M_S: f64 = 1.0;
 
-    /// Reproduce main.rs `land`'s initial condition exactly (the approach fix
-    /// is scenario setup, not an in-flight control intervention).
-    fn setup_land_sim() -> Simulator {
+    /// Select `end_id` on `sim.world` and re-anchor navigation/terrain at that
+    /// threshold. `Simulator::configure` only accepts a runway pair id and
+    /// takes its first end, so an end id such as "27R"/"26R"/"34R" has to be
+    /// selected explicitly afterwards. Rebuilding the navigation origin is
+    /// part of the approach-fix setup: NED positions and the terrain sample
+    /// must refer to the requested threshold, not to `configure`'s first end.
+    /// Returns the published landing-end heading in degrees.
+    fn select_runway_end(sim: &mut Simulator, end_id: &str) -> f64 {
+        sim.world
+            .select_runway(end_id)
+            .unwrap_or_else(|e| panic!("dataset runway end '{}': {}", end_id, e));
+        let alignment = sim
+            .world
+            .runway_alignment()
+            .expect("selected runway alignment");
+        sim.setup.runway_id = alignment.runway_id.clone();
+        sim.navigation = navigation::Navigation::with_origin(
+            alignment.origin_lat_deg,
+            alignment.origin_lon_deg,
+            alignment.origin_elevation_m,
+        )
+        .expect("navigation origin at selected threshold");
+        alignment.heading_true_deg
+    }
+
+    /// Reproduce main.rs `land`'s initial condition for a specific airport
+    /// runway end (the approach fix is scenario setup, not an in-flight control
+    /// intervention). The 120 m fix height is measured above the local
+    /// platform elevation because NED z is absolute (down-positive), not
+    /// relative to the threshold: using -120.0 at an elevated airport would
+    /// start the aircraft underground.
+    fn setup_land_sim_for(icao: &str, end_id: &str) -> (Simulator, f64) {
         let mut sim = Simulator::new().expect("simulator");
         let mut setup = FlightSetup::new();
-        setup.set_airport_icao("KSFO").expect("KSFO");
+        setup.set_airport_icao(icao).unwrap_or_else(|e| {
+            panic!("airport {}: {}", icao, e)
+        });
         setup.set_start_mode(StartMode::Powered).expect("powered");
         sim.configure(setup).expect("configure");
+        let heading_true_deg = select_runway_end(&mut sim, end_id);
+        let psi = heading_true_deg.to_radians();
+        sim.state.physics.quat = [(psi * 0.5).cos(), 0.0, 0.0, (psi * 0.5).sin()];
         sim.apply_action(CockpitAction::ExternalPower(true)).ok();
         for e in EngineId::ALL {
             for _ in 0..3 {
@@ -647,10 +706,21 @@ mod cli_scenario_tests {
             .ok();
         sim.apply_action(CockpitAction::GearLever(GearLeverPosition::Down))
             .ok();
-        let psi = sim.state.nav.heading_true_deg.to_radians();
+        // World terrain is a flat platform at the published airport field
+        // elevation, so this is the ground the approach fix must clear.
+        let platform_elevation_m = sim.world.airport().elevation_m;
         {
             let p = &mut sim.state.physics;
-            p.position_ned = [psi.cos() * 2000.0, psi.sin() * 2000.0, -120.0];
+            // The fix is UPWIND of the threshold: -distance * heading_direction.
+            // Velocity is TOWARDS the threshold: +heading_direction * speed.
+            // These are the production `land` initial conditions (155 kt with a
+            // 2 m/s sink at the 120 m fix); the guidance captures/seeds its
+            // runway frame from this same geometry.
+            p.position_ned = [
+                -psi.cos() * SCENARIO_FIX_DISTANCE_M,
+                -psi.sin() * SCENARIO_FIX_DISTANCE_M,
+                -(platform_elevation_m + SCENARIO_FIX_RA_M),
+            ];
             p.velocity_ned = [
                 psi.cos() * kt_to_m_s(155.0),
                 psi.sin() * kt_to_m_s(155.0),
@@ -664,7 +734,14 @@ mod cli_scenario_tests {
         // No a320_reset here: main.rs deliberately continues from the live C++
         // model so the engine spools are not zeroed (an 8 s relight outage).
         // This fixture must match that production initial condition.
-        sim
+        (sim, heading_true_deg)
+    }
+
+    /// The historical KSFO `land` fixture. Kept as the production CLI scenario;
+    /// the new-airport tests below use `setup_land_sim_for` with an explicit
+    /// `ApproachController::for_runway` frame.
+    fn setup_land_sim() -> Simulator {
+        setup_land_sim_for("KSFO", "10L").0
     }
 
     struct CliOutcome {
@@ -675,6 +752,11 @@ mod cli_scenario_tests {
         stopping_distance_m: f64,
         /// Peak runway-relative cross-track deviation (metres).
         max_cross_track_m: f64,
+        /// Peak cross-track measured against the controller's explicit frame.
+        /// `None` for the historical (self-calibrating) KSFO controller.
+        explicit_max_cross_track_m: Option<f64>,
+        /// Explicit frame heading, when the controller was built with one.
+        frame_heading_true_deg: Option<f64>,
         final_ground_speed_m_s: f64,
         on_ground: bool,
         report: LandingReport,
@@ -683,8 +765,24 @@ mod cli_scenario_tests {
 
     /// Drive the full Simulator with the production controller for 140 s.
     fn run_cli_landing() -> CliOutcome {
-        let mut sim = setup_land_sim();
-        let mut ctl = ApproachController::new();
+        run_cli_landing_with(setup_land_sim(), ApproachController::new())
+    }
+
+    /// Build the airport-parametric controller, run the full landing, and
+    /// return the outcome plus the runway-end heading the dataset publishes.
+    fn run_cli_landing_for(icao: &str, end_id: &str) -> (CliOutcome, f64) {
+        let (sim, dataset_heading_deg) = setup_land_sim_for(icao, end_id);
+        let ctl = ApproachController::for_runway(icao, end_id)
+            .unwrap_or_else(|e| panic!("{}/{} controller: {}", icao, end_id, e));
+        (run_cli_landing_with(sim, ctl), dataset_heading_deg)
+    }
+
+    fn run_cli_landing_with(mut sim: Simulator, mut ctl: ApproachController) -> CliOutcome {
+        let explicit_frame = ctl.frame().cloned();
+        let frame_heading_true_deg = explicit_frame
+            .as_ref()
+            .map(|f| f.heading_true_deg);
+        let mut explicit_max_cross_track_m = explicit_frame.as_ref().map(|_| 0.0_f64);
         let mut td: Option<(usize, f64, i32, [f64; 2])> = None;
         let mut all_finite = true;
         for i in 0..STEPS_140_S {
@@ -698,6 +796,14 @@ mod cli_scenario_tests {
             }
             sim.step().expect("step");
             ctl.observe(&sim.state, sim.env.dt);
+            if let (Some(frame), Some(peak)) = (&explicit_frame, explicit_max_cross_track_m.as_mut())
+            {
+                *peak = peak.max(
+                    frame
+                        .cross_track_m(sim.state.physics.position_ned)
+                        .abs(),
+                );
+            }
             all_finite &= sim.state.physics.position_ned.iter().all(|v| v.is_finite())
                 && sim.state.physics.velocity_ned.iter().all(|v| v.is_finite())
                 && ctl
@@ -737,6 +843,8 @@ mod cli_scenario_tests {
             touchdown_contact,
             stopping_distance_m,
             max_cross_track_m: ctl.report().max_cross_track_m,
+            explicit_max_cross_track_m,
+            frame_heading_true_deg,
             final_ground_speed_m_s: p.velocity_ned[0].hypot(p.velocity_ned[1]),
             on_ground: p.on_ground != 0,
             report: ctl.report(),
@@ -816,5 +924,164 @@ mod cli_scenario_tests {
             o.all_finite,
             "non-finite state or command during the landing"
         );
+    }
+
+    /// True when every numeric field the report exposes is finite (including
+    /// `min_flare_sink_m_s`, which stays `INFINITY` when no flare was ever
+    /// entered).
+    fn report_fields_finite(r: &LandingReport) -> bool {
+        [
+            r.touchdown_sink_rate_m_s,
+            r.touchdown_speed_m_s,
+            r.touchdown_x_m,
+            r.touchdown_y_m,
+            r.touchdown_distance_m,
+            r.stop_x_m,
+            r.stop_y_m,
+            r.stopping_distance_m,
+            r.elapsed_s,
+            r.max_approach_sink_m_s,
+            r.min_flare_sink_m_s,
+            r.max_cross_track_m,
+        ]
+        .iter()
+        .all(|v| v.is_finite())
+            && r.samples > 0
+    }
+
+    /// Shared assertions for an airport-parametric landing. `dataset_heading`
+    /// is the published landing-end heading read from `data/airports`.
+    fn assert_airport_landing(
+        label: &str,
+        icao: &str,
+        end_id: &str,
+        dataset_heading: f64,
+        o: &CliOutcome,
+    ) {
+        let airport = world::World::load_airport(icao).expect("airport dataset");
+        let (runway, end) = airport
+            .runway_end(end_id)
+            .unwrap_or_else(|| panic!("{} runway end {} must exist", icao, end_id));
+        assert!(
+            runway.length_m >= 2000.0,
+            "{} {} is not a usable long runway: {:.0} m",
+            icao,
+            end_id,
+            runway.length_m
+        );
+        assert!(
+            (dataset_heading - end.heading_true_deg).abs() < 1e-9,
+            "selected runway heading {:.6} != dataset end {} heading {:.6}",
+            dataset_heading,
+            end_id,
+            end.heading_true_deg
+        );
+        let frame_heading = o
+            .frame_heading_true_deg
+            .expect("airport-parametric controller must have an explicit frame");
+        assert!(
+            (frame_heading - end.heading_true_deg).abs() < 1e-9,
+            "controller frame heading {:.6} != dataset end {} heading {:.6}",
+            frame_heading,
+            end_id,
+            end.heading_true_deg
+        );
+
+        println!(
+            "{label}: {icao}/{end_id} ({:.0} m, {:.1} deg) touchdown step={} \
+             (t={:.1}s) sink={:.3} m/s contact={} frame-cross-track={:.3} m \
+             report-cross-track={:.3} m stop-dist={:.1} m final-gs={:.3} m/s \
+             phase-samples={}",
+            runway.length_m,
+            end.heading_true_deg,
+            o.touchdown_step,
+            o.touchdown_step as f64 / 120.0,
+            o.touchdown_sink_m_s,
+            o.touchdown_contact,
+            o.explicit_max_cross_track_m.unwrap_or(f64::NAN),
+            o.max_cross_track_m,
+            o.stopping_distance_m,
+            o.final_ground_speed_m_s,
+            o.report.samples,
+        );
+        println!("{label} report: {:?}", o.report);
+
+        // A real C++ gear-model contact (main gear bits 2/4), not a scripted
+        // event or an initial-condition coincidence.
+        assert_ne!(
+            o.touchdown_contact & 6,
+            0,
+            "{label}: a main gear must contact: {}",
+            o.touchdown_contact
+        );
+        assert!(
+            o.touchdown_sink_m_s.is_finite() && (0.0..5.0).contains(&o.touchdown_sink_m_s),
+            "{label}: unstable touchdown sink {:.3} m/s",
+            o.touchdown_sink_m_s
+        );
+        // Runway-relative cross-track, both against the controller's explicit
+        // frame (the true centreline) and against the report's internal frame.
+        let peak = o
+            .explicit_max_cross_track_m
+            .expect("explicit frame cross-track must be tracked");
+        assert!(
+            peak <= MAX_CROSS_TRACK_M,
+            "{label}: left the explicit runway centreline by {:.1} m",
+            peak
+        );
+        assert!(
+            o.max_cross_track_m.is_finite() && o.max_cross_track_m <= MAX_CROSS_TRACK_M,
+            "{label}: report cross-track {:.1} m exceeds {:.1} m",
+            o.max_cross_track_m,
+            MAX_CROSS_TRACK_M
+        );
+        assert!(o.on_ground, "{label}: aircraft left the ground");
+        assert!(
+            o.final_ground_speed_m_s.is_finite() && o.final_ground_speed_m_s <= STOP_SPEED_M_S,
+            "{label}: aircraft did not stop: {:.3} m/s",
+            o.final_ground_speed_m_s
+        );
+        assert!(
+            o.stopping_distance_m.is_finite() && o.stopping_distance_m > 0.0,
+            "{label}: stopping distance not positive/finite: {:.3} m",
+            o.stopping_distance_m
+        );
+        assert!(
+            o.report.stopped_on_runway,
+            "{label}: report did not record a runway stop: {:?}",
+            o.report
+        );
+        assert!(
+            o.report.stopping_distance_m.is_finite() && o.report.stopping_distance_m > 0.0,
+            "{label}: report stopping distance not filled: {:?}",
+            o.report
+        );
+        assert!(
+            report_fields_finite(&o.report),
+            "{label}: non-finite report field: {:?}",
+            o.report
+        );
+        assert!(
+            o.all_finite,
+            "{label}: non-finite state or command during the landing"
+        );
+    }
+
+    #[test]
+    fn cli_land_scenario_lands_at_egll_27r() {
+        let (o, heading) = run_cli_landing_for("EGLL", "27R");
+        assert_airport_landing("EGLL 27R", "EGLL", "27R", heading, &o);
+    }
+
+    #[test]
+    fn cli_land_scenario_lands_at_lfpg_26r() {
+        let (o, heading) = run_cli_landing_for("LFPG", "26R");
+        assert_airport_landing("LFPG 26R", "LFPG", "26R", heading, &o);
+    }
+
+    #[test]
+    fn cli_land_scenario_lands_at_ksea_34r() {
+        let (o, heading) = run_cli_landing_for("KSEA", "34R");
+        assert_airport_landing("KSEA 34R", "KSEA", "34R", heading, &o);
     }
 }

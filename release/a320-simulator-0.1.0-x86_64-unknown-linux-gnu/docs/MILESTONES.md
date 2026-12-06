@@ -401,3 +401,66 @@ night-lighting profile; it is not a validated aircraft and not a new version.
       GPU timing/utilization remain unavailable; visuals are procedural and the
       night profile is a single-host measurement; hardware audio and AP
       certification remain out of scope.
+
+## Wave 9 — multi-airport landings, GPU timestamps, terrain fixes (2026-12-06)
+
+Wave 9 is a working tree on top of committed `87b2a2b` (wave 8). It proves the
+production controller lands at four shipped airports, measures optional GPU
+timestamps without touching frozen files, and fixes the terrain/altitude bugs
+that proof exposed. It is not a validated aircraft and not a new version.
+
+- [x] **Four-airport landing proof:** `cli_scenario_tests` drives the real
+      simulator for KSFO 10L, EGLL 27R, LFPG 26R and KSEA 34R. All four pass
+      with mains-first contact and a full stop on the runway:
+      | airport | touchdown sink | peak cross-track | touchdown distance | stop distance |
+      |---|---|---|---|---|
+      | KSFO 10L | 1.865 m/s | 2.697 m | 2063.8 m | 681.6 m |
+      | EGLL 27R | 0.835 m/s | 0.028 m | 2029.6 m | 564.3 m |
+      | LFPG 26R | 1.170 m/s | 0.505 m | 1885.9 m | 576.0 m |
+      | KSEA 34R | 2.052 m/s | 5.164 m | 1354.6 m | 637.9 m |
+      Touchdown distance is measured from the modelled threshold; all values
+      are within each runway length.
+- [x] **Ground-contact elevation sign fixed:** `ground.cpp` used
+      `ground_z = +ground_elevation_m`, but elevation is positive-up everywhere
+      else. At LFPG this put the contact plane 239 m too low and produced a
+      false ~26 m/s touchdown after a correctly flared approach. Fixed to
+      `-ground_elevation_m`; the native contact test helper follows the same
+      convention. CTest remains **6/6 PASS**.
+- [x] **Radio-altitude sign fixed:** `radio_altitude_m` now computes
+      `-z - ground_elevation_m - GEAR_HEIGHT_M`, consistent with
+      `flight_model`, instruments and autoflight.
+- [x] **Approach fix direction fixed:** the fix is upwind of the threshold
+      (`-distance * heading_direction`) with velocity toward it. `from_end`
+      also passes the true geometric distance and the field elevation
+      (`airport_elevation_m`) to the guidance primer.
+- [x] **GPU timestamps measured:** with
+      `--features "gpu,rendering/gpu-timer-query"` the wave-7 scene benchmark
+      reports real Vulkan `TIMESTAMP_QUERY` values. Final Gate N run:
+      **117/120** readbacks, main-colour-pass avg **20.428 µs**, p99
+      **67.332 µs**, night 17.477 µs (n=57), dusk 23.231 µs (n=60). Earlier
+      runs on the same host ranged 16.6–21.7 µs avg; this is run-to-run
+      variance, not a target. See `docs/development/GPU_TIMING_WAVE9.md`.
+- [x] **Gate N added:** `scripts/acceptance_phase4.sh` records the
+      multi-airport tests and the optional GPU-timestamp run, reporting
+      `MEASURED` / `UNAVAILABLE` / `IGNORED` honestly. CI also builds with
+      `gpu,rendering/gpu-timer-query`.
+- [x] **Verified on the wave-9 tree (2026-12-06):**
+      `cargo test --workspace` → **611 passed / 0 failed / 4 ignored**;
+      CTest **6/6 PASS**; `tools/check_interfaces.sh` PASS; 
+      `./scripts/acceptance_phase4.sh` → **PASS**, Gates A–N, **665 passed /
+      0 failed / 4 ignored** summed across recorded runs and **0** gate command
+      failures; Gate N multi-airport **4/4 PASS**, GPU timestamps **MEASURED**.
+- [ ] **Clean-room/package transcripts predate wave 9:** the recorded
+      `cleanroom_87b2a2b.txt` and `package_smoke_87b2a2b.txt` cover wave-8
+      commit `87b2a2b`. Re-run `scripts/cleanroom_verify.sh` and the package
+      smoke test on the wave-9 commit before citing them for wave 9.
+- [ ] **No wave-9 version/tag/package:** the manifest remains 0.1.0; the rolling
+      tag `v0.2.0-phase4` is republished at the wave-9 commit; there is no
+      `v0.3.0` tag or 0.3.0 package.
+- [ ] **Remaining blockers:** APPR remains a NavState surrogate (no ILS state);
+      the airport frame is not approach-procedure validation; input is proven
+      through adapters, not a physical HID device or live event loop; GPU
+      utilization is unavailable and timestamps cover only the main colour
+      pass on one host; visuals are procedural; hardware audio and AP
+      certification remain out of scope. The frozen `help` text omits the
+      working `land` subcommand.

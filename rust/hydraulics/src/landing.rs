@@ -371,8 +371,14 @@ impl Default for LandingReport {
 // ---------------------------------------------------------------------------
 
 /// Radio altitude: height of the lowest gear above the runway plane.
+///
+/// NED z is positive down and `ground_elevation_m` is the terrain/runway
+/// height above the datum (positive up), so AGL = -z - elevation. The gear
+/// hangs `GEAR_HEIGHT_M` below the CG, so the wheel height is AGL minus that.
+/// The earlier `+ ground_elevation_m` form inflated RA by twice the field
+/// elevation (238 m at LFPG, 264 m at KSEA) and prevented guidance capture.
 pub fn radio_altitude_m(s: &A320PhysicsState) -> f64 {
-    (-s.position_ned[2] + s.ground_elevation_m - GEAR_HEIGHT_M).max(0.0)
+    (-s.position_ned[2] - s.ground_elevation_m - GEAR_HEIGHT_M).max(0.0)
 }
 
 /// Positive-down sink rate from the inertial vertical velocity.

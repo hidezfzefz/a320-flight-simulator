@@ -5,8 +5,10 @@
  * descent rate is cancelled, the contact mask / compression are set, gear-up
  * is airborne, and wheel braking removes forward speed.
  *
- * NED convention: z is positive DOWN, so a resting CG sits at
- *   contact_z = ground_elevation - gear_height + static_sag
+ * NED convention: z is positive DOWN and `ground_elevation_m` is height above
+ * the datum (positive up), so the runway plane in NED z is -ground_elevation
+ * and a resting CG sits at
+ *   contact_z = -ground_elevation - gear_height + static_sag
  * i.e. above the runway (smaller z). Strut travel beyond static sag is
  * 0.35 - 0.12 m. These are documented estimates in ground.cpp, not type data.
  */
@@ -28,7 +30,7 @@ A320Config config() {
 }
 
 double contact_z(const A320Config &cfg, double elevation) {
-    return elevation - cfg.gear_height_m + kStaticSagM;
+    return -elevation - cfg.gear_height_m + kStaticSagM;
 }
 
 A320PhysicsState on_runway(const A320Config &cfg, double forward_speed,

@@ -21,6 +21,8 @@ jobs:
         run: cargo test --workspace
       - name: Build GPU feature
         run: cargo build --workspace --features gpu
+      - name: Build optional GPU timestamp feature
+        run: cargo build -p a320-sim --features "gpu,rendering/gpu-timer-query"
       # CI runners are headless: the bounded window self-test is exercised by
       # scripts/acceptance_phase4.sh on a real display, not here. The integrated
       # GPU profile needs a second winit event loop in the same process, which

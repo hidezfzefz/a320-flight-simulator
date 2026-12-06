@@ -1,0 +1,267 @@
+   Compiling a320-ffi v0.1.0 (/home/user/a320-flight-simulator/rust/ffi)
+   Compiling hydraulics v0.1.0 (/home/user/a320-flight-simulator/rust/hydraulics)
+   Compiling sim-core v0.1.0 (/home/user/a320-flight-simulator/rust/sim-core)
+   Compiling a320-sim v0.1.0 (/home/user/a320-flight-simulator/rust/app)
+warning: unused imports: `DT` and `controller_step`
+   --> rust/app/tests/performance.rs:466:17
+    |
+466 |     use super::{controller_step, simulation, us, CockpitAction, DT};
+    |                 ^^^^^^^^^^^^^^^                                 ^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `std::time::Duration`
+   --> rust/app/tests/performance.rs:987:9
+    |
+987 |     use std::time::Duration;
+    |         ^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `cockpit::CameraId`
+   --> rust/app/tests/performance.rs:989:9
+    |
+989 |     use cockpit::CameraId;
+    |         ^^^^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+   --> rust/app/src/gui.rs:168:13
+    |
+168 |     let mut sim = Simulator::new()?;
+    |         ----^^^
+    |         |
+    |         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `GLIDE_TAN_D1` is never used
+  --> rust/app/src/approach.rs:60:7
+   |
+60 | const GLIDE_TAN_D1: f64 = 0.0524077793;
+   |       ^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `FRAME_PRIME_RA_MAX_M` is never used
+  --> rust/app/src/approach.rs:63:7
+   |
+63 | const FRAME_PRIME_RA_MAX_M: f64 = 199.0;
+   |       ^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FRAME_PRIME_SPEED_M_S` is never used
+  --> rust/app/src/approach.rs:65:7
+   |
+65 | const FRAME_PRIME_SPEED_M_S: f64 = 80.0;
+   |       ^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FRAME_THRESHOLD_MIN_M` is never used
+  --> rust/app/src/approach.rs:66:7
+   |
+66 | const FRAME_THRESHOLD_MIN_M: f64 = 200.0;
+   |       ^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FRAME_THRESHOLD_MAX_M` is never used
+  --> rust/app/src/approach.rs:68:7
+   |
+68 | const FRAME_THRESHOLD_MAX_M: f64 = 3800.0;
+   |       ^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `SCENARIO_FIX_DISTANCE_M` is never used
+  --> rust/app/src/approach.rs:73:11
+   |
+73 | pub const SCENARIO_FIX_DISTANCE_M: f64 = 2000.0;
+   |           ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `SCENARIO_FIX_RA_M` is never used
+  --> rust/app/src/approach.rs:75:11
+   |
+75 | pub const SCENARIO_FIX_RA_M: f64 = 120.0;
+   |           ^^^^^^^^^^^^^^^^^
+
+warning: associated items `new`, `from_icao`, `for_runway_end`, `direction`, `cross_track_m`, and `from_end` are never used
+   --> rust/app/src/approach.rs:114:12
+    |
+109 | impl ApproachRunwayFrame {
+    | ------------------------ associated items in this implementation
+...
+114 |     pub fn new(
+    |            ^^^
+...
+163 |     pub fn from_icao(icao: &str) -> Result<Self, SimError> {
+    |            ^^^^^^^^^
+...
+178 |     pub fn for_runway_end(icao: &str, end_id: &str) -> Result<Self, SimError> {
+    |            ^^^^^^^^^^^^^^
+...
+193 |     pub fn direction(&self) -> [f64; 2] {
+    |            ^^^^^^^^^
+...
+200 |     pub fn cross_track_m(&self, position_ned: [f64; 3]) -> f64 {
+    |            ^^^^^^^^^^^^^
+...
+207 |     fn from_end(airport: &Airport, runway: &Runway, end: &RunwayEnd) -> Result<Self, SimError> {
+    |        ^^^^^^^^
+
+warning: variants `Brake` and `Throttle` are never constructed
+   --> rust/app/src/approach.rs:242:5
+    |
+238 | pub enum PrimaryAction {
+    |          ------------- variants in this enum
+...
+242 |     Brake,
+    |     ^^^^^
+243 |     /// Both throttle levers.
+244 |     Throttle,
+    |     ^^^^^^^^
+    |
+    = note: `PrimaryAction` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: fields `primary` and `frame` are never read
+   --> rust/app/src/approach.rs:251:5
+    |
+249 | pub struct ApproachController {
+    |            ------------------ fields in this struct
+250 |     guidance: LandingGuidance,
+251 |     primary: PrimaryAction,
+    |     ^^^^^^^
+...
+256 |     frame: Option<ApproachRunwayFrame>,
+    |     ^^^^^
+    |
+    = note: `ApproachController` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: multiple associated items are never used
+   --> rust/app/src/approach.rs:275:12
+    |
+265 | impl ApproachController {
+    | ----------------------- associated items in this implementation
+...
+275 |     pub fn with_primary_action(primary: PrimaryAction) -> Self {
+    |            ^^^^^^^^^^^^^^^^^^^
+...
+284 |     pub fn for_icao(icao: &str) -> Result<Self, SimError> {
+    |            ^^^^^^^^
+...
+291 |     pub fn for_runway(icao: &str, end_id: &str) -> Result<Self, SimError> {
+    |            ^^^^^^^^^^
+...
+300 |     pub fn with_runway_frame(frame: ApproachRunwayFrame) -> Self {
+    |            ^^^^^^^^^^^^^^^^^
+...
+308 |     pub fn frame(&self) -> Option<&ApproachRunwayFrame> {
+    |            ^^^^^
+...
+320 |     fn prime_explicit_frame(&mut self, frame: &ApproachRunwayFrame) {
+    |        ^^^^^^^^^^^^^^^^^^^^
+...
+348 |     pub fn telemetry(&self) -> &[LandingTelemetry] {
+    |            ^^^^^^^^^
+...
+357 |     pub fn command(&mut self, state: &AircraftState) -> CockpitAction {
+    |            ^^^^^^^
+
+warning: associated constant `ALL` is never used
+  --> rust/app/src/manual_flight.rs:46:15
+   |
+45 | impl ManualScenario {
+   | ------------------- associated constant in this implementation
+46 |     pub const ALL: [Self; 8] = [
+   |               ^^^
+
+warning: associated items `csv_header`, `csv_row`, and `is_finite` are never used
+   --> rust/app/src/manual_flight.rs:105:12
+    |
+104 | impl TelemetrySample {
+    | -------------------- associated items in this implementation
+105 |     pub fn csv_header() -> &'static str {
+    |            ^^^^^^^^^^
+...
+112 |     pub fn csv_row(&self) -> String {
+    |            ^^^^^^^
+...
+131 |     pub fn is_finite(&self) -> bool {
+    |            ^^^^^^^^^
+
+warning: methods `to_csv`, `write_csv`, and `all_finite` are never used
+   --> rust/app/src/manual_flight.rs:153:12
+    |
+152 | impl ScenarioReport {
+    | ------------------- methods in this implementation
+153 |     pub fn to_csv(&self) -> String {
+    |            ^^^^^^
+...
+168 |     pub fn write_csv(&self, path: &Path) -> io::Result<()> {
+    |            ^^^^^^^^^
+...
+172 |     pub fn all_finite(&self) -> bool {
+    |            ^^^^^^^^^^
+
+warning: function `run_experimental_ap` is never used
+   --> rust/app/src/manual_flight.rs:390:8
+    |
+390 | pub fn run_experimental_ap(
+    |        ^^^^^^^^^^^^^^^^^^^
+
+warning: `a320-sim` (bin "a320-sim") generated 16 warnings (run `cargo fix --bin "a320-sim" -p a320-sim` to apply 1 suggestion)
+warning: `a320-sim` (test "performance") generated 3 warnings (run `cargo fix --test "performance" -p a320-sim` to apply 3 suggestions)
+    Finished `release` profile [optimized] target(s) in 11.52s
+     Running tests/performance.rs (target/release/build/a320-sim/ab8cdba311e6a154/out/performance-ab8cdba311e6a154)
+
+running 1 test
+test integrated_gpu_simulation_full_profile ... [wave7-perf] === A320 WAVE-7 NIGHT-LIGHTING / SHADOW SCENE (MEASURED) ===
+[wave7-perf] scene.exterior.draw_calls = 33
+[wave7-perf] scene.exterior.triangles   = 20882
+[wave7-perf] scene.exterior.lights      = 9
+[wave7-perf] scene.textured_draw_calls  = 14
+[wave7-perf] scene.emissive_draw_calls  = 9
+[wave7-perf] scene.shadow_casters       = 21
+[wave7-perf] scene.cockpit_draw_calls   = 25
+[wave7-perf] scene.baked_tod_s          = 70200.0 (KSFO, day 172)
+[wave7-perf] scene.night_tod_s          = 0.0 (daylight 0.000, sun 0.000, light gain 1.000)
+[wave7-perf] scene.dusk_tod_s           = 70200.0 (daylight 0.120, sun 0.308, light gain 0.887)
+[wave7-perf] shadow.night_passes        = 0 (expected 0: sun below horizon)
+[wave7-perf] shadow.dusk_passes         = 60 (expected 60: sun above horizon)
+[wave7-perf] gpu.timer_available        = true
+[wave7-perf] gpu.time.status            = available: 117 / 120 frames had a completed render-pass timestamp (night 57, dusk 60); values are the main COLOUR pass only, the shadow depth pass is not timed
+[wave7-perf] gpu.time.avg_us            = 20.428  (render-pass timestamp, main colour pass only)
+[wave7-perf] gpu.time.p99_us            = 67.332  (n=117, nearest rank)
+[wave7-perf] gpu.time.night.avg_us       = 17.477  (n=57)
+[wave7-perf] gpu.time.dusk.avg_us        = 23.231  (n=60)
+[wave7-perf] gpu.usage                   = unavailable as a percentage: intel_gpu_top -J -n 1 -s 100 -> Failed to initialize PMU! (Permission denied); perf_event_paranoid=2; sysfs gpu_busy_percent=not exposed. 120 real frames were submitted/presented by the wgpu backend; optional GPU timestamps (if enabled) measure pass duration, not utilization. No utilization figure is invented
+[wave7-perf] caveat                      = timestamp readback is asynchronous and may lag 1-4 frames; no per-frame GPU counter other than the main pass is available
+[wave7-perf] =======================================================
+[gpu-perf] === A320 COMPLETE INTEGRATED SIMULATION + GPU SCENE (WAVE 7) ===
+[gpu-perf] host.cpu            = Intel(R) Core(TM) i5-10210U CPU @ 1.60GHz
+[gpu-perf] host.logical_cores  = 8
+[gpu-perf] host.ram_gib        = 23.28
+[gpu-perf] host.kernel         = Linux version 7.2.3-gentoo-dist-bin
+[gpu-perf] build.rust_profile  = release (C++ physics always Release)
+[gpu-perf] method.frames       = 120 presented / 120 requested (+600 warmup steps)
+[gpu-perf] method.frame        = real wgpu/winit window; real A2 SceneParts (KSFO night lights + shadow); InputHub + fixed-step Simulator::step() + PFD + present
+[gpu-perf] method.display      = 320x240 window; clock forced to night for first 60 frames, dusk for last 60 frames (owned snapshot only)
+[gpu-perf] frame.avg_us        = 8259.841  (displayed frame interval)
+[gpu-perf] frame.p99_us        = 51018.515  (1% low frame time, n=119, p99 = 2nd slowest)
+[gpu-perf] fps.avg             = 121.1
+[gpu-perf] fps.1pct_low        = 19.6  (= 1 / p99 frame time)
+[gpu-perf] work.avg_us         = 7845.054  (CPU per displayed frame: input+steps+PFD+submit)
+[gpu-perf] work.p99_us         = 18253.023
+[gpu-perf] physics.avg_us      = 1.401  (raw a320_step, 10000 steps)
+[gpu-perf] sim_step.avg_us     = 61.645  (all steps in one displayed frame)
+[gpu-perf] sim_step.per_step_us= 45.946  (mean 1.34 steps/frame)
+[gpu-perf] input.avg_us        = 64.530
+[gpu-perf] integrated.avg_us   = 126.175  (input + all sim steps, per displayed frame)
+[gpu-perf] hud.avg_us          = 21.046  (ASCII PFD text)
+[gpu-perf] cpu.pct_one_core    = 80.4%  (Some(2)->Some(104) ticks @ 100Hz / 1.268s wall)
+[gpu-perf] cpu.pct_machine     = 10.1%
+[gpu-perf] mem.rss_mib         = 9.3 -> 45.2
+[gpu-perf] mem.peak_rss_mib    = 63.0  (VmHWM)
+[gpu-perf] gpu.backend         = gpu-wgpu-30
+[gpu-perf] gpu.adapter         = 32902 / 39745 (IntegratedGpu, backend Vulkan)
+[gpu-perf] gpu.frames_presented= 120
+[gpu-perf] gpu.present_fps_wall= 94.6  (presented frames / wall incl. window setup)
+[gpu-perf] gpu.time            = available: 117 / 120 frames had a completed render-pass timestamp (night 57, dusk 60); values are the main COLOUR pass only, the shadow depth pass is not timed
+[gpu-perf] gpu.usage           = unavailable as a percentage: intel_gpu_top -J -n 1 -s 100 -> Failed to initialize PMU! (Permission denied); perf_event_paranoid=2; sysfs gpu_busy_percent=not exposed. 120 real frames were submitted/presented by the wgpu backend; optional GPU timestamps (if enabled) measure pass duration, not utilization. No utilization figure is invented
+[gpu-perf] steps.executed      = 161 (600 warmup per window)
+[gpu-perf] =======================================================
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 1.32s
+

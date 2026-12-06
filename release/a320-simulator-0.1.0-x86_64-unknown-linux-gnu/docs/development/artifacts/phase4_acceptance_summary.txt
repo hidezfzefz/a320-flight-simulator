@@ -1,5 +1,5 @@
 A320 Phase 4 acceptance gates A-E and G
-Started (UTC): 2026-12-05T09:51:32Z
+Started (UTC): 2026-12-06T20:42:07Z
 Host: Linux 7.2.3-gentoo-dist-bin x86_64
 Artifacts: docs/development/artifacts/
 
@@ -7,7 +7,7 @@ Artifacts: docs/development/artifacts/
 
 === gate_g_baseline: full baseline acceptance (build, workspace tests, C++ CTest, scenarios) ===
 $ ./scripts/acceptance.sh
-RESULT gate_g_baseline: PASS (exit=0; rust tests 608 passed / 0 failed / 4 ignored)
+RESULT gate_g_baseline: PASS (exit=0; rust tests 611 passed / 0 failed / 4 ignored)
 RESULT gate_g_interfaces: PASS (frozen hashes + subsystem + unsafe policy)
 
 === gate_a: real user inputs change state through FBW ===
@@ -100,6 +100,20 @@ $ cargo test -p a320-sim --bin a320-sim approach::tests -- --nocapture
 RESULT gate_m_approach: PASS (exit=0; rust tests 8 passed / 0 failed / 0 ignored)
 Gate M: PASSED (input identities and airport-parametric approach controller)
 
+=== Gate N: multi-airport landings ===
+
+=== gate_n_multi_airport: production approach/landing at shipped airports ===
+$ cargo test -p a320-sim --bin a320-sim cli_scenario_tests -- --nocapture
+RESULT gate_n_multi_airport: PASS (exit=0; rust tests 4 passed / 0 failed / 0 ignored)
+
+=== Gate N: optional GPU timestamp capability ===
+
+=== gate_n_gpu_time: real GPU scene profile with render-pass timestamp queries ===
+$ cargo test --release --features gpu,rendering/gpu-timer-query -p a320-sim --test performance integrated_gpu_simulation_full_profile -- --exact --nocapture --test-threads=1
+RESULT gate_n_gpu_time: PASS (exit=0; rust tests 1 passed / 0 failed / 0 ignored)
+GPU timestamps: measured on this adapter (see gate_n_gpu_time.log)
+Gate N: PASSED (multi-airport landings; GPU timestamps: MEASURED)
+
 === Ignored tests (with reasons from source) ===
 #[ignore = "requires an interactive display and a real GPU adapter; use the active bounded window test for Gate D"]
 fn gate_d_gpu_window_capability_probe_requires_interactive_display() {
@@ -126,7 +140,7 @@ fn gate_d_gpu_window_capability_probe_requires_interactive_display() {
 
 
 === Totals ===
-Rust/CTest test outcomes counted across all recorded runs: 657 passed / 0 failed / 4 ignored (ignored counted here only where a harness reported them).
+Rust/CTest test outcomes counted across all recorded runs: 665 passed / 0 failed / 4 ignored (ignored counted here only where a harness reported them).
 Gate command failures: 0
 Gate D window: PASSED
 Gate H new wave: PASSED
@@ -137,5 +151,6 @@ Gate K wave 5: PASSED
 Gate K GUI click-through window: PASSED
 Gate L GUI winit sink: PASSED
 Gate M wave 8: PASSED
+Gate N wave 9: PASSED (GPU timestamps: MEASURED)
 PHASE 4 ACCEPTANCE: PASS
-Finished (UTC): 2026-12-05T09:51:57Z
+Finished (UTC): 2026-12-06T20:42:58Z

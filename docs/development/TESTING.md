@@ -123,7 +123,34 @@ These are deliberate scope boundaries, not silent gaps:
   native contact test and the Rust parked test caught it. AGENT 08/04 corrected
   the sign convention and impact handling; both tests now pass with the
   strengthened on-ground/contact assertions.
+- **Ground-contact runway elevation (wave 9):** `ground.cpp` still read
+  `ground_elevation_m` as a down-positive NED z, so at an elevated airport the
+  contact plane was twice the field elevation too low. KSFO (3.96 m) hid it;
+  LFPG (119.5 m) produced a 26 m/s "touchdown" after a correctly flared
+  approach. Fixed to `ground_z = -ground_elevation_m`; the native test helper
+  was aligned and the four-airport tests now pass.
+- **Radio-altitude sign (wave 9):** `radio_altitude_m` added the field elevation
+  instead of subtracting it, inflating RA by twice the elevation and blocking
+  guidance capture at LFPG/KSEA. Fixed to `-z - elevation - gear`.
+- **Approach fix direction (wave 9):** the fix was placed downwind of the
+  threshold (past it, flying away). Fixed to `-distance * heading_direction`
+  with velocity toward the threshold. The explicit-frame multi-airport tests
+  caught it.
 - **No other genuine module bug was found.** Other apparent failures were
   caused by the modules being legitimately replaced mid-run (engine light-off
   delay changed from ~4 s to 8 s, aerodynamic stall became a smooth roll-off),
   and the tests were updated to the actual implementations rather than weakened.
+
+## 7. Wave-9 regression map
+
+| Area | Test / command |
+|---|---|
+| Four-airport landings | `cargo test -p a320-sim --bin a320-sim cli_scenario_tests -- --nocapture` |
+| Ground-contact elevation | `ctest` → `test_ground_contact` (elevation-shift case) |
+| Radio altitude / guidance | `cargo test -p hydraulics` |
+| Optional GPU timestamps | `cargo test --release --features "gpu,rendering/gpu-timer-query" -p a320-sim --test performance -- --nocapture --test-threads=1` |
+| All gates | `./scripts/acceptance_phase4.sh` (Gate N) |
+
+Wave-9 measured results: **611 passed / 0 failed / 4 ignored** for the workspace,
+**6/6** CTest, **665 passed / 0 failed / 4 ignored** summed across gate runs, and
+Gate N multi-airport **4/4** with GPU timestamps **MEASURED**.

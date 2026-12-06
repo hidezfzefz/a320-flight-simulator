@@ -135,9 +135,15 @@ void apply_ground_contact(A320PhysicsState &s, const A320Config &cfg, double dt)
 
     const double mass = std::max(1000.0, finite_or(s.mass_kg, cfg.mass_empty_kg));
     const double gear_len = std::max(0.1, finite_or(cfg.gear_height_m, 2.45)) * gear_pos;
-    const double ground_z = finite_or(s.ground_elevation_m, 0.0);
-    /* NED z is POSITIVE DOWN: the runway is at z = ground_z and a resting CG
-     * sits one gear length ABOVE it (smaller z), plus the static strut sag. */
+    /* `ground_elevation_m` is terrain/runway height ABOVE the datum (positive
+     * up), matching flight_model's AGL (-z - elevation), instruments and the
+     * world assertion. NED z is POSITIVE DOWN, so the runway plane in NED z is
+     * -ground_elevation_m. Reading the elevation as a down-positive z put the
+     * contact plane twice the field elevation too low (239 m at LFPG, 264 m at
+     * KSEA), so a correctly flared landing fell through to a 26 m/s impact. */
+    const double ground_z = -finite_or(s.ground_elevation_m, 0.0);
+    /* A resting CG sits one gear length ABOVE the runway (smaller z), plus the
+     * static strut sag. */
     const double strut_unloaded = gear_len - STATIC_COMPRESSION_M; // body-z offset
     const double half_track = 0.5 * std::max(0.5, finite_or(cfg.track_m, 4.7));
     const double wheelbase = std::max(1.0, finite_or(cfg.wheelbase_m, 12.6));

@@ -488,3 +488,63 @@ night scene; it is not a certified system and not a new version.
 - **No wave-8 version/tag/package:** the frozen manifest stays `0.1.0`; the
   rolling tag `v0.2.0-phase4` is republished at the wave-8 commit; there is no
   `v0.3.0` tag or 0.3.0 package.
+
+## 9. Wave-9 update (2026-12-06) — current state
+
+Wave 9 is a working tree on top of wave-8 commit `87b2a2b`. It proves
+multi-airport landings with the production controller, measures optional GPU
+timestamps, and fixes two real terrain/altitude bugs it uncovered. It is not a
+certified system and not a new version.
+
+- **Multi-airport landings are measured, not just accepted:** Gate N drives the
+  real `Simulator`, `Hydraulics`, FBW and C++ model through the production
+  `ApproachController` for KSFO 10L, EGLL 27R, LFPG 26R and KSEA 34R. All four
+  touch down on the runway with mains-first contact and stop on it, with peak
+  explicit-frame cross-track **0.028–5.164 m** and touchdown sink **0.835–2.052
+  m/s**. The demonstrator flares early and floats: touchdown is **1355–2064 m
+  past the threshold**, not at a normal aiming point. This is still
+  estimator-based surrogate guidance on a flat terrain platform; it is not
+  approach-procedure, obstacle or ILS validation.
+- **Ground-contact elevation sign bug (fixed):** `cpp/ground_physics/src/ground.cpp`
+  treated `ground_elevation_m` as a down-positive NED coordinate
+  (`ground_z = +elevation`), while `flight_model`, instruments, the world
+  assertion and `parked()` all treat it as height above the datum (positive
+  up). At LFPG (119.5 m) the contact plane was twice the field elevation too
+  low, so a correctly flared aircraft fell through the visual surface and the
+  report recorded a ~26 m/s "touchdown"; KSFO (3.96 m) had hidden the error.
+  The C++ contact test helper was corrected to the same convention. This is a
+  behaviour fix, not a new flight model.
+- **Radio-altitude sign bug (fixed):** `hydraulics::landing::radio_altitude_m`
+  added `ground_elevation_m` instead of subtracting it, inflating RA by twice
+  the field elevation (238 m at LFPG, 264 m at KSEA) and preventing guidance
+  capture. It now uses `-z - elevation - gear`, matching the rest of the tree.
+- **Approach fix is now upwind of the threshold:** `ApproachRunwayFrame::from_end`
+  and `setup_land_sim_for` place the fix at `-distance * heading_direction` with
+  velocity toward the threshold. The previous sign put the fix past the
+  threshold flying away, which the explicit-frame tests exposed. The frame also
+  carries `airport_elevation_m` (field elevation) because priming and the
+  terrain platform are referenced to the field, not the threshold.
+- **GPU timestamps are measured on this host:** with
+  `--features "gpu,rendering/gpu-timer-query"` (no frozen-file change) the
+  benchmark reports real `TIMESTAMP_QUERY` readbacks: **117/120** frames in the
+  final run, main-colour-pass avg **20.428 µs**, p99 **67.332 µs** (night
+  17.477 µs / 57, dusk 23.231 µs / 60). Run-to-run variance is large
+  (16.6–21.7 µs averages across runs); it is one scene on one integrated
+  adapter at 320x240, the shadow pass is not timed, and GPU **utilization**
+  remains unavailable. No utilization percentage is claimed.
+- **Clean-room and package checks are for `87b2a2b`, not this tree:** the
+  recorded clean-room transcript and package smoke test were run on wave-8
+  commit `87b2a2b`. They must be re-run on the wave-9 commit before treating a
+  wave-9 package as release evidence; this wave reports the earlier transcripts
+  honestly rather than implying they cover the new fixes.
+- **Not validated for flight:** all earlier caveats remain: estimated
+  coefficients, no handling-qualities or failure-behaviour validation,
+  procedural visuals, recording-mixer-only audio, no physical HID/audio device
+  test, experimental AP, and no certified autoland. APPR remains a NavState
+  surrogate.
+- **CLI help gap:** the frozen `rust/app/src/main.rs` `help` text does not list
+  the `land` subcommand, although `land` works and is exercised by tests. The
+  file is owner-frozen, so the gap is documented rather than edited.
+- **No wave-9 version/tag/package:** the frozen manifest stays `0.1.0`; the
+  rolling tag `v0.2.0-phase4` is republished at the wave-9 commit; there is no
+  `v0.3.0` tag or 0.3.0 package.

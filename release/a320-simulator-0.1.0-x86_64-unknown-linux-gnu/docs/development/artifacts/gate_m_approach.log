@@ -17,27 +17,27 @@ warning: unused variable: `parts`
     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
 
 warning: variants `Brake` and `Throttle` are never constructed
-   --> rust/app/src/approach.rs:227:5
+   --> rust/app/src/approach.rs:242:5
     |
-223 | pub enum PrimaryAction {
+238 | pub enum PrimaryAction {
     |          ------------- variants in this enum
 ...
-227 |     Brake,
+242 |     Brake,
     |     ^^^^^
-228 |     /// Both throttle levers.
-229 |     Throttle,
+243 |     /// Both throttle levers.
+244 |     Throttle,
     |     ^^^^^^^^
     |
     = note: `PrimaryAction` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 warning: associated function `with_primary_action` is never used
-   --> rust/app/src/approach.rs:260:12
+   --> rust/app/src/approach.rs:275:12
     |
-250 | impl ApproachController {
+265 | impl ApproachController {
     | ----------------------- associated function in this implementation
 ...
-260 |     pub fn with_primary_action(primary: PrimaryAction) -> Self {
+275 |     pub fn with_primary_action(primary: PrimaryAction) -> Self {
     |            ^^^^^^^^^^^^^^^^^^^
 
 warning: fields `ui`, `renderer`, and `demo_trim` are never read
@@ -156,18 +156,18 @@ warning: function `run_experimental_ap` is never used
     |        ^^^^^^^^^^^^^^^^^^^
 
 warning: `a320-sim` (bin "a320-sim" test) generated 12 warnings (run `cargo fix --bin "a320-sim" -p a320-sim --tests` to apply 2 suggestions)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
      Running unittests src/main.rs (target/debug/build/a320-sim/4d86b6468255ab55/out/a320_sim-4d86b6468255ab55)
 
 running 8 tests
 test approach::tests::command_is_a_cockpit_action_and_never_writes_physics ... ok
-test approach::tests::flare_command_is_nose_up ... ok
 test approach::tests::cross_track_is_positive_to_the_right_of_the_axis ... ok
+test approach::tests::flare_command_is_nose_up ... ok
 test approach::tests::observe_records_flare_telemetry_with_command_fields ... ok
 test approach::tests::explicit_frame_primes_guidance_without_writing_caller_state ... ok
 test approach::tests::icao_frame_uses_the_shipped_airport_dataset ... ok
-test approach::tests::unknown_airport_or_runway_is_rejected ... ok
 test approach::tests::runway_end_selection_preserves_published_metadata ... ok
+test approach::tests::unknown_airport_or_runway_is_rejected ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
 

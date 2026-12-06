@@ -501,3 +501,83 @@ numbers below were produced by the commands shown on this tree.
   is made.
 - The manifest stays 0.1.0; no `v0.3.0` tag or package exists. Wave 8 is
   republished under the rolling `v0.2.0-phase4` tag.
+
+## 12. Wave 9 addendum (2026-12-06, measured) — four-airport landings and GPU timestamps
+
+Wave 9 runs on top of wave-8 commit `87b2a2b`. It closes the "land only at
+KSFO" limitation with measured multi-airport runs and enables the optional GPU
+timestamp path. It found and fixed two real sign errors in the terrain /
+altitude plumbing; both are bug fixes, not new flight models.
+
+### 12.1 Commands run and exact outcomes
+
+| Check | Command | Result |
+|---|---|---|
+| Workspace suite | `cargo test --workspace` | **611 passed / 0 failed / 4 ignored** |
+| C++ native suite | `ctest` in `target/cpp-tests` | **6/6 PASS** (including the corrected ground-contact elevation case) |
+| Interfaces | `tools/check_interfaces.sh` | PASS — 14 frozen hashes, subsystem and unsafe policy |
+| Phase-4 gates | `./scripts/acceptance_phase4.sh` | **PASS** — Gates A–N; **665 passed / 0 failed / 4 ignored** summed across recorded runs; **0** gate command failures |
+| Gate N landings | `gate_n_multi_airport` | **4 passed / 0 failed** — KSFO 10L, EGLL 27R, LFPG 26R, KSEA 34R |
+| Gate N GPU time | `gate_n_gpu_time` | **1 passed / 0 failed** — `gpu.timer_available = true`, **MEASURED** |
+
+### 12.2 Measured four-airport landings
+
+| Airport / end | Runway | Touchdown sink | Peak cross-track | Touchdown distance | Stop distance | Contact |
+|---|---|---|---|---|---|---|
+| KSFO 10L | 3618 m / 118.0° | 1.865 m/s | 2.697 m | 2063.8 m | 681.6 m | mains (`contact=6`) |
+| EGLL 27R | 3901 m / 270.0° | 0.835 m/s | 0.028 m | 2029.6 m | 564.3 m | mains |
+| LFPG 26R | 4215 m / 265.0° | 1.170 m/s | 0.505 m | 1885.9 m | 576.0 m | mains |
+| KSEA 34R | 3627 m / 0.0° | 2.052 m/s | 5.164 m | 1354.6 m | 637.9 m | mains |
+
+All four stop on the modelled runway. The demonstrator flares early and floats,
+so touchdown is **1355–2064 m past the threshold** rather than at a normal
+aiming point; the runs are within each runway, but this is not a normal landing
+profile. These are engineering-guidance results on a flat terrain platform at
+field elevation; they are not approach-procedure, obstacle-clearance, ILS or
+autoland validation.
+
+### 12.3 Bugs found and fixed
+
+- **Ground contact used the elevation with the wrong sign.**
+  `cpp/ground_physics/src/ground.cpp` set `ground_z = +ground_elevation_m`,
+  treating a height above the datum as a down-positive NED coordinate. Every
+  other consumer (`flight_model` AGL, instruments, autoflight, the world
+  assertion and `parked()`) treats it as positive up. At LFPG the contact plane
+  was 239 m too low, so the aircraft flared correctly, then fell through the
+  visual surface and recorded a ~26 m/s "touchdown"; at KSFO (3.96 m) the error
+  was small enough to hide. Fixed to `ground_z = -ground_elevation_m` and the
+  native contact-test helper was aligned with the documented convention.
+- **Radio altitude added the field elevation.** `radio_altitude_m` used
+  `-z + elevation - gear`, inflating RA by twice the field elevation and
+  preventing the guidance from ever capturing at LFPG/KSEA. Now
+  `-z - elevation - gear`.
+- **The approach fix was downwind of the threshold.** `from_end` and
+  `setup_land_sim_for` now place the fix at `-distance * heading_direction` with
+  velocity toward the threshold, and pass the field elevation
+  (`airport_elevation_m`) to the primer so priming and the terrain platform use
+  the same reference.
+
+### 12.4 GPU timestamp measurement (optional feature)
+
+`--features "gpu,rendering/gpu-timer-query"` enables real Vulkan
+`TIMESTAMP_QUERY` readbacks without touching the frozen app manifest. The final
+Gate N run reported **117/120** completed readbacks, main-colour-pass average
+**20.428 µs**, p99 **67.332 µs**, midnight **17.477 µs** (n=57) and dusk
+**23.231 µs** (n=60). An earlier run on the same host averaged 16.645 µs, so the
+short-run variance is material; see `docs/development/GPU_TIMING_WAVE9.md`.
+
+### 12.5 Caveats that remain explicit after wave 9
+
+- Multi-airport guidance is still a surrogate: no STAR/IAP, obstacle, terrain or
+  certified ILS/autoland validation. APPR remains a NavState surrogate.
+- The terrain is a flat platform at field elevation; runway threshold elevation
+  and field elevation differ by ~23 m at LFPG, so touchdown distances are
+  measured from the flat-platform threshold, not a surveyed profile.
+- GPU timestamps cover only the main colour pass on one Intel UHD/Vulkan host at
+  320x240; the shadow pass is not timed and GPU utilization remains unavailable.
+- The clean-room (`cleanroom_87b2a2b.txt`) and package-smoke
+  (`package_smoke_87b2a2b.txt`) transcripts were produced on wave-8 commit
+  `87b2a2b`; re-run both on the wave-9 commit before citing them for wave 9.
+- The frozen CLI `help` text does not list the working `land` subcommand.
+- The manifest stays 0.1.0; wave 9 is republished under the rolling
+  `v0.2.0-phase4` tag, with no `v0.3.0` tag or 0.3.0 package.

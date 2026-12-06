@@ -1,0 +1,92 @@
+Clean-room verification transcript
+==================================
+
+Source repository : /home/user/a320-flight-simulator
+HEAD SHA          : 87b2a2baa686b90fc90ab82b0261ce20efbb98e0 (87b2a2b)
+Working tree      : clean (`git status --short` returned no entries; not modified)
+Clean checkout    : /tmp/opencode/a320-cleanroom.HQBUcY
+                    (repo at /tmp/opencode/a320-cleanroom.HQBUcY/repo, detached at HEAD)
+Driver            : ./scripts/cleanroom_verify.sh
+Run date (UTC)    : 2026-12-05, acceptance finished 2026-12-05T12:17:53Z
+Full logs         : /tmp/opencode/a320-cleanroom.HQBUcY/*.log
+
+Stage results (verbatim RESULT lines from ./scripts/cleanroom_verify.sh)
+-----------------------------------------------------------------------
+RESULT cargo_build: PASS (exit=0; log=/tmp/opencode/a320-cleanroom.HQBUcY/cargo_build.log)
+RESULT cargo_test: PASS (exit=0; log=/tmp/opencode/a320-cleanroom.HQBUcY/cargo_test.log)
+RESULT ctest: PASS (exit=0; log=/tmp/opencode/a320-cleanroom.HQBUcY/ctest.log)
+RESULT acceptance: PASS (exit=0; log=/tmp/opencode/a320-cleanroom.HQBUcY/acceptance.log)
+
+Cleanroom summary
+-----------------
+  cargo_build  PASS
+  cargo_test   PASS
+  ctest        PASS
+  acceptance   PASS
+CLEANROOM VERIFY: PASS
+
+Test totals
+-----------
+cargo test --workspace:
+  608 passed / 0 failed / 4 ignored across 68 test suites
+  (summed from the 68 `test result:` lines in cargo_test.log; no suite reported FAILED)
+
+CTest (cmake configure/build + ctest):
+  100% tests passed, 0 tests failed out of 6
+  test_aerodynamics, test_atmosphere, test_c_abi, test_engine,
+  test_ground_contact, test_quaternion — all Passed
+  Total Test time (real) = 0.01 sec
+
+Acceptance (./scripts/acceptance_phase4.sh), gate results
+---------------------------------------------------------
+RESULT gate_g_baseline: PASS (exit=0; rust tests 608 passed / 0 failed / 4 ignored)
+RESULT gate_g_interfaces: PASS (frozen hashes + subsystem + unsafe policy)
+RESULT gate_a: PASS (exit=0; rust tests 3 passed / 0 failed / 0 ignored)
+RESULT gate_b: PASS (exit=0; rust tests 3 passed / 0 failed / 0 ignored)
+RESULT gate_c: PASS (exit=0; rust tests 2 passed / 0 failed / 0 ignored)
+RESULT gate_d_software: PASS (exit=0; rust tests 3 passed / 0 failed / 0 ignored)
+RESULT gate_d_window: PASS (exit=0; rust tests 1 passed / 0 failed / 0 ignored)
+RESULT gate_e: PASS (exit=0; rust tests 3 passed / 0 failed / 0 ignored)
+RESULT gate_h_tests: PASS (exit=0; rust tests 4 passed / 0 failed / 0 ignored)
+RESULT gate_h: PASSED (audio events, UI flow, cockpit raster, second airport all verified)
+RESULT gate_i: PASS (exit=0; rust tests 3 passed / 0 failed / 0 ignored)
+RESULT gate_i_gpu_upload: PASS (exit=0; rust tests 4 passed / 0 failed / 0 ignored)
+RESULT gate_i: PASSED (raster upload contract, APPR capture, audio state update)
+RESULT gate_j: PASS (exit=0; rust tests 3 passed / 0 failed / 0 ignored)
+RESULT gate_j: PASSED (menu click setup, APPR capture telemetry, third airport dataset)
+RESULT gate_k: PASS (exit=0; rust tests 2 passed / 0 failed / 0 ignored)
+RESULT gate_k_gui_window: PASS (exit=0; rust tests 1 passed / 0 failed / 0 ignored)
+RESULT gate_k: PASSED (GUI menu click-through, land CLI, fourth airport dataset)
+RESULT gate_l: PASS (exit=0; rust tests 1 passed / 0 failed / 0 ignored)
+RESULT gate_l: PASSED (synthetic winit events through WindowEventSink reached Simulation)
+RESULT gate_m_input: PASS (exit=0; rust tests 8 passed / 0 failed / 0 ignored)
+RESULT gate_m_approach: PASS (exit=0; rust tests 8 passed / 0 failed / 0 ignored)
+Gate M: PASSED (input identities and airport-parametric approach controller)
+
+Acceptance totals
+-----------------
+Rust/CTest test outcomes counted across all recorded runs: 657 passed / 0 failed / 4 ignored
+  (ignored counted here only where a harness reported them).
+Gate command failures: 0
+Gate D window: PASSED
+Gate H new wave: PASSED
+Gate I wave 2: PASSED
+Gate I GPU upload helper: PASSED
+Gate J wave 4: PASSED
+Gate K wave 5: PASSED
+Gate K GUI click-through window: PASSED
+Gate L GUI winit sink: PASSED
+Gate M wave 8: PASSED
+PHASE 4 ACCEPTANCE: PASS
+
+Final result
+------------
+CLEANROOM VERIFY: PASS
+Final exit code: 0
+
+Notes
+-----
+- No source file was edited. The run cloned HEAD into /tmp/opencode/a320-cleanroom.HQBUcY
+  and built/tested only inside that clean checkout.
+- cargo build emitted 19 warnings for the `a320-sim` binary; warnings do not fail any stage.
+- No retries were needed: every stage passed on the single honest run.
